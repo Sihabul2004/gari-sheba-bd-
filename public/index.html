@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GariCare BD — Vehicle Technician Booking (Bashundhara & Dhanmondi)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="announcement">
+    <div class="container announcement-inner">
+      <div class="live-pill">
+        <span class="live-dot"></span>
+        <span data-i18n="top_hours">Open Daily: 8:00 AM – 11:00 PM</span>
+      </div>
+      <div data-i18n="top_zones">Pilot Areas: Bashundhara (incl. 300 Feet) & Dhanmondi • Hotline: 01700-000999</div>
+    </div>
+  </div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark">GC</span>
+        <span data-i18n="brand_name">GariCare BD</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#book" data-i18n="nav_book">Book Service</a>
+        <a href="#how-it-works" data-i18n="nav_how">How It Works</a>
+        <a href="#pricing" data-i18n="nav_pricing">Pricing</a>
+        <a href="#trackerCard" data-i18n="nav_track">Track Order</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="langToggle" class="btn btn-outline btn-sm" type="button">বাংলা</button>
+        <a href="/admin" class="btn btn-dark btn-sm" data-i18n="nav_admin">Operator Panel</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="hero-eyebrow" data-i18n="hero_eyebrow">Bashundhara & Dhanmondi • Cars & Bikes</div>
+        <h1 data-i18n="hero_title">Reliable Vehicle Mechanics at Your Home or Roadside</h1>
+        <p class="hero-desc" data-i18n="hero_sub">
+          On-demand assistance from 8:00 AM to 11:00 PM. Verified partner repair shops, upfront visit fees, and direct parts support—with zero app complexity for mechanics.
+        </p>
+        <div class="hero-cta">
+          <button type="button" class="btn btn-sos btn-lg" id="quickRoadsideBtn" data-i18n="cta_sos">🚨 Request Roadside SOS</button>
+          <button type="button" class="btn btn-outline btn-lg" id="quickHomeBtn" style="background: rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.28);" data-i18n="cta_home">🏠 Schedule Home Service</button>
+        </div>
+        <div class="hero-stats">
+          <div><strong>30–60 min</strong><span data-i18n="stat_eta">Target arrival in pilot zones</span></div>
+          <div><strong>8 AM – 11 PM</strong><span data-i18n="stat_hours">Daily live phone dispatch</span></div>
+          <div><strong>3–7 Days</strong><span data-i18n="stat_warranty">Workmanship warranty</span></div>
+        </div>
+      </div>
+
+      <div class="hero-summary-card">
+        <h3 data-i18n="trust_heading">Built for Safety, Trust & Transparency</h3>
+        <ul class="check-list">
+          <li><span class="check-badge">✓</span><span data-i18n="trust_1">Vetted partner workshops stationed inside Bashundhara & Dhanmondi</span></li>
+          <li><span class="check-badge">✓</span><span data-i18n="trust_2">Spare-part & repair estimate approved by you before work starts</span></li>
+          <li><span class="check-badge">✓</span><span data-i18n="trust_3">Major mechanical issues routed straight to our partner repair bay</span></li>
+          <li><span class="check-badge">✓</span><span data-i18n="trust_4">Pay securely to GariCare (bKash/Nagad) + 4-digit completion OTP</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Booking Wizard + Summary / Tracker -->
+  <section class="section" id="book">
+    <div class="container">
+      <div class="section-header">
+        <h2 data-i18n="book_heading">Book a Technician in 3 Simple Steps</h2>
+        <p data-i18n="book_sub">Our operator calls within 5 minutes to confirm and dispatch a mechanic from the nearest partner workshop.</p>
+      </div>
+
+      <div class="booking-layout">
+        <!-- 3-Step Wizard Card -->
+        <div class="card">
+          <div class="stepper" id="wizardStepper">
+            <button type="button" class="step-pill active" data-step="1">
+              <span class="step-num">1</span>
+              <span data-i18n="step_1_lbl">Service & Vehicle</span>
+            </button>
+            <button type="button" class="step-pill" data-step="2">
+              <span class="step-num">2</span>
+              <span data-i18n="step_2_lbl">Location & Photo</span>
+            </button>
+            <button type="button" class="step-pill" data-step="3">
+              <span class="step-num">3</span>
+              <span data-i18n="step_3_lbl">Contact & Confirm</span>
+            </button>
+          </div>
+
+          <form id="bookingForm" novalidate>
+            <!-- STEP 1 -->
+            <div class="wizard-step active" id="step1">
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_mode">Choose Service Type</label>
+                <div class="choice-grid">
+                  <button type="button" class="choice-card selected-sos" id="cardModeRoadside">
+                    <span class="choice-title" data-i18n="mode_roadside">🚨 Roadside / Highway SOS</span>
+                    <span class="choice-sub" data-i18n="mode_roadside_sub">Urgent spot help in Bashundhara, 300 Feet & Dhanmondi</span>
+                  </button>
+                  <button type="button" class="choice-card" id="cardModeHome">
+                    <span class="choice-title" data-i18n="mode_home">🏠 Home Service</span>
+                    <span class="choice-sub" data-i18n="mode_home_sub">Scheduled visit at your home or office parking</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_zone">Service Area</label>
+                  <select id="zoneSelect">
+                    <option value="bashundhara">Bashundhara R/A & 300 Feet Corridor</option>
+                    <option value="dhanmondi">Dhanmondi & Satmasjid Road</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_model">Vehicle Model (Optional)</label>
+                  <input type="text" id="vehicleModel" placeholder="e.g., Toyota Corolla / Yamaha FZ-S" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_vehicle">Vehicle Type</label>
+                <div class="choice-grid">
+                  <button type="button" class="choice-card selected" id="cardVehCar">
+                    <span class="choice-title" data-i18n="veh_car">🚗 Private Car</span>
+                    <span class="choice-sub" data-i18n="veh_car_sub">Sedan, SUV, Microbus</span>
+                  </button>
+                  <button type="button" class="choice-card" id="cardVehBike">
+                    <span class="choice-title" data-i18n="veh_bike">🏍️ Motorbike / Scooter</span>
+                    <span class="choice-sub" data-i18n="veh_bike_sub">Commuter, Sports, Scooter</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" data-i18n="lbl_issue">What seems to be the issue?</label>
+                <div class="chip-grid" id="issueChips"></div>
+              </div>
+
+              <div class="wizard-nav">
+                <span></span>
+                <button type="button" class="btn btn-primary" id="toStep2Btn" data-i18n="btn_next">Continue →</button>
+              </div>
+            </div>
+
+            <!-- STEP 2 -->
+            <div class="wizard-step" id="step2">
+              <div id="homeScheduleRow" class="form-row" style="display: none;">
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_date">Preferred Date</label>
+                  <input type="date" id="scheduledDate" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_slot">Time Slot (8:00 AM – 11:00 PM)</label>
+                  <select id="scheduledSlot">
+                    <option value="08:00 AM - 10:00 AM">08:00 AM - 10:00 AM</option>
+                    <option value="10:00 AM - 12:00 PM">10:00 AM - 12:00 PM</option>
+                    <option value="12:00 PM - 02:00 PM">12:00 PM - 02:00 PM</option>
+                    <option value="02:00 PM - 04:00 PM">02:00 PM - 04:00 PM</option>
+                    <option value="04:00 PM - 06:00 PM">04:00 PM - 06:00 PM</option>
+                    <option value="06:00 PM - 08:30 PM">06:00 PM - 08:30 PM</option>
+                    <option value="08:30 PM - 11:00 PM">08:30 PM - 11:00 PM</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_address">Exact Address or Highway Landmark</label>
+                <input type="text" id="addressText" placeholder="e.g., 300 Feet near Bashundhara Gate / Road 10A, Dhanmondi" />
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center;">
+                  <button type="button" class="btn btn-outline btn-sm" id="detectGpsBtn" data-i18n="btn_gps">📍 Detect My GPS Pin</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="demoPinBtn" data-i18n="btn_demo_pin">🎯 Use Sample Zone Pin</button>
+                  <span id="gpsStatus" style="font-size:12.5px; color:var(--muted);"></span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_photo">Before-Service Photo (Optional)</label>
+                <div class="upload-box">
+                  <div>
+                    <div style="font-size:13px; font-weight:600;" data-i18n="photo_hint_title">Upload a photo of the issue</div>
+                    <div style="font-size:12px; color:var(--muted);" data-i18n="photo_hint_sub">Helps the partner shop pack the right tools & spare parts.</div>
+                    <input type="file" id="photoInput" accept="image/*" style="margin-top:8px;" />
+                  </div>
+                  <img id="photoPreview" class="photo-preview" alt="Preview" />
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" data-i18n="lbl_notes">Additional Notes (Optional)</label>
+                <textarea id="issueNotes" rows="2" placeholder="Describe sounds, warning lights, or building/gate instructions..."></textarea>
+              </div>
+
+              <div class="wizard-nav">
+                <button type="button" class="btn btn-outline" id="backTo1Btn" data-i18n="btn_back">← Back</button>
+                <button type="button" class="btn btn-primary" id="toStep3Btn" data-i18n="btn_next">Continue →</button>
+              </div>
+            </div>
+
+            <!-- STEP 3 -->
+            <div class="wizard-step" id="step3">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_name">Your Full Name</label>
+                  <input type="text" id="customerName" placeholder="e.g., Tanvir Ahmed" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_phone">Mobile Number</label>
+                  <input type="tel" id="customerPhone" placeholder="017XX-XXXXXX" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_payment">How would you like to pay GariCare?</label>
+                <select id="paymentMethod">
+                  <option value="bKash">bKash (Pay GariCare centrally — Warranty protected)</option>
+                  <option value="Nagad">Nagad (Pay GariCare centrally — Warranty protected)</option>
+                  <option value="Cash">Cash Fallback (Reported directly to operator)</option>
+                </select>
+              </div>
+
+              <div class="notice-box notice-warn" id="lateSafetyNotice" style="display: none;" data-i18n="late_notice">
+                Safety Note (9:00 PM – 11:00 PM): For late-evening roadside SOS, advance bKash/Nagad visit fee verification is required before dispatch.
+              </div>
+
+              <div class="notice-box notice-info" data-i18n="otp_notice">
+                You will receive a 4-digit completion code immediately. Share it with the mechanic only after inspecting the finished work.
+              </div>
+
+              <div id="formError" class="notice-box notice-warn" style="display: none;"></div>
+
+              <div class="wizard-nav">
+                <button type="button" class="btn btn-outline" id="backTo2Btn" data-i18n="btn_back">← Back</button>
+                <button type="submit" class="btn btn-sos btn-lg" id="submitBtn" data-i18n="btn_submit">Confirm & Request Mechanic</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sticky Summary + Live Order Tracker -->
+        <aside class="summary-sticky">
+          <div class="card-compact">
+            <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); margin-bottom:8px;" data-i18n="summary_title">Booking Summary</div>
+            <div class="summary-row"><span data-i18n="sum_mode">Service</span><strong id="sumMode">Roadside SOS</strong></div>
+            <div class="summary-row"><span data-i18n="sum_zone">Area</span><strong id="sumZone">Bashundhara</strong></div>
+            <div class="summary-row"><span data-i18n="sum_vehicle">Vehicle</span><strong id="sumVehicle">Car</strong></div>
+            <div class="summary-row"><span data-i18n="sum_issue">Issue</span><strong id="sumIssue">Dead Battery</strong></div>
+            <div class="summary-row" style="padding-top:12px; font-size:16px;">
+              <strong data-i18n="fee_label">Upfront Visit Fee</strong>
+              <strong id="visitFeeDisplay" style="color:var(--primary); font-size:20px;">৳600</strong>
+            </div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;" data-i18n="fee_note">Spare parts & repair charges are quoted and approved by you before work starts.</div>
+          </div>
+
+          <div class="card-compact" id="trackerCard">
+            <h3 style="margin:0 0 4px; font-size:17px;" data-i18n="track_title">Track Order & Approve Quote</h3>
+            <p style="margin:0 0 12px; font-size:13px; color:var(--muted);" data-i18n="track_sub">Check mechanic status, 4-digit OTP, or approve repair cost.</p>
+
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <input type="text" id="trackInput" placeholder="GC-1001 or phone" />
+              <button type="button" class="btn btn-dark btn-sm" id="trackBtn" data-i18n="btn_track">Track</button>
+            </div>
+
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; font-size:12px; color:var(--muted); align-items:center;">
+              <span data-i18n="try_demo">Samples:</span>
+              <button type="button" class="chip demo-track" data-code="GC-1001">GC-1001</button>
+              <button type="button" class="chip demo-track" data-code="GC-1002">GC-1002</button>
+            </div>
+
+            <div id="trackerResult">
+              <div class="notice-box notice-info" style="margin-bottom:0;" data-i18n="track_empty">
+                Submit a booking or select a sample ID above to view live tracking and your 4-digit completion code.
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section class="section" id="how-it-works" style="background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <h2 data-i18n="how_heading">How Stage 1 Operations Work</h2>
+        <p data-i18n="how_sub">Designed for real conditions in Dhaka—fast phone coordination, trusted partner shops, and zero smartphone barrier for mechanics.</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-feature">
+          <div class="step-num-badge">1</div>
+          <h4 style="margin:0 0 6px;" data-i18n="h1_t">Book & Share Photo</h4>
+          <p style="margin:0; font-size:13.5px; color:var(--muted);" data-i18n="h1_d">Pick Roadside SOS or Home Service, pin your location, and optionally attach a photo of the problem.</p>
+        </div>
+        <div class="step-feature">
+          <div class="step-num-badge">2</div>
+          <h4 style="margin:0 0 6px;" data-i18n="h2_t">Partner Shop Dispatch</h4>
+          <p style="margin:0; font-size:13.5px; color:var(--muted);" data-i18n="h2_d">Our operator calls you within 5 minutes and dispatches a mechanic from a vetted workshop in your zone.</p>
+        </div>
+        <div class="step-feature">
+          <div class="step-num-badge">3</div>
+          <h4 style="margin:0 0 6px;" data-i18n="h3_t">Approve Quote Upfront</h4>
+          <p style="margin:0; font-size:13.5px; color:var(--muted);" data-i18n="h3_d">Before buying parts or moving a car to the shop for major work, you approve the exact price.</p>
+        </div>
+        <div class="step-feature">
+          <div class="step-num-badge">4</div>
+          <h4 style="margin:0 0 6px;" data-i18n="h4_t">Verify 4-Digit Code</h4>
+          <p style="margin:0; font-size:13.5px; color:var(--muted);" data-i18n="h4_d">Pay centrally via bKash/Nagad and share your 4-digit code only after checking the finished repair.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Transparent Pricing -->
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="section-header">
+        <h2 data-i18n="price_heading">Transparent Upfront Visit Fees</h2>
+        <p data-i18n="price_sub">Standardized inspection & call-out charges across Bashundhara and Dhanmondi (8:00 AM – 11:00 PM).</p>
+      </div>
+      <div class="table-wrap">
+        <table class="pricing-table">
+          <thead>
+            <tr>
+              <th data-i18n="pt_service">Service Type</th>
+              <th data-i18n="pt_car">Private Car</th>
+              <th data-i18n="pt_bike">Motorbike</th>
+              <th data-i18n="pt_includes">What's Included</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong data-i18n="mode_home">🏠 Home Service</strong></td>
+              <td><strong>৳400</strong></td>
+              <td><strong>৳250</strong></td>
+              <td data-i18n="pt_home_inc">Doorstep arrival in your chosen slot, vehicle inspection & minor spot diagnostics</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="mode_roadside">🚨 Roadside / Highway SOS</strong></td>
+              <td><strong>৳600</strong></td>
+              <td><strong>৳350</strong></td>
+              <td data-i18n="pt_sos_inc">Priority dispatch (Bashundhara, 300 Feet & Dhanmondi), spot diagnosis & emergency assist</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+      <div><strong style="color:#fff;">GariCare BD</strong> — Bashundhara & Dhanmondi Partner Workshop Network</div>
+      <div data-i18n="footer_note">Daily 8:00 AM – 11:00 PM • Pay Centrally for 3–7 Day Workmanship Warranty</div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

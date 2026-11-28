@@ -1,0 +1,7 @@
+# Local database and customer uploads (do not commit customer data)
+data.db
+uploads/
+__pycache__/
+*.pyc
+.env
+.DS_Store

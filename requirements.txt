@@ -1,0 +1,2 @@
+# Uses Python 3.10+ standard library only (http.server, sqlite3, json)
+# No third-party packages required.

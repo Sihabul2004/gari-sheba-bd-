@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operator Dispatch — GariCare BD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner" style="max-width: 100%; padding: 0 24px;">
+      <a href="/" class="brand">
+        <span class="brand-mark">GC</span>
+        <span>GariCare Dispatch</span>
+      </a>
+      <div class="nav-actions">
+        <span class="badge badge-completed">8:00 AM – 11:00 PM • Bashundhara & Dhanmondi</span>
+        <button id="refreshBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        <a href="/" class="btn btn-dark btn-sm">Customer Site →</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="admin-shell">
+    <!-- Left Sidebar -->
+    <aside class="admin-sidebar">
+      <button type="button" class="sidebar-btn active" id="navQueue">
+        <span>📋 Dispatch Queue</span>
+        <span class="badge badge-pending" id="navPendingCount">0</span>
+      </button>
+      <button type="button" class="sidebar-btn" id="navShops">
+        <span>🔧 Partner Workshops</span>
+        <span class="badge badge-confirmed" id="navShopCount">0</span>
+      </button>
+      <button type="button" class="sidebar-btn" id="navSettlements">
+        <span>💳 Settlements</span>
+      </button>
+    </aside>
+
+    <!-- Main Dashboard -->
+    <main class="admin-main">
+      <!-- KPI Row -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Waiting Dispatch</div>
+          <div class="stat-value" id="statPending">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active Jobs</div>
+          <div class="stat-value" id="statActive">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Collected by GariCare</div>
+          <div class="stat-value" id="statCollected">৳0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Shop Payout Pending</div>
+          <div class="stat-value" id="statPayoutPending">৳0</div>
+        </div>
+      </div>
+
+      <div id="toastBox" class="notice-box notice-success" style="display: none;"></div>
+
+      <!-- Queue View -->
+      <section id="viewQueue">
+        <div class="toolbar">
+          <div class="chip-grid" id="statusFilterChips">
+            <button type="button" class="chip active" data-status="">All</button>
+            <button type="button" class="chip" data-status="pending">Pending</button>
+            <button type="button" class="chip" data-status="dispatched">Dispatched</button>
+            <button type="button" class="chip" data-status="quote_pending">Quote Pending</button>
+            <button type="button" class="chip" data-status="completed">Completed</button>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="searchInput" placeholder="Search GC-1001 or phone..." style="width: 210px; padding: 8px 12px;" />
+            <select id="zoneFilter" style="width: auto; padding: 8px 12px;">
+              <option value="">All Zones</option>
+              <option value="bashundhara">Bashundhara & 300ft</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Booking</th>
+                <th>Customer</th>
+                <th>Zone & Mode</th>
+                <th>Issue & Vehicle</th>
+                <th>Assigned Shop</th>
+                <th>Total / Payout</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="bookingsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Partner Workshops View -->
+      <section id="viewShops" style="display: none;">
+        <div class="card" style="margin-bottom: 20px;">
+          <h3 style="margin:0 0 4px;">Add Partner Workshop</h3>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Register garage owners in Bashundhara or Dhanmondi who provide mechanics, genuine parts, and major repair bays.</p>
+          <form id="addShopForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Workshop Name</label>
+                <input type="text" id="shopName" required placeholder="e.g., Bashundhara Auto Hub" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Owner Name</label>
+                <input type="text" id="ownerName" required placeholder="e.g., Md. Alamin" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Owner Phone</label>
+                <input type="tel" id="shopPhone" required placeholder="017XX-XXXXXX" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Zone</label>
+                <select id="shopZone">
+                  <option value="bashundhara">Bashundhara & 300ft</option>
+                  <option value="dhanmondi">Dhanmondi</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Address</label>
+                <input type="text" id="shopAddress" required placeholder="Gate / Road / Block" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Settlement Account (Bank NPSB / bKash)</label>
+                <input type="text" id="shopPayoutAccount" placeholder="e.g., City Bank NPSB / bKash" />
+              </div>
+            </div>
+            <div style="display:flex; gap:16px; margin-bottom:14px;">
+              <label style="font-size:13.5px;"><input type="checkbox" id="supportsCar" checked /> Cars</label>
+              <label style="font-size:13.5px;"><input type="checkbox" id="supportsBike" checked /> Bikes</label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Partner Workshop</button>
+          </form>
+        </div>
+
+        <div class="shop-grid" id="shopsList"></div>
+      </section>
+
+      <!-- Settlements View -->
+      <section id="viewSettlements" style="display: none;">
+        <div class="card">
+          <h3 style="margin:0 0 6px;">Same-Day / Next-Day Partner Shop Settlements</h3>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Review completed or active jobs where GariCare collected payment and owes the partner workshop payout (use Bank/NPSB for large bills).</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Booking</th>
+                  <th>Partner Shop</th>
+                  <th>Total Bill</th>
+                  <th>Our Cut</th>
+                  <th>Shop Net Payout</th>
+                  <th>Customer Paid</th>
+                  <th>Shop Payout</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="settlementsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Clean Modal Drawer for Managing Selected Booking -->
+  <div class="modal-backdrop" id="manageModal">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <h2 style="margin:0; font-size:20px;" id="modalTitle">GC-1001</h2>
+            <span class="badge" id="modalBadge">PENDING</span>
+          </div>
+          <div style="font-size:13px; color:var(--muted); margin-top:4px;" id="modalSubtitle"></div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeModalBtn">✕ Close</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="btn btn-primary btn-sm modal-tab-btn" data-mtab="dispatch">1. Dispatch & Info</button>
+        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="quote">2. Quote & Parts</button>
+        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="complete">3. 4-Digit OTP & Payment</button>
+      </div>
+
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
