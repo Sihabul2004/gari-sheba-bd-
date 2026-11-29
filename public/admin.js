@@ -7,6 +7,15 @@ let activeModalTab = "dispatch";
 
 const el = (id) => document.getElementById(id);
 
+// ── Auth helpers ────────────────────────────────────────────────────────────
+function redirectToLogin() { window.location.href = "/login"; }
+
+async function authFetch(url, opts = {}) {
+  const res = await fetch(url, { credentials: "same-origin", ...opts });
+  if (res.status === 401 || res.status === 403) { redirectToLogin(); return null; }
+  return res;
+}
+
 function showToast(msg, isError = false) {
   const box = el("toastBox");
   box.textContent = msg;
@@ -19,9 +28,10 @@ async function fetchData() {
   const zone = el("zoneFilter").value;
   const q = zone ? `?zone=${encodeURIComponent(zone)}` : "";
   const [shopsRes, bookingsRes] = await Promise.all([
-    fetch("/api/shops"),
-    fetch(`/api/bookings${q}`),
+    authFetch("/api/shops"),
+    authFetch(`/api/bookings${q}`),
   ]);
+  if (!shopsRes || !bookingsRes) return; // redirected to login
   allShops = (await shopsRes.json()).shops || [];
   allBookings = (await bookingsRes.json()).bookings || [];
   renderStats();
@@ -453,11 +463,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   el("searchInput").oninput = renderQueue;
   el("zoneFilter").onchange = fetchData;
-  el("refreshBtn").onclick = fetchData;
 
   el("addShopForm").onsubmit = async (e) => {
     e.preventDefault();
-    const res = await fetch("/api/shops", {
+    const res = await authFetch("/api/shops", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -476,6 +485,14 @@ document.addEventListener("DOMContentLoaded", () => {
       showToast("Added partner workshop!");
       fetchData();
     }
+  };
+
+  el("refreshBtn").onclick = fetchData;
+  el("logoutBtn").onclick = async () => {
+    try {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    } catch (_) {}
+    redirectToLogin();
   };
 
   fetchData();

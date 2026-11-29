@@ -3,6 +3,7 @@ import json
 import os
 import random
 import re
+import secrets
 import sqlite3
 import urllib.parse
 from datetime import datetime
@@ -16,6 +17,9 @@ UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "data.db")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
+
+# In-memory session store: token -> {"role": "admin", "created": iso_str}
+SESSIONS = {}
 
 VISIT_FEES = {
     "home": {"car": 400, "bike": 250},
@@ -286,7 +290,6 @@ def serialize_booking(row, shop_row=None, hide_secret=False):
     else:
         data["assigned_shop"] = None
     if hide_secret:
-        # Customer keeps completion_code on their confirmation/tracking view
         pass
     return data
 
@@ -302,36 +305,67 @@ def fetch_booking_full(conn, where_clause, params):
 
 
 class AppHandler(SimpleHTTPRequestHandler):
-    def check_admin_auth(self):
-        if not ADMIN_PASS:
+
+    # ── Session helpers ──────────────────────────────────────────────────────
+
+    def _get_session_role(self):
+        """Read gc_session cookie and return 'admin' or None."""
+        cookie_header = self.headers.get("Cookie", "")
+        for part in cookie_header.split(";"):
+            part = part.strip()
+            if part.startswith("gc_session="):
+                token = part[len("gc_session="):]
+                session = SESSIONS.get(token)
+                if session:
+                    return session.get("role")
+        return None
+
+    def _create_session(self, role):
+        """Create a new session token and return it."""
+        token = secrets.token_hex(32)
+        SESSIONS[token] = {"role": role, "created": datetime.now().isoformat()}
+        return token
+
+    def _clear_session(self):
+        """Remove the current session token from the store."""
+        cookie_header = self.headers.get("Cookie", "")
+        for part in cookie_header.split(";"):
+            part = part.strip()
+            if part.startswith("gc_session="):
+                token = part[len("gc_session="):]
+                SESSIONS.pop(token, None)
+
+    def _require_admin(self):
+        """Return True if request is admin-authenticated, else send redirect/401 and return False."""
+        if self._get_session_role() == "admin":
             return True
-        auth_header = self.headers.get("Authorization", "")
-        if auth_header.startswith("Basic "):
-            try:
-                decoded = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
-                user, _, pwd = decoded.partition(":")
-                if user == ADMIN_USER and pwd == ADMIN_PASS:
-                    return True
-            except Exception:
-                pass
-        self.send_response(HTTPStatus.UNAUTHORIZED)
-        self.send_header("WWW-Authenticate", 'Basic realm="GariCare Operator Panel"')
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(b"Operator authentication required.")
+        # API calls get a 401 JSON; page requests get a redirect to /login
+        accept = self.headers.get("Accept", "")
+        if "text/html" in accept:
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", "/login")
+            self.end_headers()
+        else:
+            self.send_json({"error": "Authentication required. Please log in."}, HTTPStatus.UNAUTHORIZED)
         return False
+
+    # ── Path translation ─────────────────────────────────────────────────────
 
     def translate_path(self, path):
         clean_path = urllib.parse.urlparse(path).path
         if clean_path.startswith("/uploads/"):
-            rel = os.path.basename(clean_path[len("/uploads/") :])
+            rel = os.path.basename(clean_path[len("/uploads/"):])
             return os.path.join(UPLOADS_DIR, rel)
-        if clean_path == "/admin":
+        if clean_path == "/admin" or clean_path == "/admin.html":
             return os.path.join(PUBLIC_DIR, "admin.html")
+        if clean_path == "/login" or clean_path == "/login.html":
+            return os.path.join(PUBLIC_DIR, "login.html")
         if clean_path == "/" or clean_path == "":
             return os.path.join(PUBLIC_DIR, "index.html")
         rel = clean_path.lstrip("/").replace("/", os.sep)
         return os.path.join(PUBLIC_DIR, rel)
+
+    # ── Helpers ──────────────────────────────────────────────────────────────
 
     def send_json(self, payload, status=HTTPStatus.OK):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -349,13 +383,16 @@ class AppHandler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
+    # ── GET ──────────────────────────────────────────────────────────────────
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
 
+        # Protect admin page and admin API endpoints
         if path in ("/admin", "/admin.html", "/api/bookings", "/api/shops"):
-            if not self.check_admin_auth():
+            if not self._require_admin():
                 return
 
         if path == "/api/health":
@@ -408,9 +445,61 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         return super().do_GET()
 
+    # ── POST ─────────────────────────────────────────────────────────────────
+
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        # ── Login ────────────────────────────────────────────────────────────
+        if path == "/api/login":
+            try:
+                data = self.read_json_body()
+            except Exception:
+                return self.send_json({"error": "Invalid JSON body."}, HTTPStatus.BAD_REQUEST)
+            if data is None:
+                return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
+
+            username = str(data.get("username", "")).strip()
+            password = str(data.get("password", "")).strip()
+
+            # Admin auth — ADMIN_PASS must be set; if empty, deny everyone
+            if ADMIN_PASS and username == ADMIN_USER and password == ADMIN_PASS:
+                token = self._create_session("admin")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header(
+                    "Set-Cookie",
+                    f"gc_session={token}; HttpOnly; Path=/; SameSite=Strict"
+                )
+                body = json.dumps({"role": "admin", "redirect": "/admin"}, ensure_ascii=False).encode("utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            return self.send_json(
+                {"error": "Invalid username or password. Contact your administrator."},
+                HTTPStatus.UNAUTHORIZED,
+            )
+
+        # ── Logout ───────────────────────────────────────────────────────────
+        if path == "/api/logout":
+            self._clear_session()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            # Expire the cookie
+            self.send_header(
+                "Set-Cookie",
+                "gc_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0"
+            )
+            body = json.dumps({"redirect": "/login"}).encode("utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
 
         try:
             data = self.read_json_body()
@@ -491,7 +580,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return self.send_json({"booking": booking}, HTTPStatus.CREATED)
 
         if path == "/api/shops":
-            if not self.check_admin_auth():
+            if not self._require_admin():
                 return
             shop_name = str(data.get("shop_name", "")).strip()
             owner_name = str(data.get("owner_name", "")).strip()
@@ -542,8 +631,10 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         return self.send_json({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)
 
+    # ── PATCH ────────────────────────────────────────────────────────────────
+
     def do_PATCH(self):
-        if not self.check_admin_auth():
+        if not self._require_admin():
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -563,7 +654,6 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not existing:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
 
-                # Optional 4-digit completion verification when marking completed
                 if data.get("status") == "completed" and "verify_code" in data:
                     entered = str(data.get("verify_code", "")).strip()
                     if entered and entered != existing["completion_code"]:

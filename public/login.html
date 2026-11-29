@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — GariCare BD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    /* ── Login page overrides ─────────────────────────────── */
+    body { background: var(--bg-page); }
+
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px 48px;
+      gap: 0;
+    }
+
+    .login-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 36px;
+      text-decoration: none;
+    }
+    .login-brand .brand-mark {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--teal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .login-brand-text { text-align: left; }
+    .login-brand-text .name { font-size: 1.35rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px; }
+    .login-brand-text .sub  { font-size: 0.75rem; color: var(--text-muted); font-family: 'Hind Siliguri', sans-serif; }
+
+    .login-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 36px 36px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+    }
+
+    .login-card h2 {
+      margin: 0 0 4px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .login-card .login-desc {
+      margin: 0 0 28px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .login-field { margin-bottom: 18px; }
+    .login-field label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .login-field input {
+      width: 100%;
+      box-sizing: border-box;
+      background: var(--bg-input, #1a1f2e);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .login-field input:focus { border-color: var(--teal); }
+
+    #loginErr {
+      display: none;
+      background: rgba(239,68,68,0.12);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: #f87171;
+      margin-bottom: 18px;
+    }
+
+    .login-btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 10px;
+      border: none;
+      background: var(--teal);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: background 0.2s, transform 0.1s;
+      letter-spacing: 0.2px;
+    }
+    .login-btn:hover  { background: var(--teal-dark, #0f9488); }
+    .login-btn:active { transform: scale(0.98); }
+    .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .login-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 24px 0 20px;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+    .login-divider::before,
+    .login-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .customer-link {
+      display: block;
+      text-align: center;
+      padding: 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .customer-link:hover { border-color: var(--teal); color: var(--teal); }
+
+    .login-footer {
+      margin-top: 28px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* spinner on button */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-spinner {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="login-wrap">
+
+  <a href="/" class="login-brand">
+    <div class="brand-mark">GC</div>
+    <div class="login-brand-text">
+      <div class="name">GariCare BD</div>
+      <div class="sub">গাড়ি সেবা বাংলাদেশ • Operator Portal</div>
+    </div>
+  </a>
+
+  <div class="login-card">
+    <h2>Operator Login</h2>
+    <p class="login-desc">Sign in to access the Dispatch &amp; Management Panel.</p>
+
+    <div id="loginErr"></div>
+
+    <form id="loginForm" autocomplete="on" novalidate>
+      <div class="login-field">
+        <label for="username">Username</label>
+        <input
+          id="username"
+          type="text"
+          name="username"
+          autocomplete="username"
+          placeholder="Enter operator username"
+          required
+        />
+      </div>
+
+      <div class="login-field">
+        <label for="password">Password</label>
+        <input
+          id="password"
+          type="password"
+          name="password"
+          autocomplete="current-password"
+          placeholder="Enter password"
+          required
+        />
+      </div>
+
+      <button class="login-btn" id="loginBtn" type="submit">
+        Login as Operator
+      </button>
+    </form>
+
+    <div class="login-divider">or</div>
+
+    <a href="/" class="customer-link">Continue as Customer →</a>
+  </div>
+
+  <p class="login-footer">
+    GariCare BD &nbsp;•&nbsp; Bashundhara &amp; Dhanmondi &nbsp;•&nbsp; 8:00 AM – 11:00 PM
+  </p>
+
+</div>
+
+<script>
+  const form    = document.getElementById('loginForm');
+  const errBox  = document.getElementById('loginErr');
+  const btn     = document.getElementById('loginBtn');
+
+  function showError(msg) {
+    errBox.textContent = msg;
+    errBox.style.display = 'block';
+  }
+  function clearError() {
+    errBox.style.display = 'none';
+    errBox.textContent = '';
+  }
+  function setLoading(on) {
+    if (on) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="btn-spinner"></span>Signing in…';
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Login as Operator';
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearError();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { showError('Please enter your username and password.'); return; }
+    setLoading(true);
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+        credentials: 'same-origin'
+      });
+      const json = await res.json();
+      if (res.ok && json.redirect) {
+        window.location.href = json.redirect;
+      } else {
+        showError(json.error || 'Login failed. Please try again.');
+        setLoading(false);
+      }
+    } catch (err) {
+      showError('Network error. Please check your connection and try again.');
+      setLoading(false);
+    }
+  });
+</script>
+</body>
+</html>
