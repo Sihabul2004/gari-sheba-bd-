@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mech — Bike &amp; Car Mechanic Service (Roadside, Home &amp; Workshop)</title>
+  <title>Mech — Bike &amp; Car Mechanic Service</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,58 +17,117 @@
         <span class="live-dot"></span>
         <span data-i18n="top_hours">Open Daily: 8:00 AM – 11:00 PM • 25 km Live Workshop Radar</span>
       </div>
-      <div data-i18n="top_zones">Bashundhara &amp; Dhanmondi • Roadside, Home &amp; In-Workshop Service • Hotline: 01700-000999</div>
+      <div data-i18n="top_zones">Bashundhara &amp; Dhanmondi • Roadside, Home &amp; In-Workshop</div>
     </div>
   </div>
 
-  <!-- Marketplace Header matching clean UI -->
+  <!-- Clean, Uncluttered Top Navbar -->
   <header class="navbar">
     <div class="container nav-inner">
-      <a href="/" class="brand">
-        <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
-        <span data-i18n="brand_name">Mech</span>
-      </a>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button type="button" class="hamburger-btn" id="openDrawerBtn" aria-label="Open menu">☰</button>
+        <a href="/" class="brand">
+          <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
+          <span data-i18n="brand_name">Mech</span>
+        </a>
+      </div>
 
       <div class="nav-search-wrap">
-        <input type="text" id="catalogSearch" placeholder="Search bike or car issues (e.g. clutch, battery, tire)..." />
+        <input type="text" id="catalogSearch" placeholder="Search bike or car issues..." />
         <button type="button" class="nav-search-btn" id="catalogSearchBtn" title="Search">🔍</button>
       </div>
 
       <div class="nav-actions">
         <button id="langToggle" class="btn btn-outline btn-sm" type="button">বাংলা</button>
-        <a href="#trackerCard" class="btn btn-outline btn-sm" data-i18n="nav_track">📦 Track Order</a>
-        <button type="button" class="cart-btn" id="cartScrollBtn" title="Selected Service">
+        <button type="button" class="cart-btn" id="cartScrollBtn" title="Booking &amp; Billing">
           <span>🔧</span>
           <span class="cart-count" id="cartCount">1</span>
         </button>
-        <a href="/login" class="btn btn-dark btn-sm" data-i18n="nav_login">Portal Login</a>
+        <!-- Single Unified Login / Account Area -->
+        <a href="/login" id="headerLoginBtn" class="btn btn-dark btn-sm" data-i18n="nav_login">Login</a>
+        <div id="headerUserBox" style="display:none; align-items:center; gap:6px;">
+          <button type="button" id="headerAccountBtn" class="btn btn-primary btn-sm">My Panel</button>
+          <button type="button" id="headerLogoutBtn" class="btn btn-outline btn-sm" title="Logout">⏻</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clean Mobile Search Row -->
+    <div class="mobile-search-bar">
+      <div class="container">
+        <input type="text" id="mobileCatalogSearch" placeholder="🔍 Search bike or car issues (clutch, battery, tire)..." style="padding:8px 12px; font-size:13.5px;" />
       </div>
     </div>
   </header>
 
-  <!-- Sub-Navigation Categories -->
-  <div class="subnav">
-    <div class="container subnav-inner">
-      <div class="subnav-links">
-        <button type="button" class="subnav-link-btn active" data-cat-jump="all" data-i18n="sub_all">All Services</button>
-        <button type="button" class="subnav-link-btn" data-cat-jump="bike" data-i18n="sub_bike">Bike Service</button>
-        <button type="button" class="subnav-link-btn" data-cat-jump="car" data-i18n="sub_car">Car Service</button>
-        <a href="#most-taken" data-i18n="sub_featured">Most Taken</a>
-        <a href="#book" data-i18n="sub_book">Book Mechanic</a>
-        <a href="/login" style="color:var(--primary);" data-i18n="sub_workshop">Workshop Partner Login</a>
+  <!-- Slide-Out Side Navigation Panel -->
+  <div class="side-drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="side-drawer" id="sideDrawer">
+    <div class="drawer-header">
+      <a href="/" class="brand">
+        <img src="/logo.jpg" alt="Mech" class="brand-logo" />
+        <span>Mech Menu</span>
+      </a>
+      <button type="button" class="btn btn-outline btn-sm" id="closeDrawerBtn">✕</button>
+    </div>
+
+    <div id="drawerUserSummary" class="card-compact" style="background:var(--bg); margin-bottom:14px; padding:14px;">
+      <div style="font-size:13px; color:var(--muted); margin-bottom:8px;">Sign in as Customer, Workshop Owner, or Admin using one login.</div>
+      <a href="/login" class="btn btn-primary btn-sm" style="width:100%;">Login / Register →</a>
+    </div>
+
+    <nav class="drawer-nav">
+      <button type="button" class="drawer-link" data-drawer-cat="all">🏠 Home &amp; All Services</button>
+      <button type="button" class="drawer-link" data-drawer-cat="bike">🏍️ Bike Service Issues</button>
+      <button type="button" class="drawer-link" data-drawer-cat="car">🚗 Car Service Issues</button>
+      <a href="#most-taken" class="drawer-link drawer-anchor">⭐ Most Taken Services</a>
+      <a href="#book" class="drawer-link drawer-anchor">🔧 Book Mechanic</a>
+      <a href="#trackerCard" class="drawer-link drawer-anchor">📦 Track &amp; Pay Bill</a>
+      <a href="#membership" class="drawer-link drawer-anchor">👑 Mech Membership Plans</a>
+      <a href="#pricing" class="drawer-link drawer-anchor">💳 Service Visit Fees</a>
+      <a href="/login" class="drawer-link" id="drawerPortalLink">🔐 Portal Login</a>
+    </nav>
+  </aside>
+
+  <!-- Customer Logged-In Panel (Services Taken Count + History) -->
+  <section class="section" id="customerPanelSection" style="display:none; padding: 20px 0 6px;">
+    <div class="container">
+      <div class="customer-panel-bar">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+          <div>
+            <div style="font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:#fed7aa; font-weight:700;">Customer Account</div>
+            <h2 style="margin:2px 0 4px; font-size:22px;" id="custWelcomeName">Welcome back!</h2>
+            <div style="font-size:13.5px; color:#cbd5e1;" id="custMetaLine">Loading your account stats...</div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <div style="background:rgba(255,255,255,0.1); padding:10px 16px; border-radius:12px; text-align:center;">
+              <div style="font-size:11px; color:#cbd5e1;">Services Taken</div>
+              <div style="font-size:22px; font-weight:800;" id="custTotalCount">0</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.1); padding:10px 16px; border-radius:12px; text-align:center;">
+              <div style="font-size:11px; color:#cbd5e1;">Membership</div>
+              <div style="font-size:15px; font-weight:800; color:#fb923c;" id="custPlanBadge">Free</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="custActiveNotice" style="display:none; margin-top:14px; background:rgba(251,191,36,0.16); border:1px solid rgba(251,191,36,0.4); border-radius:10px; padding:11px 14px; font-size:13px;"></div>
       </div>
-      <div style="font-size:12.5px; color:var(--muted); white-space:nowrap;" data-i18n="sub_trust">
-        ✓ Upfront Pricing &nbsp;•&nbsp; ✓ 4-Digit OTP Safety
+
+      <div class="card-compact">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:17px;">📜 My Service History</h3>
+          <a href="#membership" class="btn btn-outline btn-sm">Manage Membership →</a>
+        </div>
+        <div id="custHistoryList"></div>
       </div>
     </div>
-  </div>
+  </section>
 
   <!-- 1. Home Page Ads / Promo Banner Panel -->
   <section class="ad-section">
     <div class="container">
-      <div class="ad-carousel" id="adCarousel">
-        <!-- Slides injected dynamically from /api/ads -->
-      </div>
+      <div class="ad-carousel" id="adCarousel"></div>
       <div class="ad-controls">
         <div class="ad-dots" id="adDots"></div>
         <div style="display:flex; gap:6px;">
@@ -80,9 +139,9 @@
   </section>
 
   <!-- 2. Browse by Category (Bike Service & Car Service) -->
-  <section class="section" style="padding: 28px 0 18px;">
+  <section class="section" style="padding: 24px 0 16px;">
     <div class="container">
-      <div class="section-header" style="margin-bottom: 18px;">
+      <div class="section-header" style="margin-bottom: 16px;">
         <h2 data-i18n="cat_heading">Browse by Category</h2>
         <p data-i18n="cat_sub">Choose your vehicle category to view issues, descriptions, and transparent starting bills.</p>
       </div>
@@ -125,9 +184,9 @@
   </section>
 
   <!-- 3. Most Taken Services Featured Panel -->
-  <section class="section" id="most-taken" style="padding: 26px 0 20px;">
+  <section class="section" id="most-taken" style="padding: 22px 0 18px;">
     <div class="container">
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
         <div class="section-header" style="margin-bottom:0;">
           <h2 data-i18n="feat_heading">Most Taken Services</h2>
           <p data-i18n="feat_sub">Our highest-requested Bike &amp; Car emergency and workshop repairs.</p>
@@ -138,10 +197,10 @@
     </div>
   </section>
 
-  <!-- 4. Full Bike & Car Issue Catalog with Description & Price -->
-  <section class="section" id="issue-catalog" style="padding: 26px 0 36px; background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+  <!-- 4. Full Bike & Car Issue Catalog -->
+  <section class="section" id="issue-catalog" style="padding: 24px 0 34px; background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
     <div class="container">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:18px;">
         <div class="section-header" style="margin-bottom:0;">
           <h2 data-i18n="catalog_heading">Bike &amp; Car Issues &amp; Pricing</h2>
           <p data-i18n="catalog_sub">Pick an exact issue with transparent base charges and detailed scope.</p>
@@ -156,13 +215,15 @@
     </div>
   </section>
 
-  <!-- 5. Booking Wizard + Live Billing & Order Tracker -->
+  <!-- 5. Booking Wizard + Hold-Bill / Pay Tracker -->
   <section class="section" id="book">
     <div class="container">
       <div class="section-header">
         <h2 data-i18n="book_heading">Book Mech Technician in 3 Simple Steps</h2>
-        <p data-i18n="book_sub">Choose Roadside SOS, Home Service, or In-Workshop bay. Online workshops within 25 km receive your request instantly.</p>
+        <p data-i18n="book_sub">Bill stays on hold while the mechanic works. You pay only after the workshop confirms the final condition-based bill.</p>
       </div>
+
+      <div id="activeOrderLockBanner" class="notice-box notice-warn" style="display:none;"></div>
 
       <div class="booking-layout">
         <!-- 3-Step Wizard Card -->
@@ -279,7 +340,7 @@
                   <div>
                     <div style="font-size:13px; font-weight:600;" data-i18n="photo_hint_title">Upload a photo of the issue</div>
                     <div style="font-size:12px; color:var(--muted);" data-i18n="photo_hint_sub">Stored with your job so the workshop &amp; admin can compare before/after repair.</div>
-                    <input type="file" id="photoInput" accept="image/*" style="margin-top:8px;" />
+                    <input type="file" id="photoInput" accept="image/*" style="margin-top:8px; max-width:100%;" />
                   </div>
                   <img id="photoPreview" class="photo-preview" alt="Preview" />
                 </div>
@@ -309,12 +370,22 @@
                 </div>
               </div>
 
+              <!-- Voucher Code Input -->
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_payment">How would you like to pay Mech?</label>
+                <label class="form-label" data-i18n="lbl_voucher">Add Voucher / Promo Code (Optional — Try MECH50 or MECH10)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input type="text" id="voucherInput" placeholder="Enter voucher code (e.g. MECH50)" style="flex:1; min-width:160px; text-transform:uppercase;" />
+                  <button type="button" class="btn btn-dark btn-sm" id="applyVoucherBtn">Apply Voucher</button>
+                </div>
+                <div id="voucherStatus" style="font-size:12.5px; margin-top:6px;"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" data-i18n="lbl_payment">Preferred Payment Method (Released After Service)</label>
                 <select id="paymentMethod">
-                  <option value="bKash">bKash (Pay Mech centrally — Warranty protected)</option>
-                  <option value="Nagad">Nagad (Pay Mech centrally — Warranty protected)</option>
-                  <option value="Cash">Cash Fallback (Reported to Mech)</option>
+                  <option value="bKash">bKash (Pay Mech after workshop confirms bill)</option>
+                  <option value="Nagad">Nagad (Pay Mech after workshop confirms bill)</option>
+                  <option value="Cash">Cash (Disbursed after completion)</option>
                 </select>
               </div>
 
@@ -331,12 +402,8 @@
                 </label>
               </div>
 
-              <div class="notice-box notice-warn" id="lateSafetyNotice" style="display: none;" data-i18n="late_notice">
-                Safety Note (9:00 PM – 11:00 PM): For late-evening roadside SOS, advance bKash/Nagad visit fee verification is required before dispatch.
-              </div>
-
               <div class="notice-box notice-info" data-i18n="otp_notice">
-                You will receive a 4-digit completion code immediately. Share it with the mechanic only after inspecting the finished work.
+                Your bill stays ON HOLD while our mechanic works. Once the workshop confirms the final bill, you can pay and complete the order.
               </div>
 
               <div id="formError" class="notice-box notice-warn" style="display: none;"></div>
@@ -359,16 +426,18 @@
             <div class="summary-row"><span data-i18n="sum_issue">Issue</span><strong id="sumIssue">Car Dead Battery / Jumpstart</strong></div>
             <div class="summary-row"><span data-i18n="sum_issue_bill">Base Service Charge</span><strong id="sumIssuePrice">৳500</strong></div>
             <div class="summary-row"><span data-i18n="fee_label">Visit / Callout Fee</span><strong id="visitFeeDisplay">৳600</strong></div>
+            <div class="summary-row" id="sumMembershipRow" style="display:none; color:var(--teal);"><span>Membership Discount</span><strong id="sumMembershipDisc">-৳0</strong></div>
+            <div class="summary-row" id="sumVoucherRow" style="display:none; color:var(--teal);"><span>Voucher Discount</span><strong id="sumVoucherDisc">-৳0</strong></div>
             <div class="summary-row" style="padding-top:12px; font-size:16px;">
               <strong data-i18n="sum_est_total">Estimated Bill</strong>
               <strong id="estimatedTotalDisplay" style="color:var(--primary); font-size:21px;">৳1,100</strong>
             </div>
-            <div style="font-size:12px; color:var(--muted); margin-top:4px;" data-i18n="fee_note">Final bill updates live below if the workshop adjusts parts/labor based on vehicle condition.</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;" data-i18n="fee_note">Bill remains ON HOLD while mechanic works and updates live once confirmed by the workshop.</div>
           </div>
 
           <div class="card-compact" id="trackerCard">
             <h3 style="margin:0 0 4px; font-size:17px;" data-i18n="track_title">Customer Billing &amp; Live Tracker</h3>
-            <p style="margin:0 0 12px; font-size:13px; color:var(--muted);" data-i18n="track_sub">Check live status, workshop-updated bill, before/after photos, and 4-digit OTP.</p>
+            <p style="margin:0 0 12px; font-size:13px; color:var(--muted);" data-i18n="track_sub">View live status, apply vouchers, pay when workshop releases final bill, and view photos.</p>
 
             <div style="display:flex; gap:8px; margin-bottom:10px;">
               <input type="text" id="trackInput" placeholder="MECH-1001 or phone" />
@@ -383,7 +452,7 @@
 
             <div id="trackerResult">
               <div class="notice-box notice-info" style="margin-bottom:0;" data-i18n="track_empty">
-                Submit a booking or select a sample ID above to view your live billing, mechanic details, photos, and 4-digit completion code.
+                Submit a booking or select a sample ID above to view your live billing, mechanic details, photos, and payment status.
               </div>
             </div>
           </div>
@@ -392,7 +461,19 @@
     </div>
   </section>
 
-  <!-- Pricing Overview -->
+  <!-- 6. Mech Membership Plans -->
+  <section class="section" id="membership" style="padding: 36px 0; background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <div class="container">
+      <div class="section-header">
+        <h2 data-i18n="mem_heading">👑 Mech Membership Plans</h2>
+        <p data-i18n="mem_sub">Save on every Bike &amp; Car repair with zero visit fees and automatic member discounts.</p>
+      </div>
+      <div id="membershipToast" class="notice-box notice-success" style="display:none;"></div>
+      <div class="membership-grid" id="membershipGrid"></div>
+    </div>
+  </section>
+
+  <!-- 7. Pricing Overview -->
   <section class="section" id="pricing" style="padding: 36px 0;">
     <div class="container">
       <div class="section-header">

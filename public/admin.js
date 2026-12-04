@@ -1,6 +1,8 @@
 let allShops = [];
 let allBookings = [];
 let allAds = [];
+let allUsers = [];
+let allVouchers = [];
 let activeView = "queue";
 let statusFilter = "";
 let selectedBookingCode = null;
@@ -32,20 +34,26 @@ function showToast(msg, isError = false) {
 async function fetchData() {
   const zone = el("zoneFilter").value;
   const q = zone ? `?zone=${encodeURIComponent(zone)}` : "";
-  const [shopsRes, bookingsRes, adsRes] = await Promise.all([
+  const [shopsRes, bookingsRes, adsRes, usersRes, vouchersRes] = await Promise.all([
     authFetch("/api/shops"),
     authFetch(`/api/bookings${q}`),
     authFetch("/api/ads?all=1"),
+    authFetch("/api/admin/users"),
+    authFetch("/api/admin/vouchers"),
   ]);
   if (!shopsRes || !bookingsRes) return;
   allShops = (await shopsRes.json()).shops || [];
   allBookings = (await bookingsRes.json()).bookings || [];
   allAds = adsRes && adsRes.ok ? (await adsRes.json()).ads || [] : [];
+  allUsers = usersRes && usersRes.ok ? (await usersRes.json()).users || [] : [];
+  allVouchers = vouchersRes && vouchersRes.ok ? (await vouchersRes.json()).vouchers || [] : [];
   renderStats();
   renderQueue();
   renderShops();
   renderSettlements();
   renderAdsAdmin();
+  renderUsersAdmin();
+  renderVouchersAdmin();
   if (selectedBookingCode) {
     const updated = allBookings.find((b) => b.booking_code === selectedBookingCode);
     if (updated) renderModalContent(updated);
@@ -70,6 +78,7 @@ function renderStats() {
   el("statPayoutPending").textContent = `৳${payoutPending}`;
   el("navPendingCount").textContent = pending;
   el("navShopCount").textContent = allShops.length;
+  el("navUsersCount").textContent = allUsers.length;
 }
 
 function modeBadgeText(mode) {
@@ -515,16 +524,99 @@ window.deleteAd = async function (id) {
   }
 };
 
+function renderUsersAdmin() {
+  const tbody = el("usersTableBody");
+  if (!allUsers.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No registered users yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = allUsers
+    .map(
+      (u) => `
+      <tr>
+        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">📞 ${u.phone}</div></td>
+        <td><code>${u.username}</code></td>
+        <td><span class="badge badge-confirmed">${(u.membership_plan || "free").toUpperCase()}</span></td>
+        <td><span class="badge ${u.role === "admin" ? "badge-cancelled" : u.role === "workshop" ? "badge-completed" : "badge-pending"}">${u.role.toUpperCase()}</span></td>
+        <td>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <select id="userRoleSel-${u.id}" style="width:auto; padding:6px 10px;">
+              <option value="customer" ${u.role === "customer" ? "selected" : ""}>Customer</option>
+              <option value="workshop" ${u.role === "workshop" ? "selected" : ""}>Workshop</option>
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
+            </select>
+            <select id="userZoneSel-${u.id}" style="width:auto; padding:6px 10px;">
+              <option value="bashundhara">Bashundhara</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" onclick="updateUserRole(${u.id})">Update</button>
+          </div>
+        </td>
+      </tr>`
+    )
+    .join("");
+}
+
+window.updateUserRole = async function (uid) {
+  const role = el(`userRoleSel-${uid}`).value;
+  const zone = el(`userZoneSel-${uid}`).value;
+  const res = await authFetch(`/api/admin/users/${uid}/role`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role, zone }),
+  });
+  if (res && res.ok) {
+    showToast(`Updated user role to ${role.toUpperCase()}!`);
+    fetchData();
+  }
+};
+
+function renderVouchersAdmin() {
+  const list = el("vouchersList");
+  if (!allVouchers.length) {
+    list.innerHTML = `<div class="card-compact" style="grid-column:1/-1;color:var(--muted);">No vouchers yet.</div>`;
+    return;
+  }
+  list.innerHTML = allVouchers
+    .map(
+      (v) => `
+      <div class="card-compact">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:18px; color:var(--primary);">${v.code}</strong>
+          <span class="badge ${v.is_active ? "badge-completed" : "badge-cancelled"}">${v.is_active ? "ACTIVE" : "INACTIVE"}</span>
+        </div>
+        <div style="margin:8px 0; font-weight:700;">
+          ${v.discount_type === "percent" ? `${v.discount_value}% OFF (max ৳${v.max_discount})` : `৳${v.discount_value} FLAT OFF`}
+        </div>
+        <div style="font-size:13px; color:var(--muted); margin-bottom:12px;">${v.description || ""}</div>
+        <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteVoucher(${v.id})">Delete Voucher</button>
+      </div>`
+    )
+    .join("");
+}
+
+window.deleteVoucher = async function (id) {
+  const res = await authFetch(`/api/admin/vouchers/${id}`, { method: "DELETE" });
+  if (res && res.ok) {
+    showToast("Deleted voucher.");
+    fetchData();
+  }
+};
+
 function switchView(view) {
   activeView = view;
   el("viewQueue").style.display = view === "queue" ? "block" : "none";
   el("viewShops").style.display = view === "shops" ? "block" : "none";
   el("viewSettlements").style.display = view === "settlements" ? "block" : "none";
   el("viewAds").style.display = view === "ads" ? "block" : "none";
+  el("viewUsers").style.display = view === "users" ? "block" : "none";
+  el("viewVouchers").style.display = view === "vouchers" ? "block" : "none";
   el("navQueue").classList.toggle("active", view === "queue");
   el("navShops").classList.toggle("active", view === "shops");
   el("navSettlements").classList.toggle("active", view === "settlements");
   el("navAds").classList.toggle("active", view === "ads");
+  el("navUsers").classList.toggle("active", view === "users");
+  el("navVouchers").classList.toggle("active", view === "vouchers");
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -532,6 +624,8 @@ document.addEventListener("DOMContentLoaded", () => {
   el("navShops").onclick = () => switchView("shops");
   el("navSettlements").onclick = () => switchView("settlements");
   el("navAds").onclick = () => switchView("ads");
+  el("navUsers").onclick = () => switchView("users");
+  el("navVouchers").onclick = () => switchView("vouchers");
   el("closeModalBtn").onclick = closeModal;
   el("manageModal").onclick = (e) => {
     if (e.target === el("manageModal")) closeModal();
@@ -600,6 +694,29 @@ document.addEventListener("DOMContentLoaded", () => {
       el("addAdForm").reset();
       showToast("Published new home page ad!");
       fetchData();
+    }
+  };
+
+  el("addVoucherForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await authFetch("/api/admin/vouchers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: el("vCode").value.trim().toUpperCase(),
+        discount_type: el("vType").value,
+        discount_value: Number(el("vValue").value || 0),
+        max_discount: Number(el("vMax").value || 0),
+        description: el("vDesc").value.trim(),
+      }),
+    });
+    if (res && res.ok) {
+      el("addVoucherForm").reset();
+      showToast("Added new promo voucher!");
+      fetchData();
+    } else if (res) {
+      const d = await res.json();
+      showToast(d.error || "Failed adding voucher.", true);
     }
   };
 

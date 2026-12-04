@@ -271,6 +271,11 @@ function renderActiveJobs() {
           <div style="text-align:right;">
             <div style="font-size:12px; color:var(--muted);">Total Customer Bill</div>
             <div style="font-size:22px; font-weight:800; color:var(--primary);">৳${b.total_bill}</div>
+            <div style="margin:4px 0;">
+              <span class="badge ${b.payment_status === "paid_to_platform" ? "badge-completed" : b.bill_released ? "badge-confirmed" : "badge-pending"}">
+                ${b.payment_status === "paid_to_platform" ? "PAID & COMPLETED" : b.bill_released ? "BILL RELEASED (AWAIT PAY)" : "BILL ON HOLD"}
+              </span>
+            </div>
             <button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="openDetailsModal('${b.booking_code}')">View Customer Details</button>
           </div>
         </div>
@@ -310,9 +315,14 @@ function renderActiveJobs() {
               <label class="form-label">Billing Note (Vehicle Condition Reason)</label>
               <input type="text" id="wsNote-${b.booking_code}" value="${b.quote_note || ""}" placeholder="e.g., Clutch plate worn, replaced genuine cable" />
             </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="saveWorkshopBilling('${b.booking_code}')">
-              Save Bill &amp; Sync Customer/Admin
-            </button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="saveWorkshopBilling('${b.booking_code}', false)">
+                Save Draft (Keep On Hold)
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveWorkshopBilling('${b.booking_code}', true)">
+                ✓ Confirm &amp; Release Bill for Customer Pay
+              </button>
+            </div>
           </div>
 
           <!-- Right: Before & After Service Photos + OTP Completion -->
@@ -352,7 +362,7 @@ function renderActiveJobs() {
     .join("");
 }
 
-window.saveWorkshopBilling = async function (code) {
+window.saveWorkshopBilling = async function (code, releaseBill = false) {
   const parts_cost = Number(el(`wsParts-${code}`).value || 0);
   const labor_cost = Number(el(`wsLabor-${code}`).value || 0);
   const status = el(`wsStatus-${code}`).value;
@@ -365,10 +375,10 @@ window.saveWorkshopBilling = async function (code) {
     body: JSON.stringify({
       parts_cost,
       labor_cost,
-      status,
+      status: releaseBill ? "quote_pending" : status,
       quote_note,
       assigned_mechanic_name,
-      quote_status: status === "quote_pending" ? "pending" : "approved",
+      release_bill: releaseBill,
     }),
   });
   if (!res) return;
@@ -377,7 +387,11 @@ window.saveWorkshopBilling = async function (code) {
     showToast(data.error || "Failed updating bill.", true);
     return;
   }
-  showToast(`Updated billing for ${code} — synced to Customer Billing & Admin!`);
+  showToast(
+    releaseBill
+      ? `Confirmed & released final bill for ${code}! Customer can now pay & complete.`
+      : `Saved draft bill for ${code} (bill remains on hold).`
+  );
   loadWorkshopData();
 };
 

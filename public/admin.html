@@ -43,6 +43,13 @@
       <button type="button" class="sidebar-btn" id="navAds">
         <span>📢 Home Page Ads</span>
       </button>
+      <button type="button" class="sidebar-btn" id="navUsers">
+        <span>👥 Users &amp; Roles</span>
+        <span class="badge badge-confirmed" id="navUsersCount">0</span>
+      </button>
+      <button type="button" class="sidebar-btn" id="navVouchers">
+        <span>🎟️ Vouchers</span>
+      </button>
     </aside>
 
     <!-- Main Dashboard -->
@@ -241,6 +248,68 @@
         </div>
 
         <div class="shop-grid" id="adsList"></div>
+      </section>
+
+      <!-- Users & Roles Manager View -->
+      <section id="viewUsers" style="display: none;">
+        <div class="card">
+          <h3 style="margin:0 0 6px;">Registered Accounts &amp; Role Management</h3>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Everyone registers as a <strong>Customer</strong>. Promote verified partners to <strong>Workshop</strong> (auto-creates their workshop portal) or <strong>Admin</strong> here.</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name &amp; Phone</th>
+                  <th>Username</th>
+                  <th>Membership</th>
+                  <th>Current Role</th>
+                  <th>Change Role / Zone</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vouchers Manager View -->
+      <section id="viewVouchers" style="display: none;">
+        <div class="card" style="margin-bottom: 20px;">
+          <h3 style="margin:0 0 4px;">Create Promo Voucher</h3>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Customers can apply active voucher codes during booking or before paying their final bill.</p>
+          <form id="addVoucherForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Voucher Code</label>
+                <input type="text" id="vCode" required placeholder="e.g., EID150" style="text-transform:uppercase;" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Discount Type</label>
+                <select id="vType">
+                  <option value="flat">Flat Amount (৳)</option>
+                  <option value="percent">Percentage (%)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Value (৳ or %)</label>
+                <input type="number" id="vValue" required min="1" placeholder="e.g., 100" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Discount Cap (৳, for %)</label>
+                <input type="number" id="vMax" min="0" value="300" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description</label>
+              <input type="text" id="vDesc" placeholder="e.g., ৳100 off Bike & Car repair" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Voucher</button>
+          </form>
+        </div>
+
+        <div class="shop-grid" id="vouchersList"></div>
       </section>
     </main>
   </div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portal Login — Mech</title>
+  <title>Login &amp; Register — Mech</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,25 +33,25 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px 16px 48px;
+      padding: 20px 14px 42px;
     }
     .login-brand {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 28px;
+      margin-bottom: 22px;
       text-decoration: none;
     }
     .login-brand img {
-      width: 54px;
-      height: 54px;
+      width: 50px;
+      height: 50px;
       border-radius: 14px;
       background: #fff;
       padding: 4px;
       object-fit: contain;
     }
     .login-brand-text .name {
-      font-size: 1.55rem;
+      font-size: 1.5rem;
       font-weight: 800;
       color: var(--text-primary);
       letter-spacing: -0.5px;
@@ -64,27 +64,52 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 36px 32px 32px;
+      padding: 28px 26px 26px;
       width: 100%;
-      max-width: 430px;
+      max-width: 440px;
       box-shadow: 0 18px 50px rgba(0,0,0,0.42);
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg-input);
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 22px;
+      border: 1px solid var(--border);
+    }
+    .auth-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 10px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .auth-tab.active {
+      background: var(--accent);
+      color: #fff;
     }
     .login-card h2 {
       margin: 0 0 6px;
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 700;
     }
     .login-card .login-desc {
-      margin: 0 0 24px;
-      font-size: 0.85rem;
+      margin: 0 0 20px;
+      font-size: 0.84rem;
       color: var(--text-muted);
       line-height: 1.5;
     }
-    .login-field { margin-bottom: 18px; }
+    .login-field { margin-bottom: 15px; }
     .login-field label {
       display: block;
       margin-bottom: 6px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 600;
       color: var(--text-secondary);
       letter-spacing: 0.5px;
@@ -95,23 +120,23 @@
       background: var(--bg-input);
       border: 1.5px solid var(--border);
       border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 0.95rem;
+      padding: 11px 13px;
+      font-size: 0.94rem;
       color: var(--text-primary);
       font-family: inherit;
       outline: none;
       transition: border-color 0.2s;
     }
     .login-field input:focus { border-color: var(--accent); }
-    #loginErr {
+    #authErr {
       display: none;
       background: rgba(239,68,68,0.12);
       border: 1px solid rgba(239,68,68,0.35);
       border-radius: 8px;
       padding: 10px 14px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: #fca5a5;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .login-btn {
       width: 100%;
@@ -120,147 +145,141 @@
       border: none;
       background: var(--accent);
       color: #fff;
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 700;
       cursor: pointer;
       font-family: inherit;
-      transition: background 0.2s, transform 0.1s;
+      transition: background 0.2s;
     }
     .login-btn:hover { background: var(--accent-dark); }
     .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .role-hints {
       margin-top: 16px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: 10px;
       background: rgba(15, 23, 42, 0.55);
       border: 1px solid var(--border);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--text-secondary);
-      line-height: 1.55;
-    }
-    .login-divider {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 22px 0 18px;
-      color: var(--text-muted);
-      font-size: 0.78rem;
-    }
-    .login-divider::before,
-    .login-divider::after {
-      content: '';
-      flex: 1;
-      height: 1px;
-      background: var(--border);
+      line-height: 1.6;
     }
     .customer-link {
       display: block;
+      margin-top: 16px;
       text-align: center;
-      padding: 11px;
+      padding: 10px;
       border-radius: 10px;
       border: 1.5px solid var(--border);
       color: var(--text-secondary);
       text-decoration: none;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 600;
-      transition: border-color 0.2s, color 0.2s;
     }
     .customer-link:hover { border-color: var(--accent); color: #fff; }
-    .login-footer {
-      margin-top: 24px;
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      text-align: center;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .btn-spinner {
-      display: inline-block;
-      width: 16px; height: 16px;
-      border: 2px solid rgba(255,255,255,0.4);
-      border-top-color: #fff;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      vertical-align: middle;
-      margin-right: 8px;
-    }
   </style>
 </head>
 <body>
 <div class="login-wrap">
-
   <a href="/" class="login-brand">
     <img src="/logo.jpg" alt="Mech Logo" />
     <div class="login-brand-text">
       <div class="name">Mech</div>
-      <div class="sub">Admin &amp; Partner Workshop Portal</div>
+      <div class="sub">Unified Portal • Customer, Workshop &amp; Admin</div>
     </div>
   </a>
 
   <div class="login-card">
-    <h2>Sign In to Mech</h2>
-    <p class="login-desc">Sign in with your <strong>Admin</strong> or <strong>Partner Workshop</strong> credentials. You will be routed automatically.</p>
-
-    <div id="loginErr"></div>
-
-    <form id="loginForm" autocomplete="on" novalidate>
-      <div class="login-field">
-        <label for="username">Username</label>
-        <input id="username" type="text" name="username" autocomplete="username" placeholder="Admin or workshop username (e.g. shop1)" required />
-      </div>
-
-      <div class="login-field">
-        <label for="password">Password</label>
-        <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Enter password" required />
-      </div>
-
-      <button class="login-btn" id="loginBtn" type="submit">Sign In</button>
-    </form>
-
-    <div class="role-hints">
-      <strong>Admin:</strong> Routes to Operator Dispatch Panel (<code>/admin</code>)<br/>
-      <strong>Partner Workshop:</strong> Routes to 25 km Live Radar &amp; Billing Portal (<code>/workshop</code>)
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" id="tabLoginBtn">Login</button>
+      <button type="button" class="auth-tab" id="tabRegisterBtn">Register</button>
     </div>
 
-    <div class="login-divider">or</div>
+    <div id="authErr"></div>
 
-    <a href="/" class="customer-link">Continue as Customer (No Login Needed) →</a>
+    <!-- Login Form -->
+    <form id="loginForm" novalidate>
+      <h2>Sign In to Mech</h2>
+      <p class="login-desc">Use one login for everything—your view automatically switches based on your role (Customer, Workshop, or Admin).</p>
+
+      <div class="login-field">
+        <label for="loginUsername">Username</label>
+        <input id="loginUsername" type="text" autocomplete="username" placeholder="e.g. customer1, shop1, or admin" required />
+      </div>
+      <div class="login-field">
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
+      </div>
+      <button class="login-btn" id="loginBtn" type="submit">Login</button>
+
+      <div class="role-hints">
+        <strong>Customer:</strong> Opens Mech with your Service History &amp; Membership<br/>
+        <strong>Workshop:</strong> Opens 25 km Radar &amp; Job Portal (<code>shop1</code> / <code>mech123</code>)<br/>
+        <strong>Admin:</strong> Opens Dispatch, User Roles &amp; Ads Panel (<code>/admin</code>)
+      </div>
+    </form>
+
+    <!-- Registration Form (Everyone starts as Customer) -->
+    <form id="registerForm" style="display:none;" novalidate>
+      <h2>Create Mech Account</h2>
+      <p class="login-desc">New accounts start as <strong>Customer</strong>. Admins can upgrade qualified partners to Workshop or Admin anytime.</p>
+
+      <div class="login-field">
+        <label for="regName">Full Name</label>
+        <input id="regName" type="text" placeholder="e.g., Tanvir Ahmed" required />
+      </div>
+      <div class="login-field">
+        <label for="regPhone">Mobile Number</label>
+        <input id="regPhone" type="tel" placeholder="e.g., 017XXXXXXXX" required />
+      </div>
+      <div class="login-field">
+        <label for="regUsername">Choose Username</label>
+        <input id="regUsername" type="text" placeholder="e.g., tanvir24" required />
+      </div>
+      <div class="login-field">
+        <label for="regPassword">Password (min 4 characters)</label>
+        <input id="regPassword" type="password" placeholder="Create password" required />
+      </div>
+      <button class="login-btn" id="registerBtn" type="submit">Register &amp; Continue</button>
+    </form>
+
+    <a href="/" class="customer-link">← Back to Mech Home</a>
   </div>
-
-  <p class="login-footer">
-    Mech &nbsp;•&nbsp; Bashundhara &amp; Dhanmondi &nbsp;•&nbsp; 8:00 AM – 11:00 PM
-  </p>
 </div>
 
 <script>
-  const form = document.getElementById('loginForm');
-  const errBox = document.getElementById('loginErr');
-  const btn = document.getElementById('loginBtn');
+  const errBox = document.getElementById('authErr');
+  const loginForm = document.getElementById('loginForm');
+  const registerForm = document.getElementById('registerForm');
+  const tabLoginBtn = document.getElementById('tabLoginBtn');
+  const tabRegisterBtn = document.getElementById('tabRegisterBtn');
 
-  function showError(msg) {
-    errBox.textContent = msg;
-    errBox.style.display = 'block';
-  }
-  function clearError() {
-    errBox.style.display = 'none';
-    errBox.textContent = '';
-  }
-  function setLoading(on) {
-    if (on) {
-      btn.disabled = true;
-      btn.innerHTML = '<span class="btn-spinner"></span>Signing in…';
-    } else {
-      btn.disabled = false;
-      btn.textContent = 'Sign In';
-    }
-  }
+  function showErr(msg) { errBox.textContent = msg; errBox.style.display = 'block'; }
+  function clearErr() { errBox.style.display = 'none'; errBox.textContent = ''; }
 
-  form.addEventListener('submit', async (e) => {
+  tabLoginBtn.onclick = () => {
+    clearErr();
+    tabLoginBtn.classList.add('active');
+    tabRegisterBtn.classList.remove('active');
+    loginForm.style.display = 'block';
+    registerForm.style.display = 'none';
+  };
+
+  tabRegisterBtn.onclick = () => {
+    clearErr();
+    tabRegisterBtn.classList.add('active');
+    tabLoginBtn.classList.remove('active');
+    loginForm.style.display = 'none';
+    registerForm.style.display = 'block';
+  };
+
+  loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    clearError();
-    const username = document.getElementById('username').value.trim();
-    const password = document.getElementById('password').value;
-    if (!username || !password) { showError('Please enter your username and password.'); return; }
-    setLoading(true);
+    clearErr();
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    if (!username || !password) { showErr('Please enter username and password.'); return; }
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true; btn.textContent = 'Signing in...';
     try {
       const res = await fetch('/api/login', {
         method: 'POST',
@@ -268,16 +287,49 @@
         body: JSON.stringify({ username, password }),
         credentials: 'same-origin'
       });
-      const json = await res.json();
-      if (res.ok && json.redirect) {
-        window.location.href = json.redirect;
+      const data = await res.json();
+      if (res.ok && data.redirect) {
+        window.location.href = data.redirect;
       } else {
-        showError(json.error || 'Login failed. Please try again.');
-        setLoading(false);
+        showErr(data.error || 'Invalid credentials.');
+        btn.disabled = false; btn.textContent = 'Login';
       }
-    } catch (err) {
-      showError('Network error. Please check your connection and try again.');
-      setLoading(false);
+    } catch {
+      showErr('Network error.');
+      btn.disabled = false; btn.textContent = 'Login';
+    }
+  });
+
+  registerForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErr();
+    const name = document.getElementById('regName').value.trim();
+    const phone = document.getElementById('regPhone').value.trim();
+    const username = document.getElementById('regUsername').value.trim();
+    const password = document.getElementById('regPassword').value;
+    if (!name || !phone || !username || password.length < 4) {
+      showErr('Fill in name, phone, username, and a 4+ character password.');
+      return;
+    }
+    const btn = document.getElementById('registerBtn');
+    btn.disabled = true; btn.textContent = 'Creating account...';
+    try {
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, username, password }),
+        credentials: 'same-origin'
+      });
+      const data = await res.json();
+      if (res.ok && data.redirect) {
+        window.location.href = data.redirect;
+      } else {
+        showErr(data.error || 'Registration failed.');
+        btn.disabled = false; btn.textContent = 'Register & Continue';
+      }
+    } catch {
+      showErr('Network error.');
+      btn.disabled = false; btn.textContent = 'Register & Continue';
     }
   });
 </script>

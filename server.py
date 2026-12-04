@@ -19,13 +19,43 @@ DB_PATH = os.path.join(DATA_DIR, "data.db")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
 
-# In-memory session store: token -> {"role": "admin" | "workshop", "shop_id": int | None, "created": iso_str}
+# In-memory session store: token -> {"role": ..., "user_id": int|None, "shop_id": int|None, "username": str, "created": iso_str}
 SESSIONS = {}
 
 VISIT_FEES = {
     "home": {"car": 400, "bike": 250},
     "roadside": {"car": 600, "bike": 350},
     "in_workshop": {"car": 0, "bike": 0},
+}
+
+MEMBERSHIP_PLANS = {
+    "free": {
+        "id": "free",
+        "name": "Basic (Free)",
+        "price": 0,
+        "period": "Forever",
+        "discount_pct": 0,
+        "free_visits": 0,
+        "perks": ["Standard visit & repair fees", "4-digit OTP completion safety", "Live billing & photo tracking"],
+    },
+    "silver": {
+        "id": "silver",
+        "name": "Mech Silver Rider",
+        "price": 299,
+        "period": "month",
+        "discount_pct": 10,
+        "free_visits": 1,
+        "perks": ["10% off service & labor charges", "1 free Home/Roadside visit fee/month", "Priority 25 km workshop dispatch"],
+    },
+    "gold": {
+        "id": "gold",
+        "name": "Mech Gold Care",
+        "price": 699,
+        "period": "month",
+        "discount_pct": 20,
+        "free_visits": 3,
+        "perks": ["20% off service & labor charges", "3 free Home/Roadside visit fees/month", "Free AC/Battery seasonal checkup & 14-day warranty"],
+    },
 }
 
 ZONE_COORDS = {
@@ -36,6 +66,7 @@ ZONE_COORDS = {
 VALID_ZONES = {"bashundhara", "dhanmondi"}
 VALID_MODES = {"home", "roadside", "in_workshop"}
 VALID_VEHICLES = {"car", "bike"}
+VALID_ROLES = {"customer", "workshop", "admin"}
 VALID_STATUSES = {
     "pending",
     "confirmed",
@@ -48,7 +79,6 @@ VALID_STATUSES = {
 }
 
 SERVICE_CATALOG = [
-    # ── Bike Services ────────────────────────────────────────────────────────
     {
         "id": "bike-puncture",
         "vehicle": "bike",
@@ -161,8 +191,6 @@ SERVICE_CATALOG = [
         "accent": "#232d3b",
         "icon": "wrench",
     },
-
-    # ── Car Services ─────────────────────────────────────────────────────────
     {
         "id": "car-battery",
         "vehicle": "car",
@@ -277,17 +305,18 @@ SERVICE_CATALOG = [
     },
 ]
 
-CATALOG_MAP = {item["id"]: item for item in SERVICE_CATALOG}
-
 
 def haversine_km(lat1, lng1, lat2, lng2):
-    """Return great-circle distance in kilometers between two coordinates."""
     r = 6371.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp = math.radians(lat2 - lat1)
     dl = math.radians(lng2 - lng1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def normalize_phone(phone):
+    return re.sub(r"\D", "", str(phone or ""))[-10:]
 
 
 def get_conn():
@@ -303,11 +332,36 @@ def ensure_columns(conn, table_name, columns):
             conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
 
 
+def compute_voucher_discount(voucher_row, subtotal):
+    if not voucher_row or not voucher_row["is_active"] or subtotal <= 0:
+        return 0
+    if voucher_row["discount_type"] == "percent":
+        disc = round(subtotal * (int(voucher_row["discount_value"]) / 100.0))
+        max_d = int(voucher_row["max_discount"] or 0)
+        if max_d > 0:
+            disc = min(disc, max_d)
+        return min(subtotal, max(0, disc))
+    return min(subtotal, max(0, int(voucher_row["discount_value"])))
+
+
 def init_db():
     os.makedirs(UPLOADS_DIR, exist_ok=True)
     with get_conn() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                username TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'customer',
+                shop_id INTEGER,
+                membership_plan TEXT NOT NULL DEFAULT 'free',
+                membership_since TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS partner_shops (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 shop_name TEXT NOT NULL,
@@ -329,6 +383,7 @@ def init_db():
 
             CREATE TABLE IF NOT EXISTS bookings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
                 booking_code TEXT NOT NULL UNIQUE,
                 completion_code TEXT NOT NULL,
                 customer_name TEXT NOT NULL,
@@ -351,13 +406,17 @@ def init_db():
                 service_issue_price INTEGER NOT NULL DEFAULT 0,
                 parts_cost INTEGER NOT NULL DEFAULT 0,
                 labor_cost INTEGER NOT NULL DEFAULT 0,
+                voucher_code TEXT DEFAULT '',
+                voucher_discount INTEGER NOT NULL DEFAULT 0,
+                membership_discount INTEGER NOT NULL DEFAULT 0,
                 platform_commission INTEGER NOT NULL DEFAULT 0,
                 quote_note TEXT DEFAULT '',
                 quote_status TEXT NOT NULL DEFAULT 'none',
+                bill_released INTEGER NOT NULL DEFAULT 0,
                 bill_condition_accepted INTEGER NOT NULL DEFAULT 0,
                 escalated_to_shop INTEGER NOT NULL DEFAULT 0,
                 payment_method TEXT NOT NULL DEFAULT 'bKash',
-                payment_status TEXT NOT NULL DEFAULT 'unpaid',
+                payment_status TEXT NOT NULL DEFAULT 'on_hold',
                 shop_payout_status TEXT NOT NULL DEFAULT 'pending',
                 assigned_shop_id INTEGER,
                 assigned_mechanic_name TEXT DEFAULT '',
@@ -378,10 +437,20 @@ def init_db():
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS vouchers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL UNIQUE,
+                discount_type TEXT NOT NULL DEFAULT 'flat',
+                discount_value INTEGER NOT NULL DEFAULT 0,
+                max_discount INTEGER NOT NULL DEFAULT 0,
+                description TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
-        # Safe schema migrations for existing SQLite databases
         ensure_columns(
             conn,
             "partner_shops",
@@ -397,86 +466,27 @@ def init_db():
             conn,
             "bookings",
             [
+                ("user_id", "INTEGER"),
                 ("before_photo_path", "TEXT DEFAULT ''"),
                 ("after_photo_path", "TEXT DEFAULT ''"),
                 ("service_issue_price", "INTEGER NOT NULL DEFAULT 0"),
+                ("voucher_code", "TEXT DEFAULT ''"),
+                ("voucher_discount", "INTEGER NOT NULL DEFAULT 0"),
+                ("membership_discount", "INTEGER NOT NULL DEFAULT 0"),
+                ("bill_released", "INTEGER NOT NULL DEFAULT 0"),
                 ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
             ],
         )
 
-        # Seed partner workshops (with workshop portal credentials & coordinates)
+        # Seed partner workshops
         count = conn.execute("SELECT COUNT(*) FROM partner_shops").fetchone()[0]
         if count == 0:
             now = datetime.now().isoformat(timespec="seconds")
             shops = [
-                (
-                    "Bismillah Auto Care & Parts",
-                    "Md. Rafiqul Islam",
-                    "01711-000101",
-                    "bashundhara",
-                    "Bashundhara Gate / Kuril Bishwa Road, Block A Edge",
-                    1,
-                    0,
-                    1,
-                    "DBBL Bank / bKash Merchant",
-                    "shop1",
-                    "mech123",
-                    23.8223,
-                    90.4257,
-                    1,
-                    now,
-                ),
-                (
-                    "300 Feet Bike & Quick Fix",
-                    "Sohel Rana",
-                    "01819-000102",
-                    "bashundhara",
-                    "Near Apollo / Evercare Link Road, Bashundhara R/A",
-                    1,
-                    1,
-                    1,
-                    "bKash / Bank NPSB",
-                    "shop2",
-                    "mech123",
-                    23.8145,
-                    90.4310,
-                    1,
-                    now,
-                ),
-                (
-                    "Dhanmondi Metro Motors",
-                    "Kamrul Hasan",
-                    "01712-000201",
-                    "dhanmondi",
-                    "Satmasjid Road (Near Road 9/A), Dhanmondi",
-                    1,
-                    0,
-                    1,
-                    "City Bank / Nagad",
-                    "shop3",
-                    "mech123",
-                    23.7461,
-                    90.3742,
-                    0,
-                    now,
-                ),
-                (
-                    "Jigatola Two-Wheeler Workshop",
-                    "Tariqul Alam",
-                    "01911-000202",
-                    "dhanmondi",
-                    "Jigatola Bus Stand / Road 5, Dhanmondi",
-                    0,
-                    1,
-                    1,
-                    "bKash / Bank Transfer",
-                    "shop4",
-                    "mech123",
-                    23.7385,
-                    90.3735,
-                    0,
-                    now,
-                ),
+                ("Bismillah Auto Care & Parts", "Md. Rafiqul Islam", "01711-000101", "bashundhara", "Bashundhara Gate / Kuril Bishwa Road, Block A Edge", 1, 0, 1, "DBBL Bank / bKash Merchant", "shop1", "mech123", 23.8223, 90.4257, 1, now),
+                ("300 Feet Bike & Quick Fix", "Sohel Rana", "01819-000102", "bashundhara", "Near Apollo / Evercare Link Road, Bashundhara R/A", 1, 1, 1, "bKash / Bank NPSB", "shop2", "mech123", 23.8145, 90.4310, 1, now),
+                ("Dhanmondi Metro Motors", "Kamrul Hasan", "01712-000201", "dhanmondi", "Satmasjid Road (Near Road 9/A), Dhanmondi", 1, 0, 1, "City Bank / Nagad", "shop3", "mech123", 23.7461, 90.3742, 0, now),
+                ("Jigatola Two-Wheeler Workshop", "Tariqul Alam", "01911-000202", "dhanmondi", "Jigatola Bus Stand / Road 5, Dhanmondi", 0, 1, 1, "bKash / Bank Transfer", "shop4", "mech123", 23.7385, 90.3735, 0, now),
             ]
             conn.executemany(
                 """
@@ -488,7 +498,6 @@ def init_db():
                 shops,
             )
         else:
-            # Ensure existing seeded shops without username get default credentials & coords
             existing_shops = conn.execute("SELECT id, zone, username FROM partner_shops ORDER BY id ASC").fetchall()
             for idx, sh in enumerate(existing_shops, start=1):
                 if not sh["username"]:
@@ -498,142 +507,73 @@ def init_db():
                         (f"shop{idx}", "mech123", z_lat, z_lng, sh["id"]),
                     )
 
-        # Seed promo ads
-        ad_count = conn.execute("SELECT COUNT(*) FROM ads").fetchone()[0]
-        if ad_count == 0:
+        # Seed users (customer demo + workshop accounts synced into users table)
+        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
             now = datetime.now().isoformat(timespec="seconds")
-            default_ads = [
-                (
-                    "FLASH OFFER • BASHUNDHARA & DHANMONDI",
-                    "Welcome to Mech — Roadside, Home & In-Workshop Care",
-                    "Fast verified Car & Bike mechanics within 25 km. Transparent prices, 4-digit OTP safety, and live bill updates.",
-                    "Book a Service",
-                    "all",
-                    "slate",
-                    1,
-                    now,
-                ),
-                (
-                    "BIKE CARE SPECIAL",
-                    "Flat Tire, Clutch Cable & Master Bike Tune-Up from ৳200",
-                    "Book doorstep bike rescue or drive directly to our In-Workshop service bay with zero visit fee.",
-                    "Explore Bike Services",
-                    "bike",
-                    "orange",
-                    1,
-                    now,
-                ),
-                (
-                    "CAR EMERGENCY & AC",
-                    "Car Dead Battery Jumpstart & AC Cooling Checkup",
-                    "Stuck on 300 Feet or Satmasjid Road? Verified car specialists arrive fast with jumper cables & OBD scan.",
-                    "Explore Car Services",
-                    "car",
-                    "blue",
-                    1,
-                    now,
-                ),
-            ]
-            conn.executemany(
+            conn.execute(
                 """
-                INSERT INTO ads (badge, title, subtitle, cta_text, target_filter, bg_style, is_active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO users (name, phone, username, password, role, shop_id, membership_plan, membership_since, created_at)
+                VALUES (?, ?, ?, ?, 'customer', NULL, 'silver', ?, ?)
                 """,
-                default_ads,
+                ("Tanvir Ahmed", "01715-550112", "customer1", "mech123", now, now),
+            )
+            for sh in conn.execute("SELECT * FROM partner_shops").fetchall():
+                if sh["username"]:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO users (name, phone, username, password, role, shop_id, membership_plan, created_at)
+                        VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)
+                        """,
+                        (sh["owner_name"], sh["phone"], sh["username"], sh["password"] or "mech123", sh["id"], now),
+                    )
+
+        # Seed vouchers
+        if conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0] == 0:
+            now = datetime.now().isoformat(timespec="seconds")
+            conn.executemany(
+                "INSERT INTO vouchers (code, discount_type, discount_value, max_discount, description, is_active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                [
+                    ("MECH50", "flat", 50, 50, "৳50 instant off any Mech service", now),
+                    ("MECH10", "percent", 10, 300, "10% off total bill (up to ৳300)", now),
+                    ("FIRST100", "flat", 100, 100, "৳100 discount for Mech members", now),
+                ],
             )
 
-        # Seed sample bookings if empty
-        b_count = conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0]
-        if b_count == 0:
+        # Seed promo ads
+        if conn.execute("SELECT COUNT(*) FROM ads").fetchone()[0] == 0:
             now = datetime.now().isoformat(timespec="seconds")
+            conn.executemany(
+                "INSERT INTO ads (badge, title, subtitle, cta_text, target_filter, bg_style, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("FLASH OFFER • BASHUNDHARA & DHANMONDI", "Welcome to Mech — Roadside, Home & In-Workshop Care", "Verified Car & Bike mechanics within 25 km. Hold-bill safety, vouchers & Mech Membership.", "Book a Service", "all", "slate", 1, now),
+                    ("BIKE CARE SPECIAL", "Flat Tire, Clutch Cable & Master Bike Tune-Up from ৳200", "Use code MECH50 for ৳50 off, or join Mech Silver for 10% off every service.", "Explore Bike Services", "bike", "orange", 1, now),
+                    ("CAR EMERGENCY & AC", "Car Dead Battery Jumpstart & AC Cooling Checkup", "Stuck on 300 Feet or Satmasjid Road? Specialists arrive fast with jumper cables & OBD scan.", "Explore Car Services", "car", "blue", 1, now),
+                ],
+            )
+
+        # Seed sample bookings
+        if conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0] == 0:
+            now = datetime.now().isoformat(timespec="seconds")
+            cust_row = conn.execute("SELECT id FROM users WHERE username = 'customer1'").fetchone()
+            cust_id = cust_row["id"] if cust_row else None
             sample_bookings = [
-                (
-                    "MECH-1001",
-                    "4829",
-                    "Tanvir Ahmed",
-                    "01715-550112",
-                    "bashundhara",
-                    "roadside",
-                    "car",
-                    "Toyota Premio 2016",
-                    "Car Dead Battery / Jumpstart",
-                    "Car won't start near 300 Feet entrance after dinner.",
-                    "300 Feet Expressway, near Bashundhara Gate",
-                    23.8223,
-                    90.4257,
-                    "",
-                    "Immediate SOS",
-                    "",
-                    "",
-                    "",
-                    600,
-                    500,
-                    0,
-                    500,
-                    150,
-                    "Jumpstart + alternator check completed on spot.",
-                    "approved",
-                    1,
-                    0,
-                    "bKash",
-                    "paid_to_platform",
-                    "pending",
-                    2,
-                    "Rashed (Senior Helper)",
-                    "dispatched",
-                    now,
-                    now,
-                ),
-                (
-                    "MECH-1002",
-                    "7315",
-                    "Nusrat Jahan",
-                    "01817-882244",
-                    "dhanmondi",
-                    "home",
-                    "bike",
-                    "Yamaha FZ-S V3",
-                    "Flat Tire / Puncture Repair",
-                    "Rear tire flat in basement parking.",
-                    "House 24, Road 10/A, Dhanmondi",
-                    23.7461,
-                    90.3742,
-                    datetime.now().strftime("%Y-%m-%d"),
-                    "04:00 PM - 06:00 PM",
-                    "",
-                    "",
-                    "",
-                    250,
-                    250,
-                    0,
-                    250,
-                    0,
-                    "",
-                    "none",
-                    1,
-                    0,
-                    "bKash",
-                    "unpaid",
-                    "pending",
-                    None,
-                    "",
-                    "pending",
-                    now,
-                    now,
-                ),
+                (cust_id, "MECH-1001", "4829", "Tanvir Ahmed", "01715-550112", "bashundhara", "roadside", "car", "Toyota Premio 2016", "Car Dead Battery / Jumpstart", "Car won't start near 300 Feet entrance.", "300 Feet Expressway, near Bashundhara Gate", 23.8223, 90.4257, "", "Immediate SOS", "", "", "", 600, 500, 0, 500, "", 0, 0, 150, "Jumpstart + alternator check completed.", "approved", 1, 1, 0, "bKash", "paid_to_platform", "pending", 2, "Rashed", "completed", now, now),
+                (None, "MECH-1002", "7315", "Nusrat Jahan", "01817-882244", "dhanmondi", "home", "bike", "Yamaha FZ-S V3", "Flat Tire / Puncture Repair", "Rear tire flat in basement parking.", "House 24, Road 10/A, Dhanmondi", 23.7461, 90.3742, datetime.now().strftime("%Y-%m-%d"), "04:00 PM - 06:00 PM", "", "", "", 250, 250, 0, 250, "", 0, 0, 0, "", "none", 0, 1, 0, "bKash", "on_hold", "pending", None, "", "pending", now, now),
             ]
             conn.executemany(
                 """
                 INSERT INTO bookings (
-                    booking_code, completion_code, customer_name, customer_phone, zone,
+                    user_id, booking_code, completion_code, customer_name, customer_phone, zone,
                     service_mode, vehicle_type, vehicle_model, issue_category, issue_notes,
                     address_text, lat, lng, scheduled_date, scheduled_slot, photo_path,
                     before_photo_path, after_photo_path,
-                    visit_fee, service_issue_price, parts_cost, labor_cost, platform_commission, quote_note,
-                    quote_status, bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
+                    visit_fee, service_issue_price, parts_cost, labor_cost,
+                    voucher_code, voucher_discount, membership_discount,
+                    platform_commission, quote_note, quote_status, bill_released,
+                    bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
                     shop_payout_status, assigned_shop_id, assigned_mechanic_name, status,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 sample_bookings,
             )
@@ -667,7 +607,11 @@ def serialize_booking(row, shop_row=None, distance_km=None):
     visit_fee = int(data.get("visit_fee") or 0)
     parts_cost = int(data.get("parts_cost") or 0)
     labor_cost = int(data.get("labor_cost") or 0)
-    total_bill = visit_fee + parts_cost + labor_cost
+    v_disc = int(data.get("voucher_discount") or 0)
+    m_disc = int(data.get("membership_discount") or 0)
+    subtotal = visit_fee + parts_cost + labor_cost
+    total_bill = max(0, subtotal - v_disc - m_disc)
+    data["subtotal"] = subtotal
     data["total_bill"] = total_bill
     data["shop_net_payout"] = max(0, total_bill - int(data.get("platform_commission") or 0))
     if not data.get("before_photo_path") and data.get("photo_path"):
@@ -694,6 +638,12 @@ def sanitize_shop(row, include_secret=False):
     return d
 
 
+def sanitize_user(row):
+    d = dict(row)
+    d.pop("password", None)
+    return d
+
+
 def fetch_booking_full(conn, where_clause, params):
     row = conn.execute(f"SELECT * FROM bookings WHERE {where_clause}", params).fetchone()
     if not row:
@@ -704,9 +654,21 @@ def fetch_booking_full(conn, where_clause, params):
     return serialize_booking(row, shop)
 
 
-class AppHandler(SimpleHTTPRequestHandler):
+def find_active_unpaid_booking(conn, user_id=None, phone=""):
+    """Return active booking if user/phone has an unresolved or unpaid order."""
+    rows = conn.execute(
+        "SELECT * FROM bookings WHERE status NOT IN ('completed', 'cancelled') OR payment_status != 'paid_to_platform' ORDER BY id DESC"
+    ).fetchall()
+    norm = normalize_phone(phone)
+    for r in rows:
+        if user_id and r["user_id"] == user_id:
+            return serialize_booking(r)
+        if norm and normalize_phone(r["customer_phone"]) == norm:
+            return serialize_booking(r)
+    return None
 
-    # ── Session helpers ──────────────────────────────────────────────────────
+
+class AppHandler(SimpleHTTPRequestHandler):
 
     def _get_session(self):
         cookie_header = self.headers.get("Cookie", "")
@@ -723,11 +685,13 @@ class AppHandler(SimpleHTTPRequestHandler):
         s = self._get_session()
         return s.get("role") if s else None
 
-    def _create_session(self, role, shop_id=None):
+    def _create_session(self, role, user_id=None, shop_id=None, username=""):
         token = secrets.token_hex(32)
         SESSIONS[token] = {
             "role": role,
+            "user_id": user_id,
             "shop_id": shop_id,
+            "username": username,
             "created": datetime.now().isoformat(),
         }
         return token
@@ -765,7 +729,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_json({"error": "Workshop login required."}, HTTPStatus.UNAUTHORIZED)
         return None
 
-    # ── Path translation ─────────────────────────────────────────────────────
+    def _require_customer(self):
+        s = self._get_session()
+        if s and s.get("user_id"):
+            return s["user_id"]
+        self.send_json({"error": "Please log in first."}, HTTPStatus.UNAUTHORIZED)
+        return None
 
     def translate_path(self, path):
         clean_path = urllib.parse.urlparse(path).path
@@ -783,12 +752,20 @@ class AppHandler(SimpleHTTPRequestHandler):
         rel = clean_path.lstrip("/").replace("/", os.sep)
         return os.path.join(PUBLIC_DIR, rel)
 
-    # ── Helpers ──────────────────────────────────────────────────────────────
-
     def send_json(self, payload, status=HTTPStatus.OK):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json_with_cookie(self, payload, token, status=HTTPStatus.OK):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Set-Cookie", f"gc_session={token}; HttpOnly; Path=/; SameSite=Strict")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -808,12 +785,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
 
-        # Protect admin routes
-        if path in ("/admin", "/admin.html", "/api/bookings", "/api/shops"):
+        if path in ("/admin", "/admin.html", "/api/bookings", "/api/shops", "/api/admin/users", "/api/admin/vouchers"):
             if not self._require_admin():
                 return
 
-        # Protect workshop routes
         if path in ("/workshop", "/workshop.html", "/api/workshop/me", "/api/workshop/requests"):
             shop_id = self._require_workshop()
             if not shop_id:
@@ -828,10 +803,42 @@ class AppHandler(SimpleHTTPRequestHandler):
             s = self._get_session()
             if not s:
                 return self.send_json({"authenticated": False, "role": None})
-            return self.send_json({"authenticated": True, "role": s.get("role"), "shop_id": s.get("shop_id")})
+            with get_conn() as conn:
+                user_data = None
+                history = []
+                active_booking = None
+                if s.get("user_id"):
+                    u = conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone()
+                    if u:
+                        user_data = sanitize_user(u)
+                        norm = normalize_phone(u["phone"])
+                        all_rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
+                        shops_map = {sh["id"]: sh for sh in conn.execute("SELECT * FROM partner_shops").fetchall()}
+                        for r in all_rows:
+                            if r["user_id"] == u["id"] or (norm and normalize_phone(r["customer_phone"]) == norm):
+                                sb = serialize_booking(r, shops_map.get(r["assigned_shop_id"]))
+                                history.append(sb)
+                                if not active_booking and (sb["status"] not in ("completed", "cancelled") or sb["payment_status"] != "paid_to_platform"):
+                                    active_booking = sb
+                return self.send_json({
+                    "authenticated": True,
+                    "role": s.get("role"),
+                    "username": s.get("username"),
+                    "shop_id": s.get("shop_id"),
+                    "user": user_data,
+                    "services_taken": len(history),
+                    "completed_count": sum(1 for h in history if h["status"] == "completed"),
+                    "active_booking": active_booking,
+                    "history": history,
+                    "membership_plans": MEMBERSHIP_PLANS,
+                })
 
         if path == "/api/catalog":
-            return self.send_json({"services": SERVICE_CATALOG, "visit_fees": VISIT_FEES})
+            return self.send_json({
+                "services": SERVICE_CATALOG,
+                "visit_fees": VISIT_FEES,
+                "membership_plans": MEMBERSHIP_PLANS,
+            })
 
         if path == "/api/ads":
             include_all = qs.get("all", [""])[0] == "1" and self._get_session_role() == "admin"
@@ -841,6 +848,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                 else:
                     rows = conn.execute("SELECT * FROM ads WHERE is_active = 1 ORDER BY id ASC").fetchall()
                 return self.send_json({"ads": [dict(r) for r in rows]})
+
+        if path == "/api/admin/users":
+            with get_conn() as conn:
+                rows = conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()
+                return self.send_json({"users": [sanitize_user(r) for r in rows]})
+
+        if path == "/api/admin/vouchers":
+            with get_conn() as conn:
+                rows = conn.execute("SELECT * FROM vouchers ORDER BY id DESC").fetchall()
+                return self.send_json({"vouchers": [dict(r) for r in rows]})
 
         if path == "/api/shops":
             zone = (qs.get("zone", [""])[0]).strip().lower()
@@ -858,9 +875,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     rows = conn.execute("SELECT * FROM bookings WHERE zone = ? ORDER BY id DESC", (zone,)).fetchall()
                 else:
                     rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
-                shops_map = {
-                    s["id"]: s for s in conn.execute("SELECT * FROM partner_shops").fetchall()
-                }
+                shops_map = {s["id"]: s for s in conn.execute("SELECT * FROM partner_shops").fetchall()}
                 result = [serialize_booking(r, shops_map.get(r["assigned_shop_id"])) for r in rows]
                 return self.send_json({"bookings": result})
 
@@ -880,14 +895,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                         if digits and digits in re.sub(r"\D", "", r["customer_phone"]):
                             shop = None
                             if r["assigned_shop_id"]:
-                                shop = conn.execute(
-                                    "SELECT * FROM partner_shops WHERE id = ?", (r["assigned_shop_id"],)
-                                ).fetchone()
+                                shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (r["assigned_shop_id"],)).fetchone()
                             return self.send_json({"booking": serialize_booking(r, shop)})
                     return self.send_json({"error": "No booking found for that phone number."}, HTTPStatus.NOT_FOUND)
                 return self.send_json({"error": "Provide a booking code or phone number."}, HTTPStatus.BAD_REQUEST)
 
-        # ── Workshop Portal GETs ─────────────────────────────────────────────
         if path == "/api/workshop/me":
             with get_conn() as conn:
                 shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
@@ -945,59 +957,6 @@ class AppHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
-        # ── Login (Admin OR Partner Workshop) ────────────────────────────────
-        if path == "/api/login":
-            try:
-                data = self.read_json_body()
-            except Exception:
-                return self.send_json({"error": "Invalid JSON body."}, HTTPStatus.BAD_REQUEST)
-            if data is None:
-                return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
-
-            username = str(data.get("username", "")).strip()
-            password = str(data.get("password", "")).strip()
-
-            # 1. Check Admin credentials
-            if ADMIN_PASS and username == ADMIN_USER and password == ADMIN_PASS:
-                token = self._create_session("admin")
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Set-Cookie", f"gc_session={token}; HttpOnly; Path=/; SameSite=Strict")
-                body = json.dumps({"role": "admin", "redirect": "/admin"}, ensure_ascii=False).encode("utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(body)
-                return
-
-            # 2. Check Partner Workshop credentials
-            if username and password:
-                with get_conn() as conn:
-                    shop = conn.execute(
-                        "SELECT * FROM partner_shops WHERE username = ? AND password = ?",
-                        (username, password),
-                    ).fetchone()
-                    if shop:
-                        token = self._create_session("workshop", shop_id=shop["id"])
-                        self.send_response(HTTPStatus.OK)
-                        self.send_header("Content-Type", "application/json; charset=utf-8")
-                        self.send_header("Set-Cookie", f"gc_session={token}; HttpOnly; Path=/; SameSite=Strict")
-                        body = json.dumps(
-                            {"role": "workshop", "shop_name": shop["shop_name"], "redirect": "/workshop"},
-                            ensure_ascii=False,
-                        ).encode("utf-8")
-                        self.send_header("Content-Length", str(len(body)))
-                        self.send_header("Cache-Control", "no-store")
-                        self.end_headers()
-                        self.wfile.write(body)
-                        return
-
-            return self.send_json(
-                {"error": "Invalid username or password. Customers can continue without logging in."},
-                HTTPStatus.UNAUTHORIZED,
-            )
-
-        # ── Logout ───────────────────────────────────────────────────────────
         if path == "/api/logout":
             self._clear_session()
             self.send_response(HTTPStatus.OK)
@@ -1018,8 +977,106 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
 
-        # ── Customer Create Booking ──────────────────────────────────────────
+        # ── Registration (Always defaults to role = 'customer') ──────────────
+        if path == "/api/register":
+            name = str(data.get("name", "")).strip()
+            phone = str(data.get("phone", "")).strip()
+            username = str(data.get("username", "")).strip().lower()
+            password = str(data.get("password", "")).strip()
+            if not name or not phone or not username or len(password) < 4:
+                return self.send_json(
+                    {"error": "Name, phone, username, and password (min 4 chars) are required."},
+                    HTTPStatus.BAD_REQUEST,
+                )
+            if username == ADMIN_USER.lower():
+                return self.send_json({"error": "Username already reserved."}, HTTPStatus.CONFLICT)
+
+            now = datetime.now().isoformat(timespec="seconds")
+            with get_conn() as conn:
+                if conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone():
+                    return self.send_json({"error": "Username already exists. Please choose another."}, HTTPStatus.CONFLICT)
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (name, phone, username, password, role, shop_id, membership_plan, membership_since, created_at)
+                    VALUES (?, ?, ?, ?, 'customer', NULL, 'free', ?, ?)
+                    """,
+                    (name, phone, username, password, now, now),
+                )
+                uid = cur.lastrowid
+                user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
+                token = self._create_session("customer", user_id=uid, username=username)
+                return self.send_json_with_cookie({"user": user, "role": "customer", "redirect": "/"}, token, HTTPStatus.CREATED)
+
+        # ── Unified Login (Admin, Workshop, Customer) ────────────────────────
+        if path == "/api/login":
+            username = str(data.get("username", "")).strip()
+            password = str(data.get("password", "")).strip()
+
+            # 1. Env-var super admin
+            if ADMIN_PASS and username == ADMIN_USER and password == ADMIN_PASS:
+                token = self._create_session("admin", username=username)
+                return self.send_json_with_cookie({"role": "admin", "redirect": "/admin"}, token)
+
+            # 2. Users table (customer, workshop, or admin promoted by admin)
+            if username and password:
+                with get_conn() as conn:
+                    u = conn.execute(
+                        "SELECT * FROM users WHERE LOWER(username) = ? AND password = ?",
+                        (username.lower(), password),
+                    ).fetchone()
+                    if u:
+                        role = u["role"]
+                        redirect = "/admin" if role == "admin" else ("/workshop" if role == "workshop" else "/")
+                        token = self._create_session(role, user_id=u["id"], shop_id=u["shop_id"], username=u["username"])
+                        return self.send_json_with_cookie(
+                            {"role": role, "user": sanitize_user(u), "redirect": redirect},
+                            token,
+                        )
+
+                    # 3. Direct partner_shops fallback
+                    shop = conn.execute(
+                        "SELECT * FROM partner_shops WHERE LOWER(username) = ? AND password = ?",
+                        (username.lower(), password),
+                    ).fetchone()
+                    if shop:
+                        token = self._create_session("workshop", shop_id=shop["id"], username=shop["username"])
+                        return self.send_json_with_cookie(
+                            {"role": "workshop", "shop_name": shop["shop_name"], "redirect": "/workshop"},
+                            token,
+                        )
+
+            return self.send_json({"error": "Invalid username or password."}, HTTPStatus.UNAUTHORIZED)
+
+        # ── Customer Upgrade Membership Plan ─────────────────────────────────
+        if path == "/api/customer/membership":
+            uid = self._require_customer()
+            if not uid:
+                return
+            plan = str(data.get("plan", "")).strip().lower()
+            if plan not in MEMBERSHIP_PLANS:
+                return self.send_json({"error": "Invalid membership plan."}, HTTPStatus.BAD_REQUEST)
+            now = datetime.now().isoformat(timespec="seconds")
+            with get_conn() as conn:
+                conn.execute("UPDATE users SET membership_plan = ?, membership_since = ? WHERE id = ?", (plan, now, uid))
+                user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
+                return self.send_json({"user": user, "plan": MEMBERSHIP_PLANS[plan]})
+
+        # ── Validate Voucher Code ────────────────────────────────────────────
+        if path == "/api/vouchers/validate":
+            code = str(data.get("code", "")).strip().upper()
+            subtotal = max(0, int(data.get("subtotal") or 0))
+            with get_conn() as conn:
+                v = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1", (code,)).fetchone()
+                if not v:
+                    return self.send_json({"error": "Invalid or expired voucher code."}, HTTPStatus.NOT_FOUND)
+                disc = compute_voucher_discount(v, subtotal)
+                return self.send_json({"voucher": dict(v), "discount": disc})
+
+        # ── Create Booking (Enforce 1 Active Booking Rule + Mandatory Radio) ──
         if path == "/api/bookings":
+            sess = self._get_session()
+            uid = sess.get("user_id") if sess else None
+
             customer_name = str(data.get("customer_name", "")).strip()
             customer_phone = str(data.get("customer_phone", "")).strip()
             zone = str(data.get("zone", "")).strip().lower()
@@ -1032,34 +1089,60 @@ class AppHandler(SimpleHTTPRequestHandler):
             scheduled_date = str(data.get("scheduled_date", "")).strip()
             scheduled_slot = str(data.get("scheduled_slot", "")).strip()
             payment_method = str(data.get("payment_method", "bKash")).strip()
+            voucher_code = str(data.get("voucher_code", "")).strip().upper()
             bill_condition_accepted = bool(data.get("bill_condition_accepted", False))
             service_issue_price = max(0, int(data.get("service_issue_price") or 0))
             lat = data.get("lat")
             lng = data.get("lng")
 
             if not customer_name or not customer_phone or not address_text or not issue_category:
-                return self.send_json(
-                    {"error": "Please fill in your name, phone number, issue, and location."},
-                    HTTPStatus.BAD_REQUEST,
-                )
+                return self.send_json({"error": "Please fill in your name, phone number, issue, and location."}, HTTPStatus.BAD_REQUEST)
             if not bill_condition_accepted:
-                return self.send_json(
-                    {"error": "Please confirm that the final bill may change based on vehicle condition."},
-                    HTTPStatus.BAD_REQUEST,
-                )
+                return self.send_json({"error": "Please confirm that the final bill may change based on vehicle condition."}, HTTPStatus.BAD_REQUEST)
             if zone not in VALID_ZONES or service_mode not in VALID_MODES or vehicle_type not in VALID_VEHICLES:
                 return self.send_json({"error": "Invalid zone, service mode, or vehicle type."}, HTTPStatus.BAD_REQUEST)
 
-            visit_fee = VISIT_FEES[service_mode][vehicle_type]
-            now = datetime.now().isoformat(timespec="seconds")
-            completion_code = f"{random.randint(1000, 9999)}"
-            default_slot = (
-                "Immediate SOS"
-                if service_mode == "roadside"
-                else ("Workshop Bay Drop-in" if service_mode == "in_workshop" else "04:00 PM - 06:00 PM")
-            )
-
             with get_conn() as conn:
+                # Bug fix: Block multiple active/unpaid bookings until resolved & paid
+                active_existing = find_active_unpaid_booking(conn, user_id=uid, phone=customer_phone)
+                if active_existing:
+                    return self.send_json(
+                        {
+                            "error": f"You already have an active booking ({active_existing['booking_code']}). You can book again only after your current issue is completed and the bill is paid.",
+                            "active_booking_code": active_existing["booking_code"],
+                        },
+                        HTTPStatus.CONFLICT,
+                    )
+
+                visit_fee = VISIT_FEES[service_mode][vehicle_type]
+                membership_discount = 0
+                if uid:
+                    u = conn.execute("SELECT membership_plan FROM users WHERE id = ?", (uid,)).fetchone()
+                    if u and u["membership_plan"] in MEMBERSHIP_PLANS:
+                        plan_cfg = MEMBERSHIP_PLANS[u["membership_plan"]]
+                        if plan_cfg["free_visits"] > 0 and visit_fee > 0:
+                            visit_fee = 0
+                        if plan_cfg["discount_pct"] > 0:
+                            membership_discount = round(service_issue_price * (plan_cfg["discount_pct"] / 100.0))
+
+                subtotal = visit_fee + service_issue_price
+                voucher_discount = 0
+                applied_voucher = ""
+                if voucher_code:
+                    v = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1", (voucher_code,)).fetchone()
+                    if not v:
+                        return self.send_json({"error": "Invalid voucher code."}, HTTPStatus.BAD_REQUEST)
+                    voucher_discount = compute_voucher_discount(v, max(0, subtotal - membership_discount))
+                    applied_voucher = v["code"]
+
+                now = datetime.now().isoformat(timespec="seconds")
+                completion_code = f"{random.randint(1000, 9999)}"
+                default_slot = (
+                    "Immediate SOS"
+                    if service_mode == "roadside"
+                    else ("Workshop Bay Drop-in" if service_mode == "in_workshop" else "04:00 PM - 06:00 PM")
+                )
+
                 booking_code = generate_booking_code(conn)
                 try:
                     photo_path = save_photo_data_url(data.get("photo_data", ""), booking_code, tag="before")
@@ -1069,15 +1152,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                 conn.execute(
                     """
                     INSERT INTO bookings (
-                        booking_code, completion_code, customer_name, customer_phone, zone,
+                        user_id, booking_code, completion_code, customer_name, customer_phone, zone,
                         service_mode, vehicle_type, vehicle_model, issue_category, issue_notes,
                         address_text, lat, lng, scheduled_date, scheduled_slot, photo_path,
                         before_photo_path, after_photo_path,
-                        visit_fee, service_issue_price, labor_cost, bill_condition_accepted,
-                        escalated_to_shop, payment_method, status, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 1, ?, ?, 'pending', ?, ?)
+                        visit_fee, service_issue_price, labor_cost, voucher_code, voucher_discount,
+                        membership_discount, bill_released, bill_condition_accepted,
+                        escalated_to_shop, payment_method, payment_status, status, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, 'on_hold', 'pending', ?, ?)
                     """,
                     (
+                        uid,
                         booking_code,
                         completion_code,
                         customer_name,
@@ -1098,6 +1183,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                         visit_fee,
                         service_issue_price,
                         service_issue_price,
+                        applied_voucher,
+                        voucher_discount,
+                        membership_discount,
                         1 if service_mode == "in_workshop" else 0,
                         payment_method if payment_method in ("bKash", "Nagad", "Cash") else "bKash",
                         now,
@@ -1107,7 +1195,73 @@ class AppHandler(SimpleHTTPRequestHandler):
                 booking = fetch_booking_full(conn, "booking_code = ?", (booking_code,))
                 return self.send_json({"booking": booking}, HTTPStatus.CREATED)
 
-        # ── Workshop Accept Nearby Request ───────────────────────────────────
+        # ── Apply Voucher to Existing Booking (While Unpaid) ─────────────────
+        match_voucher = re.match(r"^/api/bookings/([^/]+)/apply-voucher$", path)
+        if match_voucher:
+            code = urllib.parse.unquote(match_voucher.group(1)).upper()
+            v_code = str(data.get("voucher_code", "")).strip().upper()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if b["payment_status"] == "paid_to_platform":
+                    return self.send_json({"error": "Order already paid."}, HTTPStatus.BAD_REQUEST)
+                v = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1", (v_code,)).fetchone()
+                if not v:
+                    return self.send_json({"error": "Invalid or inactive voucher code."}, HTTPStatus.NOT_FOUND)
+                subtotal = int(b["visit_fee"]) + int(b["parts_cost"]) + int(b["labor_cost"])
+                after_mem = max(0, subtotal - int(b["membership_discount"] or 0))
+                disc = compute_voucher_discount(v, after_mem)
+                conn.execute(
+                    "UPDATE bookings SET voucher_code = ?, voucher_discount = ?, updated_at = ? WHERE id = ?",
+                    (v["code"], disc, datetime.now().isoformat(timespec="seconds"), b["id"]),
+                )
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (b["id"],))})
+
+        # ── Customer Pay Final Bill (Only After Workshop Releases Bill) ──────
+        match_pay = re.match(r"^/api/bookings/([^/]+)/pay$", path)
+        if match_pay:
+            code = urllib.parse.unquote(match_pay.group(1)).upper()
+            method = str(data.get("payment_method", "bKash")).strip()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if not b["bill_released"]:
+                    return self.send_json(
+                        {"error": "Bill is still on hold while mechanic completes the service. Wait for workshop bill confirmation."},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                now = datetime.now().isoformat(timespec="seconds")
+                conn.execute(
+                    """
+                    UPDATE bookings
+                    SET payment_method = ?, payment_status = 'paid_to_platform', quote_status = 'approved',
+                        status = 'completed', updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (method if method in ("bKash", "Nagad", "Cash") else b["payment_method"], now, b["id"]),
+                )
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (b["id"],))})
+
+        # ── Customer Approve / Decline Quote ─────────────────────────────────
+        match_approve = re.match(r"^/api/bookings/([^/]+)/approve-quote$", path)
+        if match_approve:
+            code = urllib.parse.unquote(match_approve.group(1)).upper()
+            approved = bool(data.get("approved", True))
+            with get_conn() as conn:
+                existing = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not existing:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                new_q_status = "approved" if approved else "rejected"
+                new_status = "quote_approved" if approved else existing["status"]
+                conn.execute(
+                    "UPDATE bookings SET quote_status = ?, status = ?, updated_at = ? WHERE id = ?",
+                    (new_q_status, new_status, datetime.now().isoformat(timespec="seconds"), existing["id"]),
+                )
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (existing["id"],))})
+
+        # ── Workshop Accept Request ──────────────────────────────────────────
         match_ws_accept = re.match(r"^/api/workshop/bookings/([^/]+)/accept$", path)
         if match_ws_accept:
             shop_id = self._require_workshop()
@@ -1126,13 +1280,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                 conn.execute(
                     """
                     UPDATE bookings
-                    SET assigned_shop_id = ?, assigned_mechanic_name = ?, status = 'confirmed', updated_at = ?
+                    SET assigned_shop_id = ?, assigned_mechanic_name = ?, status = 'dispatched',
+                        payment_status = 'on_hold', bill_released = 0, updated_at = ?
                     WHERE id = ?
                     """,
                     (shop_id, mechanic_name or shop["owner_name"], now, existing["id"]),
                 )
-                booking = fetch_booking_full(conn, "id = ?", (existing["id"],))
-                return self.send_json({"booking": booking})
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (existing["id"],))})
 
         # ── Admin Create Partner Workshop ────────────────────────────────────
         if path == "/api/shops":
@@ -1143,7 +1297,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             phone = str(data.get("phone", "")).strip()
             zone = str(data.get("zone", "")).strip().lower()
             address = str(data.get("address", "")).strip()
-            username = str(data.get("username", "")).strip()
+            username = str(data.get("username", "")).strip().lower()
             password = str(data.get("password", "")).strip()
             z_lat, z_lng = ZONE_COORDS.get(zone, (23.8103, 90.4125))
             lat = float(data["lat"]) if data.get("lat") not in (None, "") else z_lat
@@ -1167,28 +1321,25 @@ class AppHandler(SimpleHTTPRequestHandler):
                     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 0, ?)
                     """,
                     (
-                        shop_name,
-                        owner_name,
-                        phone,
-                        zone,
-                        address,
+                        shop_name, owner_name, phone, zone, address,
                         1 if data.get("supports_car", True) else 0,
                         1 if data.get("supports_bike", True) else 0,
                         str(data.get("payout_account", "bKash / Bank")).strip(),
-                        username,
-                        password,
-                        lat,
-                        lng,
-                        now,
+                        username, password, lat, lng, now,
                     ),
                 )
-                shop = sanitize_shop(
-                    conn.execute("SELECT * FROM partner_shops WHERE id = ?", (cur.lastrowid,)).fetchone(),
-                    include_secret=True,
+                shop_id_new = cur.lastrowid
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO users (name, phone, username, password, role, shop_id, membership_plan, created_at)
+                    VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)
+                    """,
+                    (owner_name, phone, username, password, shop_id_new, now),
                 )
+                shop = sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id_new,)).fetchone(), include_secret=True)
                 return self.send_json({"shop": shop}, HTTPStatus.CREATED)
 
-        # ── Admin Create Home Page Ad Banner ─────────────────────────────────
+        # ── Admin Create Home Page Ad ────────────────────────────────────────
         if path == "/api/ads":
             if not self._require_admin():
                 return
@@ -1203,32 +1354,34 @@ class AppHandler(SimpleHTTPRequestHandler):
             now = datetime.now().isoformat(timespec="seconds")
             with get_conn() as conn:
                 cur = conn.execute(
-                    """
-                    INSERT INTO ads (badge, title, subtitle, cta_text, target_filter, bg_style, is_active, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-                    """,
+                    "INSERT INTO ads (badge, title, subtitle, cta_text, target_filter, bg_style, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
                     (badge, title, subtitle, cta_text, target_filter, bg_style, now),
                 )
                 ad = dict(conn.execute("SELECT * FROM ads WHERE id = ?", (cur.lastrowid,)).fetchone())
                 return self.send_json({"ad": ad}, HTTPStatus.CREATED)
 
-        # ── Customer Approve / Decline Quote ─────────────────────────────────
-        match_approve = re.match(r"^/api/bookings/([^/]+)/approve-quote$", path)
-        if match_approve:
-            code = urllib.parse.unquote(match_approve.group(1)).upper()
-            approved = bool(data.get("approved", True))
+        # ── Admin Create Voucher ─────────────────────────────────────────────
+        if path == "/api/admin/vouchers":
+            if not self._require_admin():
+                return
+            code = str(data.get("code", "")).strip().upper()
+            d_type = str(data.get("discount_type", "flat")).strip()
+            d_val = max(0, int(data.get("discount_value") or 0))
+            max_d = max(0, int(data.get("max_discount") or 0))
+            desc = str(data.get("description", "")).strip()
+            if not code or d_val <= 0:
+                return self.send_json({"error": "Voucher code and discount value required."}, HTTPStatus.BAD_REQUEST)
+            now = datetime.now().isoformat(timespec="seconds")
             with get_conn() as conn:
-                existing = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
-                if not existing:
-                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                new_q_status = "approved" if approved else "rejected"
-                new_status = "quote_approved" if approved else existing["status"]
-                conn.execute(
-                    "UPDATE bookings SET quote_status = ?, status = ?, updated_at = ? WHERE id = ?",
-                    (new_q_status, new_status, datetime.now().isoformat(timespec="seconds"), existing["id"]),
-                )
-                booking = fetch_booking_full(conn, "id = ?", (existing["id"],))
-                return self.send_json({"booking": booking})
+                try:
+                    cur = conn.execute(
+                        "INSERT INTO vouchers (code, discount_type, discount_value, max_discount, description, is_active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                        (code, d_type if d_type in ("flat", "percent") else "flat", d_val, max_d, desc, now),
+                    )
+                except sqlite3.IntegrityError:
+                    return self.send_json({"error": "Voucher code already exists."}, HTTPStatus.CONFLICT)
+                v = dict(conn.execute("SELECT * FROM vouchers WHERE id = ?", (cur.lastrowid,)).fetchone())
+                return self.send_json({"voucher": v}, HTTPStatus.CREATED)
 
         return self.send_json({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)
 
@@ -1245,7 +1398,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
 
-        # ── Workshop Status (Online/Offline + GPS location) ──────────────────
+        # ── Workshop Online/Offline + GPS ────────────────────────────────────
         if path == "/api/workshop/status":
             shop_id = self._require_workshop()
             if not shop_id:
@@ -1257,14 +1410,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                 is_online = 1 if data.get("is_online") else 0
                 lat = float(data["lat"]) if data.get("lat") not in (None, "") else shop["lat"]
                 lng = float(data["lng"]) if data.get("lng") not in (None, "") else shop["lng"]
-                conn.execute(
-                    "UPDATE partner_shops SET is_online = ?, is_available = ?, lat = ?, lng = ? WHERE id = ?",
-                    (is_online, is_online, lat, lng, shop_id),
-                )
+                conn.execute("UPDATE partner_shops SET is_online = ?, is_available = ?, lat = ?, lng = ? WHERE id = ?", (is_online, is_online, lat, lng, shop_id))
                 updated = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
                 return self.send_json({"shop": sanitize_shop(updated)})
 
-        # ── Workshop Update Billing, Status & Before/After Photos ────────────
+        # ── Workshop Update / Release Final Bill & Photos ────────────────────
         match_ws_booking = re.match(r"^/api/workshop/bookings/([^/]+)$", path)
         if match_ws_booking:
             shop_id = self._require_workshop()
@@ -1281,10 +1431,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if data.get("status") == "completed" and "verify_code" in data:
                     entered = str(data.get("verify_code", "")).strip()
                     if not entered or entered != existing["completion_code"]:
-                        return self.send_json(
-                            {"error": "4-digit completion OTP does not match customer's code."},
-                            HTTPStatus.BAD_REQUEST,
-                        )
+                        return self.send_json({"error": "4-digit completion OTP does not match customer's code."}, HTTPStatus.BAD_REQUEST)
 
                 fields = {}
                 if "parts_cost" in data:
@@ -1293,12 +1440,28 @@ class AppHandler(SimpleHTTPRequestHandler):
                     fields["labor_cost"] = max(0, int(data["labor_cost"] or 0))
                 if "quote_note" in data:
                     fields["quote_note"] = str(data["quote_note"]).strip()
-                if "quote_status" in data and data["quote_status"] in ("none", "pending", "approved", "rejected"):
-                    fields["quote_status"] = data["quote_status"]
                 if "assigned_mechanic_name" in data:
                     fields["assigned_mechanic_name"] = str(data["assigned_mechanic_name"]).strip()
                 if "status" in data and data["status"] in VALID_STATUSES:
                     fields["status"] = data["status"]
+
+                # Release hold on bill when workshop confirms final bill
+                if data.get("release_bill"):
+                    fields["bill_released"] = 1
+                    fields["quote_status"] = "pending"
+                    if existing["payment_status"] != "paid_to_platform":
+                        fields["payment_status"] = "ready_to_pay"
+                        fields["status"] = "quote_pending"
+
+                # Recompute voucher discount if voucher already applied
+                if existing["voucher_code"] and ("parts_cost" in fields or "labor_cost" in fields):
+                    v = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ?", (existing["voucher_code"].upper(),)).fetchone()
+                    if v:
+                        p = fields.get("parts_cost", existing["parts_cost"])
+                        l = fields.get("labor_cost", existing["labor_cost"])
+                        sub = int(existing["visit_fee"]) + int(p) + int(l)
+                        after_mem = max(0, sub - int(existing["membership_discount"] or 0))
+                        fields["voucher_discount"] = compute_voucher_discount(v, after_mem)
 
                 try:
                     if data.get("before_photo_data"):
@@ -1317,16 +1480,57 @@ class AppHandler(SimpleHTTPRequestHandler):
 
                 fields["updated_at"] = datetime.now().isoformat(timespec="seconds")
                 set_sql = ", ".join(f"{k} = ?" for k in fields.keys())
-                conn.execute(
-                    f"UPDATE bookings SET {set_sql} WHERE id = ?",
-                    list(fields.values()) + [existing["id"]],
-                )
-                booking = fetch_booking_full(conn, "id = ?", (existing["id"],))
-                return self.send_json({"booking": booking})
+                conn.execute(f"UPDATE bookings SET {set_sql} WHERE id = ?", list(fields.values()) + [existing["id"]])
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (existing["id"],))})
 
-        # ── Admin Routes below ───────────────────────────────────────────────
+        # ── Admin Routes ─────────────────────────────────────────────────────
         if not self._require_admin():
             return
+
+        # Update registered user's role (customer -> workshop / admin)
+        match_user_role = re.match(r"^/api/admin/users/(\d+)/role$", path)
+        if match_user_role:
+            uid = int(match_user_role.group(1))
+            new_role = str(data.get("role", "")).strip().lower()
+            zone = str(data.get("zone", "bashundhara")).strip().lower()
+            if new_role not in VALID_ROLES:
+                return self.send_json({"error": "Invalid role."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                u = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+                if not u:
+                    return self.send_json({"error": "User not found."}, HTTPStatus.NOT_FOUND)
+                shop_id_val = u["shop_id"]
+                if new_role == "workshop" and not shop_id_val:
+                    z_lat, z_lng = ZONE_COORDS.get(zone if zone in VALID_ZONES else "bashundhara")
+                    now = datetime.now().isoformat(timespec="seconds")
+                    cur = conn.execute(
+                        """
+                        INSERT INTO partner_shops
+                        (shop_name, owner_name, phone, zone, address, supports_car, supports_bike, is_available,
+                         payout_account, username, password, lat, lng, is_online, created_at)
+                        VALUES (?, ?, ?, ?, ?, 1, 1, 1, 'bKash / Bank', ?, ?, ?, ?, 0, ?)
+                        """,
+                        (
+                            f"{u['name']} Workshop",
+                            u["name"],
+                            u["phone"],
+                            zone if zone in VALID_ZONES else "bashundhara",
+                            "Dhaka Partner Location",
+                            u["username"],
+                            u["password"],
+                            z_lat,
+                            z_lng,
+                            now,
+                        ),
+                    )
+                    shop_id_val = cur.lastrowid
+                conn.execute("UPDATE users SET role = ?, shop_id = ? WHERE id = ?", (new_role, shop_id_val, uid))
+                # Update any live session for that user
+                for sess in SESSIONS.values():
+                    if sess.get("user_id") == uid:
+                        sess["role"] = new_role
+                        sess["shop_id"] = shop_id_val
+                return self.send_json({"user": sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())})
 
         match_booking = re.match(r"^/api/bookings/([^/]+)$", path)
         if match_booking:
@@ -1339,10 +1543,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if data.get("status") == "completed" and "verify_code" in data:
                     entered = str(data.get("verify_code", "")).strip()
                     if entered and entered != existing["completion_code"]:
-                        return self.send_json(
-                            {"error": "4-digit completion code does not match customer's code."},
-                            HTTPStatus.BAD_REQUEST,
-                        )
+                        return self.send_json({"error": "4-digit completion code does not match customer's code."}, HTTPStatus.BAD_REQUEST)
 
                 fields = {}
                 if "status" in data and data["status"] in VALID_STATUSES:
@@ -1361,11 +1562,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                     fields["quote_note"] = str(data["quote_note"]).strip()
                 if "quote_status" in data and data["quote_status"] in ("none", "pending", "approved", "rejected"):
                     fields["quote_status"] = data["quote_status"]
+                if "bill_released" in data:
+                    fields["bill_released"] = 1 if data["bill_released"] else 0
                 if "escalated_to_shop" in data:
                     fields["escalated_to_shop"] = 1 if data["escalated_to_shop"] else 0
                 if "payment_method" in data and data["payment_method"] in ("bKash", "Nagad", "Cash"):
                     fields["payment_method"] = data["payment_method"]
-                if "payment_status" in data and data["payment_status"] in ("unpaid", "paid_to_platform"):
+                if "payment_status" in data and data["payment_status"] in ("on_hold", "ready_to_pay", "unpaid", "paid_to_platform"):
                     fields["payment_status"] = data["payment_status"]
                 if "shop_payout_status" in data and data["shop_payout_status"] in ("pending", "settled"):
                     fields["shop_payout_status"] = data["shop_payout_status"]
@@ -1375,29 +1578,19 @@ class AppHandler(SimpleHTTPRequestHandler):
 
                 fields["updated_at"] = datetime.now().isoformat(timespec="seconds")
                 set_sql = ", ".join(f"{k} = ?" for k in fields.keys())
-                conn.execute(
-                    f"UPDATE bookings SET {set_sql} WHERE id = ?",
-                    list(fields.values()) + [existing["id"]],
-                )
-                booking = fetch_booking_full(conn, "id = ?", (existing["id"],))
-                return self.send_json({"booking": booking})
+                conn.execute(f"UPDATE bookings SET {set_sql} WHERE id = ?", list(fields.values()) + [existing["id"]])
+                return self.send_json({"booking": fetch_booking_full(conn, "id = ?", (existing["id"],))})
 
         match_shop = re.match(r"^/api/shops/(\d+)$", path)
         if match_shop:
-            shop_id = int(match_shop.group(1))
+            shop_id_p = int(match_shop.group(1))
             with get_conn() as conn:
-                existing = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
+                existing = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id_p,)).fetchone()
                 if not existing:
                     return self.send_json({"error": "Shop not found."}, HTTPStatus.NOT_FOUND)
                 if "is_available" in data:
-                    conn.execute(
-                        "UPDATE partner_shops SET is_available = ? WHERE id = ?",
-                        (1 if data["is_available"] else 0, shop_id),
-                    )
-                shop = sanitize_shop(
-                    conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone(),
-                    include_secret=True,
-                )
+                    conn.execute("UPDATE partner_shops SET is_available = ? WHERE id = ?", (1 if data["is_available"] else 0, shop_id_p))
+                shop = sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id_p,)).fetchone(), include_secret=True)
                 return self.send_json({"shop": shop})
 
         match_ad = re.match(r"^/api/ads/(\d+)$", path)
@@ -1408,10 +1601,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not existing:
                     return self.send_json({"error": "Ad not found."}, HTTPStatus.NOT_FOUND)
                 if "is_active" in data:
-                    conn.execute(
-                        "UPDATE ads SET is_active = ? WHERE id = ?",
-                        (1 if data["is_active"] else 0, ad_id),
-                    )
+                    conn.execute("UPDATE ads SET is_active = ? WHERE id = ?", (1 if data["is_active"] else 0, ad_id))
                 ad = dict(conn.execute("SELECT * FROM ads WHERE id = ?", (ad_id,)).fetchone())
                 return self.send_json({"ad": ad})
 
@@ -1427,6 +1617,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             with get_conn() as conn:
                 conn.execute("DELETE FROM ads WHERE id = ?", (ad_id,))
             return self.send_json({"deleted": True})
+        match_voucher = re.match(r"^/api/admin/vouchers/(\d+)$", parsed.path)
+        if match_voucher:
+            vid = int(match_voucher.group(1))
+            with get_conn() as conn:
+                conn.execute("DELETE FROM vouchers WHERE id = ?", (vid,))
+            return self.send_json({"deleted": True})
         return self.send_json({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)
 
 
@@ -1437,7 +1633,6 @@ def main():
     port = int(os.environ.get("PORT", "8080"))
     server = ThreadingHTTPServer((host, port), AppHandler)
     print(f"Mech server listening on http://{host}:{port}")
-    print(f"Local URL: http://localhost:{port} | Admin: http://localhost:{port}/admin | Workshop: http://localhost:{port}/workshop")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
