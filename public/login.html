@@ -3,15 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login — GariCare BD</title>
+  <title>Portal Login — Mech</title>
+  <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
   <style>
-    /* ── Login page overrides ─────────────────────────────── */
-    body { background: var(--bg-page); }
-
+    :root {
+      --bg-page: #0f172a;
+      --bg-card: #1e293b;
+      --bg-input: #0f172a;
+      --border: #334155;
+      --accent: #d95b26;
+      --accent-dark: #be4b1b;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Hind Siliguri', sans-serif;
+      background: radial-gradient(circle at top right, #232d3b 0%, #0f172a 65%);
+      color: var(--text-primary);
+    }
     .login-wrap {
       min-height: 100vh;
       display: flex;
@@ -19,60 +34,57 @@
       align-items: center;
       justify-content: center;
       padding: 24px 16px 48px;
-      gap: 0;
     }
-
     .login-brand {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 36px;
+      margin-bottom: 28px;
       text-decoration: none;
     }
-    .login-brand .brand-mark {
-      width: 48px;
-      height: 48px;
+    .login-brand img {
+      width: 54px;
+      height: 54px;
       border-radius: 14px;
-      background: var(--teal);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.3rem;
-      font-weight: 800;
-      color: #fff;
-      flex-shrink: 0;
+      background: #fff;
+      padding: 4px;
+      object-fit: contain;
     }
-    .login-brand-text { text-align: left; }
-    .login-brand-text .name { font-size: 1.35rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px; }
-    .login-brand-text .sub  { font-size: 0.75rem; color: var(--text-muted); font-family: 'Hind Siliguri', sans-serif; }
-
+    .login-brand-text .name {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: -0.5px;
+    }
+    .login-brand-text .sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
     .login-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 20px;
-      padding: 40px 36px 36px;
+      padding: 36px 32px 32px;
       width: 100%;
-      max-width: 420px;
-      box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+      max-width: 430px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.42);
     }
-
     .login-card h2 {
-      margin: 0 0 4px;
+      margin: 0 0 6px;
       font-size: 1.35rem;
       font-weight: 700;
-      color: var(--text-primary);
     }
     .login-card .login-desc {
-      margin: 0 0 28px;
+      margin: 0 0 24px;
       font-size: 0.85rem;
       color: var(--text-muted);
+      line-height: 1.5;
     }
-
     .login-field { margin-bottom: 18px; }
     .login-field label {
       display: block;
       margin-bottom: 6px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-secondary);
       letter-spacing: 0.5px;
@@ -80,53 +92,57 @@
     }
     .login-field input {
       width: 100%;
-      box-sizing: border-box;
-      background: var(--bg-input, #1a1f2e);
+      background: var(--bg-input);
       border: 1.5px solid var(--border);
       border-radius: 10px;
       padding: 12px 14px;
       font-size: 0.95rem;
       color: var(--text-primary);
-      font-family: 'Inter', sans-serif;
+      font-family: inherit;
       outline: none;
       transition: border-color 0.2s;
     }
-    .login-field input:focus { border-color: var(--teal); }
-
+    .login-field input:focus { border-color: var(--accent); }
     #loginErr {
       display: none;
       background: rgba(239,68,68,0.12);
-      border: 1px solid rgba(239,68,68,0.3);
+      border: 1px solid rgba(239,68,68,0.35);
       border-radius: 8px;
       padding: 10px 14px;
       font-size: 0.85rem;
-      color: #f87171;
+      color: #fca5a5;
       margin-bottom: 18px;
     }
-
     .login-btn {
       width: 100%;
       padding: 13px;
       border-radius: 10px;
       border: none;
-      background: var(--teal);
+      background: var(--accent);
       color: #fff;
       font-size: 1rem;
       font-weight: 700;
       cursor: pointer;
-      font-family: 'Inter', sans-serif;
+      font-family: inherit;
       transition: background 0.2s, transform 0.1s;
-      letter-spacing: 0.2px;
     }
-    .login-btn:hover  { background: var(--teal-dark, #0f9488); }
-    .login-btn:active { transform: scale(0.98); }
+    .login-btn:hover { background: var(--accent-dark); }
     .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
+    .role-hints {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
     .login-divider {
       display: flex;
       align-items: center;
       gap: 10px;
-      margin: 24px 0 20px;
+      margin: 22px 0 18px;
       color: var(--text-muted);
       font-size: 0.78rem;
     }
@@ -137,7 +153,6 @@
       height: 1px;
       background: var(--border);
     }
-
     .customer-link {
       display: block;
       text-align: center;
@@ -147,19 +162,16 @@
       color: var(--text-secondary);
       text-decoration: none;
       font-size: 0.9rem;
-      font-weight: 500;
+      font-weight: 600;
       transition: border-color 0.2s, color 0.2s;
     }
-    .customer-link:hover { border-color: var(--teal); color: var(--teal); }
-
+    .customer-link:hover { border-color: var(--accent); color: #fff; }
     .login-footer {
-      margin-top: 28px;
+      margin-top: 24px;
       font-size: 0.75rem;
       color: var(--text-muted);
       text-align: center;
     }
-
-    /* spinner on button */
     @keyframes spin { to { transform: rotate(360deg); } }
     .btn-spinner {
       display: inline-block;
@@ -177,64 +189,52 @@
 <div class="login-wrap">
 
   <a href="/" class="login-brand">
-    <div class="brand-mark">GC</div>
+    <img src="/logo.jpg" alt="Mech Logo" />
     <div class="login-brand-text">
-      <div class="name">GariCare BD</div>
-      <div class="sub">গাড়ি সেবা বাংলাদেশ • Operator Portal</div>
+      <div class="name">Mech</div>
+      <div class="sub">Admin &amp; Partner Workshop Portal</div>
     </div>
   </a>
 
   <div class="login-card">
-    <h2>Operator Login</h2>
-    <p class="login-desc">Sign in to access the Dispatch &amp; Management Panel.</p>
+    <h2>Sign In to Mech</h2>
+    <p class="login-desc">Sign in with your <strong>Admin</strong> or <strong>Partner Workshop</strong> credentials. You will be routed automatically.</p>
 
     <div id="loginErr"></div>
 
     <form id="loginForm" autocomplete="on" novalidate>
       <div class="login-field">
         <label for="username">Username</label>
-        <input
-          id="username"
-          type="text"
-          name="username"
-          autocomplete="username"
-          placeholder="Enter operator username"
-          required
-        />
+        <input id="username" type="text" name="username" autocomplete="username" placeholder="Admin or workshop username (e.g. shop1)" required />
       </div>
 
       <div class="login-field">
         <label for="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          name="password"
-          autocomplete="current-password"
-          placeholder="Enter password"
-          required
-        />
+        <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Enter password" required />
       </div>
 
-      <button class="login-btn" id="loginBtn" type="submit">
-        Login as Operator
-      </button>
+      <button class="login-btn" id="loginBtn" type="submit">Sign In</button>
     </form>
+
+    <div class="role-hints">
+      <strong>Admin:</strong> Routes to Operator Dispatch Panel (<code>/admin</code>)<br/>
+      <strong>Partner Workshop:</strong> Routes to 25 km Live Radar &amp; Billing Portal (<code>/workshop</code>)
+    </div>
 
     <div class="login-divider">or</div>
 
-    <a href="/" class="customer-link">Continue as Customer →</a>
+    <a href="/" class="customer-link">Continue as Customer (No Login Needed) →</a>
   </div>
 
   <p class="login-footer">
-    GariCare BD &nbsp;•&nbsp; Bashundhara &amp; Dhanmondi &nbsp;•&nbsp; 8:00 AM – 11:00 PM
+    Mech &nbsp;•&nbsp; Bashundhara &amp; Dhanmondi &nbsp;•&nbsp; 8:00 AM – 11:00 PM
   </p>
-
 </div>
 
 <script>
-  const form    = document.getElementById('loginForm');
-  const errBox  = document.getElementById('loginErr');
-  const btn     = document.getElementById('loginBtn');
+  const form = document.getElementById('loginForm');
+  const errBox = document.getElementById('loginErr');
+  const btn = document.getElementById('loginBtn');
 
   function showError(msg) {
     errBox.textContent = msg;
@@ -250,7 +250,7 @@
       btn.innerHTML = '<span class="btn-spinner"></span>Signing in…';
     } else {
       btn.disabled = false;
-      btn.textContent = 'Login as Operator';
+      btn.textContent = 'Sign In';
     }
   }
 

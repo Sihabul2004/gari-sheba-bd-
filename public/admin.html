@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Operator Dispatch — GariCare BD</title>
+  <title>Operator Dispatch — Mech</title>
+  <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -13,14 +14,14 @@
   <header class="navbar">
     <div class="container nav-inner" style="max-width: 100%; padding: 0 24px;">
       <a href="/" class="brand">
-        <span class="brand-mark">GC</span>
-        <span>GariCare Dispatch</span>
+        <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
+        <span>Mech Dispatch</span>
       </a>
       <div class="nav-actions">
-        <span class="badge badge-completed">8:00 AM – 11:00 PM • Bashundhara & Dhanmondi</span>
+        <span class="badge badge-completed">8:00 AM – 11:00 PM • Bashundhara &amp; Dhanmondi</span>
         <button id="refreshBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
         <a href="/" class="btn btn-dark btn-sm">Customer Site →</a>
-        <button id="logoutBtn" class="btn btn-sm" style="background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.3);" type="button">⏻ Logout</button>
+        <button id="logoutBtn" class="btn btn-sm" style="background:rgba(239,68,68,0.15);color:#dc2626;border:1px solid rgba(239,68,68,0.3);" type="button">⏻ Logout</button>
       </div>
     </div>
   </header>
@@ -39,6 +40,9 @@
       <button type="button" class="sidebar-btn" id="navSettlements">
         <span>💳 Settlements</span>
       </button>
+      <button type="button" class="sidebar-btn" id="navAds">
+        <span>📢 Home Page Ads</span>
+      </button>
     </aside>
 
     <!-- Main Dashboard -->
@@ -54,7 +58,7 @@
           <div class="stat-value" id="statActive">0</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Collected by GariCare</div>
+          <div class="stat-label">Collected by Mech</div>
           <div class="stat-value" id="statCollected">৳0</div>
         </div>
         <div class="stat-card">
@@ -76,10 +80,10 @@
             <button type="button" class="chip" data-status="completed">Completed</button>
           </div>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <input type="text" id="searchInput" placeholder="Search GC-1001 or phone..." style="width: 210px; padding: 8px 12px;" />
+            <input type="text" id="searchInput" placeholder="Search MECH-1001 or phone..." style="width: 220px; padding: 8px 12px;" />
             <select id="zoneFilter" style="width: auto; padding: 8px 12px;">
               <option value="">All Zones</option>
-              <option value="bashundhara">Bashundhara & 300ft</option>
+              <option value="bashundhara">Bashundhara &amp; 300ft</option>
               <option value="dhanmondi">Dhanmondi</option>
             </select>
           </div>
@@ -91,8 +95,8 @@
               <tr>
                 <th>Booking</th>
                 <th>Customer</th>
-                <th>Zone & Mode</th>
-                <th>Issue & Vehicle</th>
+                <th>Zone &amp; Mode</th>
+                <th>Issue &amp; Vehicle</th>
                 <th>Assigned Shop</th>
                 <th>Total / Payout</th>
                 <th>Status</th>
@@ -108,7 +112,7 @@
       <section id="viewShops" style="display: none;">
         <div class="card" style="margin-bottom: 20px;">
           <h3 style="margin:0 0 4px;">Add Partner Workshop</h3>
-          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Register garage owners in Bashundhara or Dhanmondi who provide mechanics, genuine parts, and major repair bays.</p>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Register garage owners with portal login credentials &amp; GPS coordinates so they receive requests within 25 km.</p>
           <form id="addShopForm">
             <div class="form-row">
               <div class="form-group">
@@ -128,7 +132,7 @@
               <div class="form-group">
                 <label class="form-label">Zone</label>
                 <select id="shopZone">
-                  <option value="bashundhara">Bashundhara & 300ft</option>
+                  <option value="bashundhara">Bashundhara &amp; 300ft</option>
                   <option value="dhanmondi">Dhanmondi</option>
                 </select>
               </div>
@@ -141,6 +145,16 @@
               <div class="form-group">
                 <label class="form-label">Settlement Account (Bank NPSB / bKash)</label>
                 <input type="text" id="shopPayoutAccount" placeholder="e.g., City Bank NPSB / bKash" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Portal Username (Optional)</label>
+                <input type="text" id="shopUsername" placeholder="e.g., shop5" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Portal Password (Optional, default: mech123)</label>
+                <input type="text" id="shopPassword" placeholder="e.g., mech123" />
               </div>
             </div>
             <div style="display:flex; gap:16px; margin-bottom:14px;">
@@ -158,7 +172,7 @@
       <section id="viewSettlements" style="display: none;">
         <div class="card">
           <h3 style="margin:0 0 6px;">Same-Day / Next-Day Partner Shop Settlements</h3>
-          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Review completed or active jobs where GariCare collected payment and owes the partner workshop payout (use Bank/NPSB for large bills).</p>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Review completed or active jobs where Mech collected payment and owes the partner workshop payout.</p>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -178,6 +192,56 @@
           </div>
         </div>
       </section>
+
+      <!-- Home Page Ads Manager View -->
+      <section id="viewAds" style="display: none;">
+        <div class="card" style="margin-bottom: 20px;">
+          <h3 style="margin:0 0 4px;">Create Home Page Promo Ad</h3>
+          <p style="margin:0 0 16px; font-size:13.5px; color:var(--muted);">Ads added here appear immediately in the rotating banner panel at the top of the Mech home page.</p>
+          <form id="addAdForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Badge Label</label>
+                <input type="text" id="adBadge" required placeholder="e.g., MONSOON OFFER" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Headline Title</label>
+                <input type="text" id="adTitle" required placeholder="e.g., 20% Off Full Bike Tune-Up This Week" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Ad Description / Subtitle</label>
+              <input type="text" id="adSubtitle" required placeholder="Short promotional copy shown in the home banner..." />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Button Text</label>
+                <input type="text" id="adCta" value="Book Now" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Target Category</label>
+                <select id="adTarget">
+                  <option value="all">All Services (Scroll to Book)</option>
+                  <option value="bike">Bike Service</option>
+                  <option value="car">Car Service</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Banner Theme Color</label>
+              <select id="adBg">
+                <option value="orange">Mech Burnt Orange</option>
+                <option value="slate">Mech Dark Slate</option>
+                <option value="blue">Electric Blue</option>
+                <option value="light">Clean Light Indigo</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">+ Publish Ad Banner</button>
+          </form>
+        </div>
+
+        <div class="shop-grid" id="adsList"></div>
+      </section>
     </main>
   </div>
 
@@ -187,7 +251,7 @@
       <div class="modal-header">
         <div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <h2 style="margin:0; font-size:20px;" id="modalTitle">GC-1001</h2>
+            <h2 style="margin:0; font-size:20px;" id="modalTitle">MECH-1001</h2>
             <span class="badge" id="modalBadge">PENDING</span>
           </div>
           <div style="font-size:13px; color:var(--muted); margin-top:4px;" id="modalSubtitle"></div>
@@ -196,9 +260,9 @@
       </div>
 
       <div class="modal-tabs">
-        <button type="button" class="btn btn-primary btn-sm modal-tab-btn" data-mtab="dispatch">1. Dispatch & Info</button>
-        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="quote">2. Quote & Parts</button>
-        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="complete">3. 4-Digit OTP & Payment</button>
+        <button type="button" class="btn btn-primary btn-sm modal-tab-btn" data-mtab="dispatch">1. Dispatch &amp; Before/After Photos</button>
+        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="quote">2. Billing &amp; Parts</button>
+        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="complete">3. 4-Digit OTP &amp; Payment</button>
       </div>
 
       <div id="modalBody"></div>

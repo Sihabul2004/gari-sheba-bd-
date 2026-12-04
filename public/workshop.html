@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workshop Partner Portal — Mech</title>
+  <link rel="icon" href="/logo.jpg" type="image/jpeg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
+        <div>
+          <div style="line-height:1.1;">Mech Workshop</div>
+          <div id="wsHeaderName" style="font-size:11.5px; color:var(--muted); font-weight:600;">Loading workshop...</div>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <button id="refreshWsBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        <a href="/" class="btn btn-dark btn-sm">Customer Site →</a>
+        <button id="logoutBtn" class="btn btn-sm" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.28);" type="button">⏻ Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top: 24px; padding-bottom: 50px;">
+    <div id="wsToast" class="notice-box notice-success" style="display:none;"></div>
+
+    <!-- Online Toggle & 25 km GPS Radar Banner -->
+    <div class="workshop-status-banner" id="wsStatusBanner">
+      <div>
+        <div style="display:flex; align-items:center; font-size:18px; font-weight:800;">
+          <span class="radar-dot offline" id="radarDot"></span>
+          <span id="wsStatusTitle">You are Currently Offline</span>
+        </div>
+        <div id="wsStatusSub" style="font-size:13.5px; color:var(--muted); margin-top:4px;">
+          Go online to let your device scan for nearby Bike &amp; Car mechanic requests within a <strong>25 km radius</strong>.
+        </div>
+        <div id="wsGpsCoords" style="font-size:12px; color:var(--muted); margin-top:4px;"></div>
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="updateGpsBtn">📍 Update Device GPS</button>
+        <button type="button" class="btn btn-primary btn-lg" id="toggleOnlineBtn">Go Online (25 km Radar)</button>
+      </div>
+    </div>
+
+    <!-- Nearby Incoming Requests (within 25 km) -->
+    <section style="margin-bottom: 28px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0; font-size:20px;">📡 Nearby Requests (Within 25 km)</h2>
+        <span class="badge badge-confirmed" id="nearbyCountBadge">0 nearby</span>
+      </div>
+      <div id="nearbyRequestsList" class="shop-grid"></div>
+    </section>
+
+    <!-- Accepted / Active Workshop Jobs -->
+    <section>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0; font-size:20px;">🔧 My Workshop Jobs (Billing &amp; Before/After Photos)</h2>
+        <span class="badge badge-in_shop" id="activeCountBadge">0 jobs</span>
+      </div>
+      <div id="activeJobsList" style="display:grid; gap:16px;"></div>
+    </section>
+  </main>
+
+  <!-- Incoming Request Pop-Up Alert Modal -->
+  <div class="modal-backdrop" id="incomingPopupModal">
+    <div class="modal-panel" style="max-width: 560px;">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-pending" style="margin-bottom:6px;">🚨 NEW MECHANIC REQUEST NEARBY</span>
+          <h2 style="margin:0; font-size:21px;" id="popupTitle">MECH-1003</h2>
+          <div style="font-size:13px; color:var(--muted);" id="popupDistance">1.8 km away</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closePopupBtn">Dismiss</button>
+      </div>
+      <div id="popupBody"></div>
+    </div>
+  </div>
+
+  <!-- Full Details & Customer Phone Modal -->
+  <div class="modal-backdrop" id="detailsModal">
+    <div class="modal-panel" style="max-width: 640px;">
+      <div class="modal-header">
+        <div>
+          <h2 style="margin:0; font-size:20px;" id="detailsTitle">Request Details</h2>
+          <div style="font-size:13px; color:var(--muted);" id="detailsSub"></div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeDetailsBtn">✕ Close</button>
+      </div>
+      <div id="detailsBody"></div>
+    </div>
+  </div>
+
+  <script src="/workshop.js"></script>
+</body>
+</html>
