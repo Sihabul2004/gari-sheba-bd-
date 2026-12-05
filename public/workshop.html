@@ -21,25 +21,28 @@
         </div>
       </a>
       <div class="nav-actions">
+        <button id="wsLangBtn" class="btn btn-outline btn-sm" type="button">বাংলা</button>
         <button id="refreshWsBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
-        <a href="/" class="btn btn-dark btn-sm">Customer Site →</a>
+        <a href="/" class="btn btn-dark btn-sm">Customer Site</a>
         <button id="logoutBtn" class="btn btn-sm" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.28);" type="button">⏻ Logout</button>
       </div>
     </div>
   </header>
 
-  <main class="container" style="padding-top: 24px; padding-bottom: 50px;">
+  <main class="container" style="padding-top: 22px; padding-bottom: 50px;">
     <div id="wsToast" class="notice-box notice-success" style="display:none;"></div>
+    <div id="wsVerifyNotice" class="notice-box notice-warn" style="display:none;"></div>
 
-    <!-- Online Toggle & 25 km GPS Radar Banner -->
+    <!-- Online Toggle & 25 km Radar Banner -->
     <div class="workshop-status-banner" id="wsStatusBanner">
       <div>
-        <div style="display:flex; align-items:center; font-size:18px; font-weight:800;">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:18px; font-weight:800;">
           <span class="radar-dot offline" id="radarDot"></span>
-          <span id="wsStatusTitle">You are Currently Offline</span>
+          <span id="wsStatusTitle">Offline</span>
+          <span class="badge badge-pending" id="wsVerBadge">UNVERIFIED</span>
         </div>
         <div id="wsStatusSub" style="font-size:13.5px; color:var(--muted); margin-top:4px;">
-          Go online to let your device scan for nearby Bike &amp; Car mechanic requests within a <strong>25 km radius</strong>.
+          Go online to scan for nearby Bike &amp; Car requests within <strong>25 km</strong>.
         </div>
         <div id="wsGpsCoords" style="font-size:12px; color:var(--muted); margin-top:4px;"></div>
       </div>
@@ -50,26 +53,94 @@
       </div>
     </div>
 
-    <!-- Nearby Incoming Requests (within 25 km) -->
-    <section style="margin-bottom: 28px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
-        <h2 style="margin:0; font-size:20px;">📡 Nearby Requests (Within 25 km)</h2>
-        <span class="badge badge-confirmed" id="nearbyCountBadge">0 nearby</span>
-      </div>
+    <!-- Sub-Tabs for Clean Mobile & Desktop Organization -->
+    <div class="chip-grid" style="margin-bottom:20px;" id="wsTabs">
+      <button type="button" class="chip active" data-wtab="nearby">📡 Nearby Requests (<span id="nearbyCountNum">0</span>)</button>
+      <button type="button" class="chip" data-wtab="jobs">🔧 Active &amp; Past Jobs (<span id="jobsCountNum">0</span>)</button>
+      <button type="button" class="chip" data-wtab="techs">👷 Technicians (<span id="techsCountNum">0</span>)</button>
+      <button type="button" class="chip" data-wtab="earnings">💳 Earnings &amp; Settlements</button>
+    </div>
+
+    <!-- Tab 1: Nearby Requests -->
+    <section id="wsTabNearby">
       <div id="nearbyRequestsList" class="shop-grid"></div>
     </section>
 
-    <!-- Accepted / Active Workshop Jobs -->
-    <section>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
-        <h2 style="margin:0; font-size:20px;">🔧 My Workshop Jobs (Billing &amp; Before/After Photos)</h2>
-        <span class="badge badge-in_shop" id="activeCountBadge">0 jobs</span>
-      </div>
+    <!-- Tab 2: Jobs -->
+    <section id="wsTabJobs" style="display:none;">
       <div id="activeJobsList" style="display:grid; gap:16px;"></div>
+    </section>
+
+    <!-- Tab 3: Technicians Management -->
+    <section id="wsTabTechs" style="display:none;">
+      <div class="card" style="margin-bottom:18px;">
+        <h3 style="margin:0 0 6px;">Add Workshop Technician (Restricted Sub-Account)</h3>
+        <p style="margin:0 0 14px; font-size:13px; color:var(--muted);">Technicians can log in at <code>/login</code> to access their Bangla-friendly field panel (<code>/technician</code>) showing only jobs assigned to them.</p>
+        <form id="addTechForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Technician Name</label>
+              <input type="text" id="tName" required placeholder="e.g., Rashed Mia" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Mobile Number</label>
+              <input type="tel" id="tPhone" required placeholder="017XX-XXXXXX" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Login Username</label>
+              <input type="text" id="tUser" required placeholder="e.g., tech3" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Password (min 6 chars)</label>
+              <input type="text" id="tPass" required placeholder="mech123" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Skills / Expertise</label>
+              <input type="text" id="tSkills" placeholder="e.g., Jumpstart, Puncture, Engine" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Vehicle Types</label>
+              <select id="tVehicles">
+                <option value="car,bike">Cars &amp; Bikes</option>
+                <option value="car">Cars Only</option>
+                <option value="bike">Bikes Only</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">+ Create Technician Account</button>
+        </form>
+      </div>
+      <div class="shop-grid" id="techsList"></div>
+    </section>
+
+    <!-- Tab 4: Earnings & Settlements -->
+    <section id="wsTabEarnings" style="display:none;">
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Workshop Earnings &amp; Settlement History</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Booking</th>
+                <th>Gross Bill</th>
+                <th>Platform Cut</th>
+                <th>Net Shop Payout</th>
+                <th>Status</th>
+                <th>Reference</th>
+              </tr>
+            </thead>
+            <tbody id="wsSettlementsBody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </main>
 
-  <!-- Incoming Request Pop-Up Alert Modal -->
+  <!-- Incoming Request Pop-Up -->
   <div class="modal-backdrop" id="incomingPopupModal">
     <div class="modal-panel" style="max-width: 560px;">
       <div class="modal-header">
@@ -84,7 +155,7 @@
     </div>
   </div>
 
-  <!-- Full Details & Customer Phone Modal -->
+  <!-- Details Modal -->
   <div class="modal-backdrop" id="detailsModal">
     <div class="modal-panel" style="max-width: 640px;">
       <div class="modal-header">

@@ -50,23 +50,15 @@
       padding: 4px;
       object-fit: contain;
     }
-    .login-brand-text .name {
-      font-size: 1.5rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      letter-spacing: -0.5px;
-    }
-    .login-brand-text .sub {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
+    .login-brand-text .name { font-size: 1.5rem; font-weight: 800; color: var(--text-primary); }
+    .login-brand-text .sub { font-size: 0.78rem; color: var(--text-muted); }
     .login-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 20px;
       padding: 28px 26px 26px;
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       box-shadow: 0 18px 50px rgba(0,0,0,0.42);
     }
     .auth-tabs {
@@ -90,21 +82,9 @@
       cursor: pointer;
       font-family: inherit;
     }
-    .auth-tab.active {
-      background: var(--accent);
-      color: #fff;
-    }
-    .login-card h2 {
-      margin: 0 0 6px;
-      font-size: 1.3rem;
-      font-weight: 700;
-    }
-    .login-card .login-desc {
-      margin: 0 0 20px;
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
+    .auth-tab.active { background: var(--accent); color: #fff; }
+    .login-card h2 { margin: 0 0 6px; font-size: 1.3rem; font-weight: 700; }
+    .login-card .login-desc { margin: 0 0 20px; font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
     .login-field { margin-bottom: 15px; }
     .login-field label {
       display: block;
@@ -125,7 +105,6 @@
       color: var(--text-primary);
       font-family: inherit;
       outline: none;
-      transition: border-color 0.2s;
     }
     .login-field input:focus { border-color: var(--accent); }
     #authErr {
@@ -149,7 +128,6 @@
       font-weight: 700;
       cursor: pointer;
       font-family: inherit;
-      transition: background 0.2s;
     }
     .login-btn:hover { background: var(--accent-dark); }
     .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -161,7 +139,7 @@
       border: 1px solid var(--border);
       font-size: 0.76rem;
       color: var(--text-secondary);
-      line-height: 1.6;
+      line-height: 1.65;
     }
     .customer-link {
       display: block;
@@ -184,7 +162,7 @@
     <img src="/logo.jpg" alt="Mech Logo" />
     <div class="login-brand-text">
       <div class="name">Mech</div>
-      <div class="sub">Unified Portal • Customer, Workshop &amp; Admin</div>
+      <div class="sub">Customer, Workshop, Technician &amp; Admin Portal</div>
     </div>
   </a>
 
@@ -196,14 +174,13 @@
 
     <div id="authErr"></div>
 
-    <!-- Login Form -->
     <form id="loginForm" novalidate>
       <h2>Sign In to Mech</h2>
-      <p class="login-desc">Use one login for everything—your view automatically switches based on your role (Customer, Workshop, or Admin).</p>
+      <p class="login-desc">One unified login routes you automatically to your role interface.</p>
 
       <div class="login-field">
         <label for="loginUsername">Username</label>
-        <input id="loginUsername" type="text" autocomplete="username" placeholder="e.g. customer1, shop1, or admin" required />
+        <input id="loginUsername" type="text" autocomplete="username" placeholder="customer1, shop1, tech1, or admin" required />
       </div>
       <div class="login-field">
         <label for="loginPassword">Password</label>
@@ -212,16 +189,16 @@
       <button class="login-btn" id="loginBtn" type="submit">Login</button>
 
       <div class="role-hints">
-        <strong>Customer:</strong> Opens Mech with your Service History &amp; Membership<br/>
-        <strong>Workshop:</strong> Opens 25 km Radar &amp; Job Portal (<code>shop1</code> / <code>mech123</code>)<br/>
-        <strong>Admin:</strong> Opens Dispatch, User Roles &amp; Ads Panel (<code>/admin</code>)
+        <strong>Customer:</strong> Booking, Vehicles, Quotes &amp; History (<code>/</code>)<br/>
+        <strong>Workshop:</strong> 25 km Radar, Quotes &amp; Techs (<code>/workshop</code>)<br/>
+        <strong>Technician:</strong> Assigned Jobs &amp; Bangla Field View (<code>/technician</code>)<br/>
+        <strong>Admin:</strong> Operations, Audits &amp; Settlements (<code>/admin</code>)
       </div>
     </form>
 
-    <!-- Registration Form (Everyone starts as Customer) -->
     <form id="registerForm" style="display:none;" novalidate>
-      <h2>Create Mech Account</h2>
-      <p class="login-desc">New accounts start as <strong>Customer</strong>. Admins can upgrade qualified partners to Workshop or Admin anytime.</p>
+      <h2>Create Customer Account</h2>
+      <p class="login-desc">All new registrations begin as <strong>Customer</strong>. Admins can upgrade partner accounts when verified.</p>
 
       <div class="login-field">
         <label for="regName">Full Name</label>
@@ -232,12 +209,12 @@
         <input id="regPhone" type="tel" placeholder="e.g., 017XXXXXXXX" required />
       </div>
       <div class="login-field">
-        <label for="regUsername">Choose Username</label>
+        <label for="regUsername">Username (3–32 chars, letters/numbers/_)</label>
         <input id="regUsername" type="text" placeholder="e.g., tanvir24" required />
       </div>
       <div class="login-field">
-        <label for="regPassword">Password (min 4 characters)</label>
-        <input id="regPassword" type="password" placeholder="Create password" required />
+        <label for="regPassword">Password (minimum 6 characters)</label>
+        <input id="regPassword" type="password" placeholder="Minimum 6 characters" required />
       </div>
       <button class="login-btn" id="registerBtn" type="submit">Register &amp; Continue</button>
     </form>
@@ -307,8 +284,8 @@
     const phone = document.getElementById('regPhone').value.trim();
     const username = document.getElementById('regUsername').value.trim();
     const password = document.getElementById('regPassword').value;
-    if (!name || !phone || !username || password.length < 4) {
-      showErr('Fill in name, phone, username, and a 4+ character password.');
+    if (!name || !phone || !username || password.length < 6) {
+      showErr('Provide name, phone, username, and a 6+ character password.');
       return;
     }
     const btn = document.getElementById('registerBtn');

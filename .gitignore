@@ -1,6 +1,8 @@
-# Local database and customer uploads (do not commit customer data)
+# Local database, backups and customer uploads (do not commit customer data)
 data.db
+data.db-*
 uploads/
+backups/
 __pycache__/
 *.pyc
 .env

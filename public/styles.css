@@ -1697,3 +1697,10 @@ textarea:focus {
     font-size: 11.5px;
   }
 }
+
+@media print {
+  body * { visibility: hidden !important; }
+  #invoiceModal, #invoiceModal * { visibility: visible !important; }
+  #invoiceModal { position: absolute !important; inset: 0 !important; background: #fff !important; }
+  #invoiceModal button { display: none !important; }
+}

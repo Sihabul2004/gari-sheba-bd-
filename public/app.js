@@ -1,181 +1,166 @@
 const I18N = {
   en: {
-    top_hours: "Open Daily: 8:00 AM – 11:00 PM • 25 km Live Workshop Radar",
-    top_zones: "Bashundhara & Dhanmondi • Roadside, Home & In-Workshop",
+    top_hours: "Open Daily: 8:00 AM – 11:00 PM • 25 km Workshop Dispatch",
+    top_zones: "Bashundhara, 300ft & Dhanmondi • SOS, Home & In-Workshop",
     brand_name: "Mech",
     nav_login: "Login",
     cat_heading: "Browse by Category",
-    cat_sub: "Choose your vehicle category to view issues, descriptions, and transparent starting bills.",
+    cat_sub: "Choose your vehicle category to view issues, descriptions, and transparent starting estimates.",
     cat_bike: "🏍️ Bike Service",
     cat_car: "🚗 Car Service",
     feat_heading: "Most Taken Services",
     feat_sub: "Our highest-requested Bike & Car emergency and workshop repairs.",
     see_all: "See all issues ↓",
     catalog_heading: "Bike & Car Issues & Pricing",
-    catalog_sub: "Pick an exact issue with transparent base charges and detailed scope.",
+    catalog_sub: "Pick an exact issue. Any revised parts/labor after inspection requires your approval first.",
     filter_all: "All Issues",
     filter_bike: "🏍️ Bike Service",
     filter_car: "🚗 Car Service",
     book_heading: "Book Mech Technician in 3 Simple Steps",
-    book_sub: "Bill stays on hold while the mechanic works. You pay only after the workshop confirms the final condition-based bill.",
+    book_sub: "Initial price is an estimate. After mechanic inspection, any revised quotation requires your approval before repair begins.",
     step_1_lbl: "Service & Vehicle",
     step_2_lbl: "Location & Photo",
     step_3_lbl: "Contact & Confirm",
     lbl_mode: "Choose Service Type",
     mode_roadside: "🚨 Roadside SOS",
-    mode_roadside_sub: "Urgent spot rescue in Bashundhara, 300ft & Dhanmondi",
+    mode_roadside_sub: "Urgent spot rescue (Bashundhara, 300ft, Dhanmondi)",
     mode_home: "🏠 Home Service",
-    mode_home_sub: "Scheduled visit at your home or office parking",
+    mode_home_sub: "Scheduled visit at home/office parking",
     mode_workshop: "🏪 In Workshop Service",
-    mode_workshop_sub: "Bring vehicle directly to a partner workshop bay (৳0 visit fee)",
+    mode_workshop_sub: "Visit partner workshop bay directly (৳0 visit fee)",
     lbl_zone: "Service Area",
-    lbl_model: "Vehicle Model (Optional)",
+    lbl_model: "Vehicle Model",
     lbl_vehicle: "Vehicle Type",
     veh_car: "🚗 Car Service",
     veh_car_sub: "Sedan, SUV, Microbus",
     veh_bike: "🏍️ Bike Service",
     veh_bike_sub: "Commuter, Sports, Scooter",
-    lbl_issue: "Select Specific Issue (Assigned Base Price)",
+    lbl_issue: "Select Specific Issue (Estimated Price)",
     lbl_date: "Preferred Date",
     lbl_slot: "Time Slot (8:00 AM – 11:00 PM)",
-    lbl_address: "Exact Address or Landmark (Used for 25 km Workshop Matching)",
+    lbl_address: "Road, House & Exact Address *",
     btn_gps: "📍 Detect My GPS Pin",
     btn_demo_pin: "🎯 Use Sample Zone Pin",
-    lbl_photo: "Before-Service Photo (Optional)",
-    photo_hint_title: "Upload a photo of the issue",
-    photo_hint_sub: "Stored with your job so the workshop & admin can compare before/after repair.",
+    lbl_photo: "Customer Issue Photo (Optional)",
+    photo_hint_title: "Upload a photo of the problem",
+    photo_hint_sub: "Protected privately with your booking record.",
     lbl_notes: "Additional Notes (Optional)",
     lbl_name: "Your Full Name",
     lbl_phone: "Mobile Number",
-    lbl_voucher: "Add Voucher / Promo Code (Optional — Try MECH50 or MECH10)",
-    lbl_payment: "Preferred Payment Method (Released After Service)",
+    lbl_voucher: "Voucher / Promo Code (Optional — Try MECH50 or MECH10)",
+    lbl_payment: "Preferred Payment Method (Paid After Repair & OTP Verification)",
     bill_policy_heading: "Mandatory Billing Terms *",
     bill_policy_text:
-      "I understand and agree that the final bill may change based on the actual condition of my vehicle and spare parts required after workshop inspection.",
+      "I understand this is an initial estimate and the final repair price may change after technician inspection. Any extra charge requires my explicit approval before work begins.",
     otp_notice:
-      "Your bill stays ON HOLD while our mechanic works. Once the workshop confirms the final bill, you can pay and complete the order.",
+      "You will receive a private 4-digit completion OTP. Share it with the technician only after inspecting the finished work.",
     btn_next: "Continue →",
     btn_back: "← Back",
     btn_submit: "Confirm & Request Mechanic",
-    summary_title: "Booking & Billing Summary",
+    summary_title: "Initial Estimate Summary",
     sum_mode: "Service Type",
     sum_zone: "Area",
     sum_vehicle: "Vehicle",
     sum_issue: "Issue",
-    sum_issue_bill: "Base Service Charge",
+    sum_issue_bill: "Est. Service Charge",
     fee_label: "Visit / Callout Fee",
-    sum_est_total: "Estimated Bill",
-    fee_note: "Bill remains ON HOLD while mechanic works and updates live once confirmed by the workshop.",
-    track_title: "Customer Billing & Live Tracker",
-    track_sub: "View live status, apply vouchers, pay when workshop releases final bill, and view photos.",
+    sum_est_total: "Estimated Total",
+    fee_note: "Final amount is confirmed via versioned quotations after inspection.",
+    track_title: "Track Order, Quotations & Pay",
+    track_sub: "Approve revised quotations, verify 4-digit OTP, view before/after photos, and submit payment.",
     btn_track: "Track",
-    try_demo: "Samples:",
-    track_empty:
-      "Submit a booking or select a sample ID above to view your live billing, mechanic details, photos, and payment status.",
+    track_empty: "Submit a booking or log in to manage live quotations, photos, OTP, invoices, and complaints.",
     mem_heading: "👑 Mech Membership Plans",
-    mem_sub: "Save on every Bike & Car repair with zero visit fees and automatic member discounts.",
+    mem_sub: "Monthly free visit allowances, automatic labor discounts, and extended workmanship warranty.",
     price_heading: "Service Modes & Visit Fees",
-    price_sub: "Pick Roadside SOS, Home Service, or bring your vehicle directly to a partner workshop bay.",
+    price_sub: "Configurable callout charges across Bashundhara, 300 Feet & Dhanmondi (8:00 AM – 11:00 PM).",
     pt_service: "Service Type",
-    pt_car: "Car Service Visit Fee",
-    pt_bike: "Bike Service Visit Fee",
+    pt_car: "Car Visit Fee",
+    pt_bike: "Bike Visit Fee",
     pt_includes: "What's Included",
-    pt_ws_inc: "Drop into a partner workshop bay directly — pay only for your selected service & parts",
-    pt_home_inc: "Doorstep arrival in your chosen slot, inspection & repair at home/office parking",
-    pt_sos_inc: "Priority emergency dispatch within 25 km radius of active workshops",
-    footer_note: "Daily 8:00 AM – 11:00 PM • Pay Centrally for 3–7 Day Workmanship Warranty",
+    footer_note: "Daily 8:00 AM – 11:00 PM • Bashundhara, 300ft & Dhanmondi",
   },
   bn: {
-    top_hours: "প্রতিদিন খোলা: সকাল ৮:০০ টা – রাত ১১:০০ টা • ২৫ কিমি লাইভ ওয়ার্কশপ রাডার",
-    top_zones: "বসুন্ধরা ও ধানমন্ডি • রোডসাইড, হোম ও ইন-ওয়ার্কশপ",
+    top_hours: "প্রতিদিন খোলা: সকাল ৮:০০ টা – রাত ১১:০০ টা • ২৫ কিমি ওয়ার্কশপ ডিসপ্যাচ",
+    top_zones: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডি • SOS, হোম ও ইন-ওয়ার্কশপ",
     brand_name: "মেক (Mech)",
     nav_login: "লগইন",
     cat_heading: "ক্যাটাগরি অনুযায়ী দেখুন",
-    cat_sub: "আপনার গাড়ির ধরন বেছে নিয়ে নির্দিষ্ট সমস্যা, বিবরণ ও নির্ধারিত বিল দেখুন।",
+    cat_sub: "গাড়ির ধরন বেছে নিয়ে নির্দিষ্ট সমস্যা, বিবরণ ও প্রাথমিক আনুমানিক খরচ দেখুন।",
     cat_bike: "🏍️ বাইক সার্ভিস",
     cat_car: "🚗 কার সার্ভিস",
     feat_heading: "সবচেয়ে বেশি নেওয়া সার্ভিস",
     feat_sub: "আমাদের সবচেয়ে জনপ্রিয় বাইক ও কার ইমার্জেন্সি এবং ওয়ার্কশপ সার্ভিসসমূহ।",
     see_all: "সব সমস্যা দেখুন ↓",
-    catalog_heading: "বাইক ও কার সমস্যা এবং নির্ধারিত বিল",
-    catalog_sub: "যেকোনো সমস্যা বেছে নিন—প্রতিটি কাজের বিস্তারিত বিবরণ ও প্রাথমিক মূল্যসহ।",
+    catalog_heading: "বাইক ও কার সমস্যা এবং প্রাথমিক খরচ",
+    catalog_sub: "সমস্যা বেছে নিন। চেক করার পর অতিরিক্ত খরচের জন্য আগে আপনার অনুমোদন নেওয়া হবে।",
     filter_all: "সব সমস্যা",
     filter_bike: "🏍️ বাইক সার্ভিস",
     filter_car: "🚗 কার সার্ভিস",
     book_heading: "৩টি সহজ ধাপে মেক (Mech) টেকনিশিয়ান বুক করুন",
-    book_sub: "মেকানিক কাজ করার সময় বিল হোল্ড থাকবে। ওয়ার্কশপ চূড়ান্ত বিল নিশ্চিত করলে আপনি পেমেন্ট করে অর্ডার সম্পন্ন করবেন।",
+    book_sub: "এটি প্রাথমিক আনুমানিক বিল। পরিদর্শনের পর পরিবর্তিত কোটেশন আপনি অনুমোদন করলেই কেবল কাজ শুরু হবে।",
     step_1_lbl: "সেবা ও যানবাহন",
     step_2_lbl: "লোকেশন ও ছবি",
     step_3_lbl: "যোগাযোগ ও নিশ্চিত",
     lbl_mode: "সেবার ধরন নির্বাচন করুন",
     mode_roadside: "🚨 রোডসাইড SOS",
-    mode_roadside_sub: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডিতে জরুরি স্পট সহায়তা",
+    mode_roadside_sub: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডিতে জরুরি সহায়তা",
     mode_home: "🏠 হোম সার্ভিস",
-    mode_home_sub: "পছন্দের সময়ে বাসা বা অফিসের পার্কিংয়ে সেবা",
+    mode_home_sub: "বাসা বা অফিসের পার্কিংয়ে নির্ধারিত ভিজিট",
     mode_workshop: "🏪 ইন-ওয়ার্কশপ সার্ভিস",
-    mode_workshop_sub: "সরাসরি পার্টনার ওয়ার্কশপে গাড়ি নিয়ে আসুন (৳০ ভিজিট ফি)",
+    mode_workshop_sub: "সরাসরি পার্টনার ওয়ার্কশপে আসুন (৳০ ভিজিট ফি)",
     lbl_zone: "সার্ভিস এলাকা",
-    lbl_model: "গাড়ি/বাইকের মডেল (ঐচ্ছিক)",
+    lbl_model: "গাড়ি/বাইকের মডেল",
     lbl_vehicle: "যানবাহনের ধরন",
     veh_car: "🚗 কার সার্ভিস",
     veh_car_sub: "সেডান, এসইউভি, মাইক্রোবাস",
     veh_bike: "🏍️ বাইক সার্ভিস",
     veh_bike_sub: "কমিউটার, স্পোর্টস, স্কুটার",
-    lbl_issue: "সুনির্দিষ্ট সমস্যা নির্বাচন করুন (বেস বিলসহ)",
+    lbl_issue: "সুনির্দিষ্ট সমস্যা বেছে নিন (আনুমানিক মূল্য)",
     lbl_date: "পছন্দের তারিখ",
     lbl_slot: "সময় (সকাল ৮:০০ – রাত ১১:০০)",
-    lbl_address: "সঠিক ঠিকানা বা ল্যান্ডমার্ক (২৫ কিমি ওয়ার্কশপ ম্যাচিং-এর জন্য)",
+    lbl_address: "রোড, বাসা ও সম্পূর্ণ ঠিকানা *",
     btn_gps: "📍 আমার GPS লোকেশন নিন",
     btn_demo_pin: "🎯 নমুনা জোন পিন দিন",
-    lbl_photo: "কাজের আগের ছবি (ঐচ্ছিক)",
-    photo_hint_title: "সমস্যার একটি ছবি যুক্ত করুন",
-    photo_hint_sub: "কাজের আগের ও পরের ছবি মিলিয়ে দেখার জন্য সংরক্ষিত থাকবে।",
+    lbl_photo: "কাস্টমারের সমস্যার ছবি (ঐচ্ছিক)",
+    photo_hint_title: "সমস্যার একটি ছবি দিন",
+    photo_hint_sub: "আপনার বুকিংয়ের সাথে সুরক্ষিতভাবে সংরক্ষিত থাকবে।",
     lbl_notes: "অতিরিক্ত তথ্য (ঐচ্ছিক)",
     lbl_name: "আপনার পুরো নাম",
     lbl_phone: "মোবাইল নম্বর",
-    lbl_voucher: "ভাউচার / প্রোমো কোড যোগ করুন (ঐচ্ছিক — MECH50 বা MECH10)",
-    lbl_payment: "পেমেন্ট মাধ্যম (ওয়ার্কশপ বিল নিশ্চিত করার পর পেমেন্ট)",
+    lbl_voucher: "ভাউচার / প্রোমো কোড (ঐচ্ছিক — MECH50 বা MECH10)",
+    lbl_payment: "পেমেন্ট মাধ্যম (কাজ ও OTP যাচাইয়ের পর)",
     bill_policy_heading: "বাধ্যতামূলক বিলিং শর্তাবলী *",
     bill_policy_text:
-      "আমি বুঝেছি ও সম্মত আছি যে মেকানিক বা ওয়ার্কশপ দ্বারা গাড়ির/বাইকের বাস্তব অবস্থা যাচাইয়ের পর প্রয়োজনীয় পার্টস ও কাজ অনুযায়ী চূড়ান্ত বিল পরিবর্তিত হতে পারে।",
+      "আমি বুঝেছি যে এটি প্রাথমিক আনুমানিক মূল্য এবং মেকানিক পরিদর্শনের পর চূড়ান্ত বিল পরিবর্তিত হতে পারে। অতিরিক্ত কাজের আগে আমার অনুমোদন আবশ্যক।",
     otp_notice:
-      "কাজ চলাকালীন বিল হোল্ড (ON HOLD) থাকবে। ওয়ার্কশপ চূড়ান্ত বিল নিশ্চিত করলে আপনি পেমেন্ট করে কাজ শেষ করবেন।",
+      "আপনি ৪ সংখ্যার গোপন OTP পাবেন। কাজ দেখে সন্তুষ্ট হলেই কেবল টেকনিশিয়ানকে OTP দিন।",
     btn_next: "পরবর্তী ধাপ →",
     btn_back: "← পেছনে",
     btn_submit: "বুকিং নিশ্চিত করুন",
-    summary_title: "বুকিং ও বিল সারাংশ",
+    summary_title: "প্রাথমিক আনুমানিক হিসাব",
     sum_mode: "সেবার ধরন",
     sum_zone: "এলাকা",
     sum_vehicle: "যানবাহন",
     sum_issue: "সমস্যা",
-    sum_issue_bill: "প্রাথমিক সার্ভিস চার্জ",
+    sum_issue_bill: "আনুমানিক সার্ভিস চার্জ",
     fee_label: "ভিজিট / কলআউট ফি",
-    sum_est_total: "আনুমানিক মোট বিল",
-    fee_note: "কাজ চলাকালীন বিল হোল্ড থাকবে; ওয়ার্কশপ কনফার্ম করলে নিচের ট্র্যাকারে পেমেন্ট করতে পারবেন।",
-    track_title: "কাস্টমার বিলিং ও লাইভ অর্ডার ট্র্যাকার",
-    track_sub: "লাইভ স্ট্যাটাস, ভাউচার যোগ, চূড়ান্ত বিল পেমেন্ট ও আগের/পরের ছবি দেখুন।",
+    sum_est_total: "আনুমানিক মোট",
+    fee_note: "পরিদর্শনের পর ভার্সনযুক্ত কোটেশনের মাধ্যমে চূড়ান্ত বিল অনুমোদিত হবে।",
+    track_title: "অর্ডার ট্র্যাক, কোটেশন অনুমোদন ও পেমেন্ট",
+    track_sub: "সংশোধিত কোটেশন অনুমোদন/বাতিল করুন, OTP যাচাই দেখুন ও পেমেন্ট সাবমিট করুন।",
     btn_track: "ট্র্যাক করুন",
-    try_demo: "নমুনা:",
-    track_empty: "বুকিং করুন অথবা উপরের নমুনা আইডিতে ক্লিক করে লাইভ বিল, ছবি ও পেমেন্ট অপশন দেখুন।",
+    track_empty: "বুকিং করুন অথবা লগইন করে কোটেশন, ছবি, OTP, ইনভয়েস ও অভিযোগ দেখুন।",
     mem_heading: "👑 মেক (Mech) মেম্বারশিপ প্ল্যান",
-    mem_sub: "প্রতিটি বাইক ও কার সার্ভিসে ফ্রি ভিজিট ফি ও এক্সট্রা ডিসকাউন্ট উপভোগ করুন।",
+    mem_sub: "মাসিক ফ্রি ভিজিট সুবিধা, লেবার ডিসকাউন্ট ও বর্ধিত ওয়ার্কম্যানশিপ ওয়ারেন্টি।",
     price_heading: "সেবার ধরন ও ভিজিট ফি",
-    price_sub: "রোডসাইড SOS, হোম সার্ভিস অথবা ইন-ওয়ার্কশপ—আপনার সুবিধামতো বেছে নিন।",
+    price_sub: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডিতে নির্ধারিত কলআউট চার্জ (সকাল ৮টা – রাত ১১টা)।",
     pt_service: "সেবার ধরন",
     pt_car: "কার ভিজিট ফি",
     pt_bike: "বাইক ভিজিট ফি",
-    pt_includes: "যা অন্তর্ভুক্ত থাকবে",
-    pt_ws_inc: "সরাসরি পার্টনার ওয়ার্কশপ বে-তে সার্ভিস — শুধুমাত্র সার্ভিস ও পার্টস খরচ প্রযোজ্য",
-    pt_home_inc: "নির্ধারিত সময়ে বাসা বা অফিস পার্কিংয়ে এসে পরীক্ষা ও মেরামত",
-    pt_sos_inc: "২৫ কিমি রেডিয়াসের মধ্যে থাকা অনলাইন ওয়ার্কশপ থেকে দ্রুত ইমার্জেন্সি ডিসপ্যাচ",
-    footer_note: "প্রতিদিন সকাল ৮:০০ – রাত ১১:০০ • ৩–৭ দিনের সার্ভিস ওয়ারেন্টি",
+    pt_includes: "যা অন্তর্ভুক্ত",
+    footer_note: "প্রতিদিন সকাল ৮:০০ – রাত ১১:০০ • বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডি",
   },
-};
-
-const VISIT_FEES = {
-  home: { car: 400, bike: 250 },
-  roadside: { car: 600, bike: 350 },
-  in_workshop: { car: 0, bike: 0 },
 };
 
 const state = {
@@ -184,13 +169,14 @@ const state = {
   mode: "roadside",
   vehicle: "car",
   catalog: [],
+  visitFees: { home: { car: 400, bike: 250 }, roadside: { car: 600, bike: 350 }, in_workshop: { car: 0, bike: 0 } },
   ads: [],
   adIndex: 0,
   catalogFilter: "all",
   searchQuery: "",
-  selectedIssueId: "car-battery",
-  selectedIssueTitle: "Car Dead Battery / Jumpstart",
-  selectedIssuePrice: 500,
+  selectedIssueId: "",
+  selectedIssueTitle: "",
+  selectedIssuePrice: 0,
   voucherCode: "",
   voucherDiscount: 0,
   lat: null,
@@ -203,6 +189,35 @@ const state = {
 };
 
 const el = (id) => document.getElementById(id);
+
+function getCsrf() {
+  if (state.me?.csrf_token) return state.me.csrf_token;
+  const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : "";
+}
+
+function getSecret(code) {
+  try {
+    return sessionStorage.getItem(`mech_sec_${code.toUpperCase()}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+function saveSecret(code, secret) {
+  try {
+    if (code && secret) sessionStorage.setItem(`mech_sec_${code.toUpperCase()}`, secret);
+  } catch {}
+}
+
+async function apiFetch(url, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.method && opts.method !== "GET") {
+    const csrf = getCsrf();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+  return fetch(url, { credentials: "same-origin", ...opts, headers });
+}
 
 function openDrawer() {
   el("sideDrawer").classList.add("open");
@@ -248,14 +263,20 @@ async function loadMe() {
         btn.textContent = "Admin Panel";
         btn.onclick = () => (window.location.href = "/admin");
         el("drawerPortalLink").href = "/admin";
-        el("drawerPortalLink").textContent = "🛡️ Open Admin Panel";
-        el("drawerUserSummary").innerHTML = `<strong>Admin (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Operator &amp; Platform Manager</div><a href="/admin" class="btn btn-primary btn-sm" style="width:100%;">Go to Admin Panel →</a>`;
+        el("drawerPortalLink").textContent = "🛡️ Admin Control Center";
+        el("drawerUserSummary").innerHTML = `<strong>Admin (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Operations &amp; Audit Control</div><a href="/admin" class="btn btn-primary btn-sm" style="width:100%;">Open Admin Panel →</a>`;
       } else if (data.role === "workshop") {
         btn.textContent = "Workshop";
         btn.onclick = () => (window.location.href = "/workshop");
         el("drawerPortalLink").href = "/workshop";
-        el("drawerPortalLink").textContent = "🔧 Open Workshop Portal";
-        el("drawerUserSummary").innerHTML = `<strong>Workshop (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">25 km Live Job Radar</div><a href="/workshop" class="btn btn-primary btn-sm" style="width:100%;">Go to Workshop Portal →</a>`;
+        el("drawerPortalLink").textContent = "🔧 Workshop Portal";
+        el("drawerUserSummary").innerHTML = `<strong>Workshop (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">25 km Live Radar &amp; Quotes</div><a href="/workshop" class="btn btn-primary btn-sm" style="width:100%;">Open Workshop Portal →</a>`;
+      } else if (data.role === "technician") {
+        btn.textContent = "Technician";
+        btn.onclick = () => (window.location.href = "/technician");
+        el("drawerPortalLink").href = "/technician";
+        el("drawerPortalLink").textContent = "👷 Technician Panel";
+        el("drawerUserSummary").innerHTML = `<strong>Technician (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Assigned Field Jobs</div><a href="/technician" class="btn btn-primary btn-sm" style="width:100%;">Open Tech Panel →</a>`;
       } else {
         const u = data.user || {};
         btn.textContent = `${u.name?.split(" ")[0] || "Account"} (${data.services_taken || 0})`;
@@ -264,11 +285,10 @@ async function loadMe() {
         el("drawerPortalLink").textContent = `👤 My Account (${data.services_taken || 0} Services)`;
         el("drawerUserSummary").innerHTML = `
           <strong>${u.name || data.username}</strong>
-          <div style="font-size:12px;color:var(--muted);margin:2px 0 8px;">Services taken: <strong>${data.services_taken || 0}</strong> • Plan: <strong>${(u.membership_plan || "free").toUpperCase()}</strong></div>
+          <div style="font-size:12px;color:var(--muted);margin:2px 0 8px;">Services: <strong>${data.services_taken || 0}</strong> • Plan: <strong>${(u.membership_plan || "free").toUpperCase()}</strong></div>
           <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="logoutUser()">⏻ Logout</button>
         `;
         renderCustomerPanel(data);
-        // Pre-fill customer name & phone in Step 3
         if (u.name && !el("customerName").value) el("customerName").value = u.name;
         if (u.phone && !el("customerPhone").value) el("customerPhone").value = u.phone;
       }
@@ -276,6 +296,7 @@ async function loadMe() {
       el("headerLoginBtn").style.display = "inline-flex";
       el("headerUserBox").style.display = "none";
       el("customerPanelSection").style.display = "none";
+      el("savedVehPickerWrap").style.display = "none";
     }
     renderMembershipPlans();
     updateSummary();
@@ -285,33 +306,52 @@ async function loadMe() {
 }
 
 window.logoutUser = async function () {
-  await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+  await apiFetch("/api/logout", { method: "POST" });
   window.location.reload();
 };
 
 function renderCustomerPanel(data) {
   const u = data.user || {};
   const history = data.history || [];
+  const vehicles = data.vehicles || [];
   state.activeCustomerBooking = data.active_booking || null;
 
   el("customerPanelSection").style.display = "block";
   el("custWelcomeName").textContent = `Hi, ${u.name || data.username}`;
-  el("custMetaLine").textContent = `📞 ${u.phone || ""} • Completed services: ${data.completed_count || 0} • Active orders: ${state.activeCustomerBooking ? 1 : 0}`;
+  el("custMetaLine").textContent = `📞 ${u.phone || ""} • Completed: ${data.completed_count || 0} • Active orders: ${state.activeCustomerBooking ? 1 : 0}`;
   el("custTotalCount").textContent = String(data.services_taken || 0);
   const planName = state.membershipPlans[u.membership_plan || "free"]?.name || "Free";
   el("custPlanBadge").textContent = planName;
+
+  // Saved vehicles list & Step 1 dropdown
+  if (vehicles.length) {
+    el("savedVehPickerWrap").style.display = "block";
+    el("savedVehPicker").innerHTML = [
+      `<option value="">-- Choose saved vehicle --</option>`,
+      ...vehicles.map((v) => `<option value="${v.id}" data-type="${v.vehicle_type}" data-model="${v.brand_model}">${v.vehicle_type.toUpperCase()}: ${v.brand_model} (${v.plate_number || "No plate"})</option>`),
+    ].join("");
+    el("custVehiclesList").innerHTML = vehicles
+      .map(
+        (v) => `<div style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); font-size:13px;">
+          <strong>${v.vehicle_type.toUpperCase()}</strong> • ${v.brand_model} ${v.plate_number ? `(${v.plate_number})` : ""}
+        </div>`
+      )
+      .join("");
+  } else {
+    el("savedVehPickerWrap").style.display = "none";
+    el("custVehiclesList").innerHTML = `<div style="font-size:13px; color:var(--muted);">No saved vehicles yet. Add your car or bike above.</div>`;
+  }
 
   if (state.activeCustomerBooking) {
     const ab = state.activeCustomerBooking;
     el("custActiveNotice").style.display = "block";
     el("custActiveNotice").innerHTML = `
-      ⚠️ Active Booking in Progress: <strong>${ab.booking_code}</strong> (${ab.issue_category} — <strong>${ab.status.replace("_", " ").toUpperCase()}</strong>, Bill: ৳${ab.total_bill}).
-      You can book another service once this issue is solved and the bill is paid.
-      <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">View &amp; Pay Bill →</button>
+      ⚠️ Active Booking: <strong>${ab.booking_code}</strong> (${ab.status} — Total: ৳${ab.total_bill}). Complete &amp; settle payment before creating another booking.
+      <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Manage / Pay →</button>
     `;
     el("activeOrderLockBanner").style.display = "block";
     el("activeOrderLockBanner").innerHTML = `
-      <strong>Active Service Limit:</strong> You currently have an open/unpaid booking (<strong>${ab.booking_code}</strong>). Please wait until the workshop finishes &amp; releases the bill, then pay to unlock new bookings.
+      <strong>Active Service Limit:</strong> Booking <strong>${ab.booking_code}</strong> is currently ${ab.status} (Payment: ${ab.payment_status}).
       <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Open ${ab.booking_code} →</button>
     `;
     if (!state.activeBookingCode) {
@@ -324,24 +364,23 @@ function renderCustomerPanel(data) {
   }
 
   if (!history.length) {
-    el("custHistoryList").innerHTML = `<div style="font-size:13.5px; color:var(--muted); padding:10px 0;">You haven't taken any services yet. Book your first Bike or Car service below!</div>`;
+    el("custHistoryList").innerHTML = `<div style="font-size:13px; color:var(--muted);">No service bookings yet.</div>`;
     return;
   }
 
   el("custHistoryList").innerHTML = `
-    <div style="display:grid; gap:10px;">
+    <div style="display:grid; gap:8px; max-height:240px; overflow-y:auto;">
       ${history
         .map(
           (b) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--bg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--bg);">
             <div>
               <strong>${b.booking_code}</strong> • <span>${b.issue_category}</span>
-              <div style="font-size:12.5px; color:var(--muted);">${b.service_mode.replace("_", " ").toUpperCase()} • ${b.vehicle_type.toUpperCase()} • ${b.created_at.slice(0, 10)}</div>
+              <div style="font-size:12px; color:var(--muted);">${b.service_mode} • ${b.status} • ৳${b.total_bill}</div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-              <strong>৳${b.total_bill}</strong>
-              <span class="badge badge-${b.status}">${b.status.replace("_", " ").toUpperCase()}</span>
-              <button type="button" class="btn btn-outline btn-sm" onclick="jumpToOrder('${b.booking_code}')">Details / Pay</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">Invoice</button>
+              <button type="button" class="btn btn-dark btn-sm" onclick="jumpToOrder('${b.booking_code}')">Track</button>
             </div>
           </div>`
         )
@@ -355,7 +394,45 @@ window.jumpToOrder = function (code) {
   el("trackerCard").scrollIntoView({ behavior: "smooth", block: "center" });
 };
 
-// ── Membership Plans ─────────────────────────────────────────────────────────
+window.openInvoiceModal = async function (code) {
+  const sec = getSecret(code);
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/invoice${sec ? `?secret=${encodeURIComponent(sec)}` : ""}`);
+  if (!res.ok) return alert((await res.json()).error || "Cannot load invoice.");
+  const b = (await res.json()).invoice;
+  el("invModalTitle").textContent = `Invoice ${b.invoice_number || b.booking_code}`;
+  el("invModalSub").textContent = `Customer: ${b.customer_name} • Date: ${b.created_at.slice(0, 10)} • Status: ${b.status}`;
+  el("invoiceBody").innerHTML = `
+    <div class="card-compact" style="background:var(--bg); margin-bottom:12px;">
+      <div class="summary-row"><span>Service &amp; Vehicle</span><strong>${b.issue_category} (${b.vehicle_type.toUpperCase()})</strong></div>
+      <div class="summary-row"><span>Workshop</span><strong>${b.assigned_shop?.shop_name || "Pending Assignment"}</strong></div>
+      <div class="summary-row"><span>Visit Charge</span><span>৳${b.visit_fee}</span></div>
+      <div class="summary-row"><span>Inspection Charge</span><span>৳${b.inspection_charge || 0}</span></div>
+      <div class="summary-row"><span>Parts Cost</span><span>৳${b.parts_cost}</span></div>
+      <div class="summary-row"><span>Repair Labor</span><span>৳${b.labor_cost}</span></div>
+      <div class="summary-row"><span>Other Charges</span><span>৳${b.other_charges || 0}</span></div>
+      ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership Discount</span><span>-৳${b.membership_discount}</span></div>` : ""}
+      ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${b.voucher_code})</span><span>-৳${b.voucher_discount}</span></div>` : ""}
+      <div class="summary-row" style="font-size:17px;"><strong>Total Payable</strong><strong style="color:var(--primary);">৳${b.total_bill}</strong></div>
+      <div class="summary-row"><span>Payment Status</span><strong>${b.payment_status} (${b.payment_method})</strong></div>
+    </div>
+    <div class="card-compact" style="margin-bottom:12px;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Warranty Information</div>
+      <div style="font-size:13px;">Coverage: <strong>${b.warranty_days || 3} Days</strong> ${b.warranty_expires_at ? `(Valid until ${b.warranty_expires_at})` : "(Starts upon completion)"}</div>
+      <div style="font-size:12px; color:var(--muted);">${b.warranty_terms || "Covers approved workmanship items performed by Mech partner workshops."}</div>
+    </div>
+    <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Quotation Version Audit History</div>
+    ${(b.quotation_versions || [])
+      .map(
+        (q) => `<div style="font-size:12.5px; padding:6px 0; border-bottom:1px dashed var(--border);">
+          <strong>V${q.version_num}</strong> • ৳${q.new_total} (${q.status}) — <em>${q.reason}</em> (${q.created_by_role}, ${q.created_at.slice(0, 16)})
+        </div>`
+      )
+      .join("")}
+  `;
+  el("invoiceModal").classList.add("open");
+};
+
+// ── Membership & Pricing ─────────────────────────────────────────────────────
 function renderMembershipPlans() {
   const plans = Object.values(state.membershipPlans || {});
   if (!plans.length) return;
@@ -373,9 +450,7 @@ function renderMembershipPlans() {
             ${isActive ? `<span class="badge badge-completed">CURRENT PLAN</span>` : ""}
           </div>
           <div class="plan-price">৳${p.price} <span style="font-size:13px; font-weight:500; color:var(--muted);">/ ${p.period}</span></div>
-          <ul class="plan-perks">
-            ${(p.perks || []).map((pk) => `<li>✓ ${pk}</li>`).join("")}
-          </ul>
+          <ul class="plan-perks">${(p.perks || []).map((pk) => `<li>✓ ${pk}</li>`).join("")}</ul>
         </div>
         ${
           isCust
@@ -390,31 +465,38 @@ function renderMembershipPlans() {
 }
 
 window.upgradeMembership = async function (planId) {
-  const res = await fetch("/api/customer/membership", {
+  const res = await apiFetch("/api/customer/membership", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
     body: JSON.stringify({ plan: planId }),
   });
   const data = await res.json();
   if (res.ok) {
-    el("membershipToast").textContent = `Membership updated to ${data.plan.name}! Discounts apply automatically on your next booking.`;
+    el("membershipToast").textContent = `Membership updated to ${data.plan.name}!`;
     el("membershipToast").style.display = "block";
     setTimeout(() => (el("membershipToast").style.display = "none"), 4000);
     await loadMe();
   }
 };
 
-// ── Ads Carousel ─────────────────────────────────────────────────────────────
+function renderVisitFeesTable() {
+  const vf = state.visitFees;
+  el("visitFeesTbody").innerHTML = `
+    <tr><td><strong>🏪 In Workshop Service</strong></td><td><strong>৳${vf.in_workshop?.car ?? 0}</strong></td><td><strong>৳${vf.in_workshop?.bike ?? 0}</strong></td><td>Visit partner workshop bay directly</td></tr>
+    <tr><td><strong>🏠 Home Service</strong></td><td><strong>৳${vf.home?.car ?? 400}</strong></td><td><strong>৳${vf.home?.bike ?? 250}</strong></td><td>Scheduled technician visit at home/office</td></tr>
+    <tr><td><strong>🚨 Roadside SOS</strong></td><td><strong>৳${vf.roadside?.car ?? 600}</strong></td><td><strong>৳${vf.roadside?.bike ?? 350}</strong></td><td>Priority spot emergency dispatch within 25 km</td></tr>
+  `;
+}
+
+// ── Ads & Catalog ────────────────────────────────────────────────────────────
 function renderAds() {
   const container = el("adCarousel");
   const dots = el("adDots");
   if (!state.ads.length) {
-    container.innerHTML = `<div class="ad-slide active ad-slide--slate"><div><span class="ad-badge">MECH</span><h1>Welcome to Mech</h1><p>Roadside, Home &amp; In-Workshop Bike and Car Service.</p></div></div>`;
+    container.innerHTML = `<div class="ad-slide active ad-slide--slate"><div><span class="ad-badge">MECH</span><h2>Welcome to Mech</h2><p>Transparent Bike &amp; Car repair.</p></div></div>`;
     dots.innerHTML = "";
     return;
   }
-
   container.innerHTML = state.ads
     .map(
       (ad, idx) => `
@@ -423,21 +505,15 @@ function renderAds() {
           <span class="ad-badge">${ad.badge}</span>
           <h2>${ad.title}</h2>
           <p>${ad.subtitle}</p>
-          <button type="button" class="btn ${ad.bg_style === "light" ? "btn-primary" : "btn-dark"}" onclick="handleAdCta('${ad.target_filter || "all"}')">
-            ${ad.cta_text || "Book Now"} →
-          </button>
+          <button type="button" class="btn ${ad.bg_style === "light" ? "btn-primary" : "btn-dark"}" onclick="handleAdCta('${ad.target_filter || "all"}')">${ad.cta_text || "Book Now"} →</button>
         </div>
         <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
-          <img src="/logo.jpg" alt="Mech" style="width:76px; height:76px; border-radius:16px; background:#fff; padding:6px; object-fit:contain; box-shadow:0 8px 24px rgba(0,0,0,0.22);" />
-          <span style="font-size:12px; opacity:0.9; font-weight:600;">25 km Live Dispatch</span>
+          <img src="/logo.jpg" alt="Mech" style="width:76px; height:76px; border-radius:16px; background:#fff; padding:6px; object-fit:contain;" />
         </div>
       </div>`
     )
     .join("");
-
-  dots.innerHTML = state.ads
-    .map((_, idx) => `<button type="button" class="ad-dot ${idx === state.adIndex ? "active" : ""}" onclick="setAdSlide(${idx})"></button>`)
-    .join("");
+  dots.innerHTML = state.ads.map((_, idx) => `<button type="button" class="ad-dot ${idx === state.adIndex ? "active" : ""}" onclick="setAdSlide(${idx})"></button>`).join("");
 }
 
 window.setAdSlide = function (idx) {
@@ -455,14 +531,12 @@ window.handleAdCta = function (filter) {
   }
 };
 
-// ── Catalog & Categories ─────────────────────────────────────────────────────
 function buildServiceCard(item) {
   const isSelected = state.selectedIssueId === item.id;
   const title = state.lang === "bn" ? item.title_bn : item.title;
   const desc = state.lang === "bn" ? item.description_bn : item.description;
   const catLbl = state.lang === "bn" ? (item.vehicle === "bike" ? "বাইক সার্ভিস" : "কার সার্ভিস") : item.category_label;
   const bgSoft = item.vehicle === "bike" ? "#fff7ed" : "#eff6ff";
-
   return `
     <div class="service-card ${isSelected ? "selected-issue" : ""}">
       <div class="service-card-thumb" style="background: linear-gradient(145deg, ${bgSoft}, #f8fafc);">
@@ -473,46 +547,26 @@ function buildServiceCard(item) {
       <div class="service-card-body">
         <h4 class="service-card-title">${title}</h4>
         <p class="service-card-desc">${desc}</p>
-        <div class="service-card-price">৳${item.price.toLocaleString()} <span style="font-size:11.5px; font-weight:500; color:var(--muted);">est.</span></div>
-        <button type="button" class="btn ${isSelected ? "btn-dark" : "btn-primary"} btn-sm" style="width:100%;" onclick="pickIssueFromCatalog('${item.id}')">
-          ${isSelected ? "✓ Selected — Book Now" : "+ Add & Book"}
-        </button>
+        <div class="service-card-price">৳${item.price.toLocaleString()} <span style="font-size:11.5px; font-weight:500; color:var(--muted);">est. (${item.warranty_days}d warranty)</span></div>
+        <button type="button" class="btn ${isSelected ? "btn-dark" : "btn-primary"} btn-sm" style="width:100%;" onclick="pickIssueFromCatalog('${item.id}')">${isSelected ? "✓ Selected" : "+ Select & Book"}</button>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 function renderCatalogViews() {
-  const featured = state.catalog.filter((s) => s.featured);
-  el("featuredGrid").innerHTML = featured.map(buildServiceCard).join("");
-
+  el("featuredGrid").innerHTML = state.catalog.filter((s) => s.featured).map(buildServiceCard).join("");
   const q = state.searchQuery.trim().toLowerCase();
   const filtered = state.catalog.filter((s) => {
     const matchVeh = state.catalogFilter === "all" || s.vehicle === state.catalogFilter;
-    const matchSearch =
-      !q ||
-      s.title.toLowerCase().includes(q) ||
-      s.title_bn.toLowerCase().includes(q) ||
-      s.description.toLowerCase().includes(q) ||
-      s.category_label.toLowerCase().includes(q);
+    const matchSearch = !q || s.title.toLowerCase().includes(q) || s.title_bn.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
     return matchVeh && matchSearch;
   });
-
-  el("catalogGrid").innerHTML = filtered.length
-    ? filtered.map(buildServiceCard).join("")
-    : `<div class="notice-box notice-info" style="grid-column:1/-1;">No matching issues found. Try another keyword or clear filter.</div>`;
-
-  const bikeCount = state.catalog.filter((s) => s.vehicle === "bike").length;
-  const carCount = state.catalog.filter((s) => s.vehicle === "car").length;
-  el("catBikeCount").textContent = `${bikeCount} issues →`;
-  el("catCarCount").textContent = `${carCount} issues →`;
-
+  el("catalogGrid").innerHTML = filtered.length ? filtered.map(buildServiceCard).join("") : `<div class="notice-box notice-info" style="grid-column:1/-1;">No matching services found.</div>`;
+  el("catBikeCount").textContent = `${state.catalog.filter((s) => s.vehicle === "bike").length} issues →`;
+  el("catCarCount").textContent = `${state.catalog.filter((s) => s.vehicle === "car").length} issues →`;
   el("catBikeCard").classList.toggle("active", state.catalogFilter === "bike");
   el("catCarCard").classList.toggle("active", state.catalogFilter === "car");
-
-  document.querySelectorAll("#catalogFilterChips .chip").forEach((c) => {
-    c.classList.toggle("active", c.getAttribute("data-vfilter") === state.catalogFilter);
-  });
+  document.querySelectorAll("#catalogFilterChips .chip").forEach((c) => c.classList.toggle("active", c.getAttribute("data-vfilter") === state.catalogFilter));
 }
 
 function selectCategory(vehicle) {
@@ -553,8 +607,7 @@ function renderIssueChips() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "chip" + (state.selectedIssueId === item.id ? " active" : "");
-    const label = state.lang === "bn" ? item.title_bn : item.title;
-    btn.textContent = `${label} (৳${item.price})`;
+    btn.textContent = `${state.lang === "bn" ? item.title_bn : item.title} (৳${item.price})`;
     btn.onclick = () => {
       state.selectedIssueId = item.id;
       state.selectedIssueTitle = item.title;
@@ -582,13 +635,11 @@ function updateSummary() {
   el("cardModeHome").className = "choice-card" + (state.mode === "home" ? " selected" : "");
   el("cardModeWorkshop").className = "choice-card" + (state.mode === "in_workshop" ? " selected" : "");
   el("homeScheduleRow").style.display = state.mode === "roadside" ? "none" : "grid";
-
   el("cardVehCar").className = "choice-card" + (state.vehicle === "car" ? " selected" : "");
   el("cardVehBike").className = "choice-card" + (state.vehicle === "bike" ? " selected" : "");
 
-  let visitFee = VISIT_FEES[state.mode][state.vehicle];
+  let visitFee = Number(state.visitFees?.[state.mode]?.[state.vehicle] ?? 0);
   const issuePrice = Number(state.selectedIssuePrice || 0);
-
   let memberDiscount = 0;
   const planId = state.me?.user?.membership_plan;
   const planCfg = planId ? state.membershipPlans[planId] : null;
@@ -596,9 +647,7 @@ function updateSummary() {
     if (planCfg.free_visits > 0 && visitFee > 0) visitFee = 0;
     if (planCfg.discount_pct > 0) memberDiscount = Math.round(issuePrice * (planCfg.discount_pct / 100));
   }
-
-  const subtotal = visitFee + issuePrice;
-  const total = Math.max(0, subtotal - memberDiscount - state.voucherDiscount);
+  const total = Math.max(0, visitFee + issuePrice - memberDiscount - state.voucherDiscount);
 
   el("visitFeeDisplay").textContent = `৳${visitFee}`;
   el("sumIssuePrice").textContent = `৳${issuePrice}`;
@@ -608,28 +657,12 @@ function updateSummary() {
   el("sumVoucherDisc").textContent = `-৳${state.voucherDiscount}`;
   el("estimatedTotalDisplay").textContent = `৳${total.toLocaleString()}`;
 
-  const modeLabels = {
-    roadside: state.lang === "bn" ? "রোডসাইড SOS" : "Roadside SOS",
-    home: state.lang === "bn" ? "হোম সার্ভিস" : "Home Service",
-    in_workshop: state.lang === "bn" ? "ইন-ওয়ার্কশপ সার্ভিস" : "In Workshop Service",
-  };
+  const modeLabels = { roadside: "Roadside SOS", home: "Home Service", in_workshop: "In Workshop Service" };
   el("sumMode").textContent = modeLabels[state.mode];
-
-  const zoneVal = el("zoneSelect").value;
-  el("sumZone").textContent =
-    zoneVal === "bashundhara"
-      ? state.lang === "bn" ? "বসুন্ধরা / ৩০০ ফিট" : "Bashundhara / 300ft"
-      : state.lang === "bn" ? "ধানমন্ডি" : "Dhanmondi";
-
-  el("sumVehicle").textContent =
-    state.vehicle === "car"
-      ? state.lang === "bn" ? "কার সার্ভিস" : "Car Service"
-      : state.lang === "bn" ? "বাইক সার্ভিস" : "Bike Service";
-
-  const matchedIssue = state.catalog.find((x) => x.id === state.selectedIssueId);
-  el("sumIssue").textContent = matchedIssue
-    ? (state.lang === "bn" ? matchedIssue.title_bn : matchedIssue.title)
-    : state.selectedIssueTitle;
+  el("sumZone").textContent = el("zoneSelect").value === "bashundhara" ? "Bashundhara / 300ft" : "Dhanmondi";
+  el("sumVehicle").textContent = state.vehicle === "car" ? "Car Service" : "Bike Service";
+  const matched = state.catalog.find((x) => x.id === state.selectedIssueId);
+  el("sumIssue").textContent = matched ? (state.lang === "bn" ? matched.title_bn : matched.title) : state.selectedIssueTitle;
 }
 
 function applyLanguage() {
@@ -660,10 +693,7 @@ function setSamplePin() {
 }
 
 function detectGPS() {
-  if (!navigator.geolocation) {
-    el("gpsStatus").textContent = "GPS unavailable — click Sample Zone Pin.";
-    return;
-  }
+  if (!navigator.geolocation) return (el("gpsStatus").textContent = "GPS unavailable — click Sample Zone Pin.");
   el("gpsStatus").textContent = "Detecting GPS...";
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -671,9 +701,7 @@ function detectGPS() {
       state.lng = Number(pos.coords.longitude.toFixed(6));
       el("gpsStatus").textContent = `Live GPS pinned (${state.lat}, ${state.lng})`;
     },
-    () => {
-      el("gpsStatus").textContent = "Location permission blocked — click Sample Zone Pin.";
-    },
+    () => (el("gpsStatus").textContent = "Location blocked — click Sample Zone Pin."),
     { timeout: 6000 }
   );
 }
@@ -689,12 +717,12 @@ function handlePhotoUpload(event) {
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 900 / img.width);
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      state.photoData = canvas.toDataURL("image/jpeg", 0.78);
+      const c = document.createElement("canvas");
+      const sc = Math.min(1, 900 / img.width);
+      c.width = Math.round(img.width * sc);
+      c.height = Math.round(img.height * sc);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      state.photoData = c.toDataURL("image/jpeg", 0.78);
       el("photoPreview").src = state.photoData;
       el("photoPreview").style.display = "block";
     };
@@ -709,27 +737,25 @@ async function applyBookingVoucher() {
     state.voucherCode = "";
     state.voucherDiscount = 0;
     el("voucherStatus").textContent = "";
-    updateSummary();
-    return;
+    return updateSummary();
   }
-  const visitFee = VISIT_FEES[state.mode][state.vehicle];
-  const subtotal = visitFee + Number(state.selectedIssuePrice || 0);
-  const res = await fetch("/api/vouchers/validate", {
+  const vf = Number(state.visitFees?.[state.mode]?.[state.vehicle] ?? 0);
+  const subtotal = vf + Number(state.selectedIssuePrice || 0);
+  const res = await apiFetch("/api/vouchers/validate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, subtotal }),
+    body: JSON.stringify({ code, subtotal, phone: el("customerPhone").value.trim() }),
   });
-  const data = await res.json();
+  const d = await res.json();
   if (!res.ok) {
     state.voucherCode = "";
     state.voucherDiscount = 0;
-    el("voucherStatus").innerHTML = `<span style="color:#dc2626;">${data.error}</span>`;
-    updateSummary();
-    return;
+    el("voucherStatus").innerHTML = `<span style="color:#dc2626;">${d.error}</span>`;
+    return updateSummary();
   }
-  state.voucherCode = data.voucher.code;
-  state.voucherDiscount = data.discount;
-  el("voucherStatus").innerHTML = `<span style="color:#0f766e; font-weight:700;">✓ ${data.voucher.code} applied! (-৳${data.discount})</span>`;
+  state.voucherCode = d.voucher.code;
+  state.voucherDiscount = d.discount;
+  el("voucherStatus").innerHTML = `<span style="color:#0f766e; font-weight:700;">✓ ${d.voucher.code} applied (-৳${d.discount})</span>`;
   updateSummary();
 }
 
@@ -739,34 +765,24 @@ async function submitBooking(e) {
   const name = el("customerName").value.trim();
   const phone = el("customerPhone").value.trim();
   const address = el("addressText").value.trim();
-  const billAgreed = el("billConditionRadio").checked;
-
   if (!address) {
     goToStep(2);
-    el("addressText").focus();
-    return;
+    return el("addressText").focus();
   }
   if (!name || !phone) {
-    el("formError").textContent =
-      state.lang === "bn" ? "অনুগ্রহ করে আপনার নাম ও মোবাইল নম্বর দিন।" : "Please enter your name and mobile number.";
-    el("formError").style.display = "block";
-    return;
+    el("formError").textContent = "Please enter your name and mobile number.";
+    return (el("formError").style.display = "block");
   }
-  if (!billAgreed) {
-    el("formError").textContent =
-      state.lang === "bn"
-        ? "অনুগ্রহ করে নিশ্চিত করুন যে গাড়ির অবস্থা অনুযায়ী বিল পরিবর্তিত হতে পারে।"
-        : "Please select the mandatory billing condition confirmation above.";
-    el("formError").style.display = "block";
-    return;
+  if (!el("billConditionRadio").checked) {
+    el("formError").textContent = "Please select the mandatory billing condition confirmation.";
+    return (el("formError").style.display = "block");
   }
 
   el("submitBtn").disabled = true;
   try {
-    const res = await fetch("/api/bookings", {
+    const res = await apiFetch("/api/bookings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
       body: JSON.stringify({
         customer_name: name,
         customer_phone: phone,
@@ -774,10 +790,12 @@ async function submitBooking(e) {
         service_mode: state.mode,
         vehicle_type: state.vehicle,
         vehicle_model: el("vehicleModel").value.trim(),
+        vehicle_profile_id: el("savedVehPicker")?.value || null,
+        service_id: state.selectedIssueId,
         issue_category: state.selectedIssueTitle,
-        service_issue_price: state.selectedIssuePrice,
         issue_notes: el("issueNotes").value.trim(),
         address_text: address,
+        landmark: el("landmarkInput").value.trim(),
         scheduled_date: el("scheduledDate").value,
         scheduled_slot: el("scheduledSlot").value,
         payment_method: el("paymentMethod").value,
@@ -790,13 +808,10 @@ async function submitBooking(e) {
     });
     const data = await res.json();
     if (!res.ok) {
-      if (data.active_booking_code) {
-        el("trackInput").value = data.active_booking_code;
-        loadTracking(data.active_booking_code);
-      }
+      if (data.active_booking_code) loadTracking(data.active_booking_code);
       throw new Error(data.error || "Booking failed.");
     }
-
+    saveSecret(data.booking.booking_code, data.tracking_secret);
     state.activeBookingCode = data.booking.booking_code;
     state.voucherCode = "";
     state.voucherDiscount = 0;
@@ -807,7 +822,6 @@ async function submitBooking(e) {
     el("bookingForm").reset();
     el("photoPreview").style.display = "none";
     state.photoData = "";
-    el("gpsStatus").textContent = "";
     goToStep(1);
     await loadMe();
     el("trackerCard").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -822,167 +836,229 @@ async function submitBooking(e) {
 async function loadTracking(query) {
   const val = (query || el("trackInput").value).trim();
   if (!val) return;
-  const param =
-    val.toUpperCase().startsWith("MECH-") || val.toUpperCase().startsWith("GC-")
-      ? `code=${encodeURIComponent(val)}`
-      : `phone=${encodeURIComponent(val)}`;
-
-  try {
-    const res = await fetch(`/api/bookings/track?${param}`);
-    const data = await res.json();
-    if (!res.ok) {
-      el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">${data.error}</div>`;
-      return;
-    }
-    state.activeBookingCode = data.booking.booking_code;
-    renderTracker(data.booking);
-  } catch {
-    el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">Connection error.</div>`;
+  const isCode = val.toUpperCase().startsWith("MECH-") || val.toUpperCase().startsWith("GC-");
+  const sec = isCode ? getSecret(val) : "";
+  const param = (isCode ? `code=${encodeURIComponent(val)}` : `phone=${encodeURIComponent(val)}`) + (sec ? `&secret=${encodeURIComponent(sec)}` : "");
+  const res = await fetch(`/api/bookings/track?${param}`, { credentials: "same-origin" });
+  const data = await res.json();
+  if (!res.ok) {
+    el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">${data.error}</div>`;
+    return;
   }
+  state.activeBookingCode = data.booking.booking_code;
+  renderTracker(data.booking);
 }
 
-window.applyTrackerVoucher = async function (code) {
-  const vInput = el(`trackVoucher-${code}`);
-  const vCode = (vInput?.value || "").trim().toUpperCase();
-  if (!vCode) return;
-  const res = await fetch(`/api/bookings/${encodeURIComponent(code)}/apply-voucher`, {
+window.respondQuoteAction = async function (code, action) {
+  const note = action === "approve" ? "" : prompt("Reason / clarification question:", "") || "";
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/quote-response`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ voucher_code: vCode }),
+    body: JSON.stringify({ action, note, dispute: action === "reject", tracking_secret: getSecret(code) }),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    alert(data.error || "Invalid voucher");
-    return;
-  }
-  renderTracker(data.booking);
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Action failed.");
+  renderTracker(d.booking);
 };
 
-window.payFinalBill = async function (code) {
-  const method = el(`trackPayMethod-${code}`)?.value || "bKash";
-  const res = await fetch(`/api/bookings/${encodeURIComponent(code)}/pay`, {
+window.applyTrackerVoucher = async function (code) {
+  const vCode = (el(`trackVoucher-${code}`)?.value || "").trim().toUpperCase();
+  if (!vCode) return;
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/apply-voucher`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ payment_method: method }),
+    body: JSON.stringify({ voucher_code: vCode, tracking_secret: getSecret(code) }),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    alert(data.error || "Payment failed");
-    return;
-  }
-  renderTracker(data.booking);
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Voucher invalid");
+  renderTracker(d.booking);
+};
+
+window.submitPayment = async function (code) {
+  const method = el(`trackPayMethod-${code}`)?.value || "Cash";
+  const tx = el(`trackPayRef-${code}`)?.value.trim() || "";
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/submit-payment`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payment_method: method, transaction_ref: tx, tracking_secret: getSecret(code) }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Payment submission failed");
+  renderTracker(d.booking);
   loadMe();
 };
 
-function renderTracker(b) {
-  const steps = [
-    { label: state.lang === "bn" ? "রিকোয়েস্ট গৃহীত (বিল হোল্ড)" : "Request Received (Bill On Hold)" },
-    { label: state.lang === "bn" ? "ওয়ার্কশপ নিশ্চিত ও মেকানিক কাজ করছে" : "Workshop Confirmed & Working" },
-    { label: state.lang === "bn" ? "অবস্থা অনুযায়ী চূড়ান্ত বিল কনফার্ম" : "Workshop Confirmed Final Bill" },
-    { label: state.lang === "bn" ? "পেমেন্ট সম্পন্ন ও কাজ সমাপ্ত" : "Paid & Service Completed" },
-  ];
+window.cancelMyBooking = async function (code) {
+  const reason = prompt("Reason for cancellation:", "Changed mind") || "Cancelled";
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/cancel`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason, tracking_secret: getSecret(code) }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Cannot cancel");
+  renderTracker(d.booking);
+  loadMe();
+};
 
-  let orderIdx = 0;
-  if (b.assigned_shop_id || ["confirmed", "dispatched", "in_shop"].includes(b.status)) orderIdx = 1;
-  if (b.bill_released) orderIdx = 2;
-  if (b.status === "completed" && b.payment_status === "paid_to_platform") orderIdx = 3;
+window.submitRating = async function (code) {
+  const score = Number(el(`rateScore-${code}`).value || 5);
+  const comment = el(`rateComment-${code}`).value.trim();
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/rate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rating: score, comment, tracking_secret: getSecret(code) }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Rating failed");
+  renderTracker(d.booking);
+};
+
+window.submitComplaint = async function (code) {
+  const desc = prompt("Describe your complaint or billing dispute:");
+  if (!desc) return;
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/complaints`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "BILLING_DISPUTE", description: desc, tracking_secret: getSecret(code) }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Failed");
+  renderTracker(d.booking);
+};
+
+window.submitWarrantyClaim = async function (code) {
+  const desc = prompt("Describe the recurring problem under warranty:");
+  if (!desc) return;
+  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/warranty-claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ issue_description: desc, tracking_secret: getSecret(code) }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || "Failed");
+  renderTracker(d.booking);
+};
+
+function renderTracker(b) {
+  const sec = getSecret(b.booking_code);
+  const secQ = sec ? `?secret=${encodeURIComponent(sec)}` : "";
 
   const shopHtml = b.assigned_shop
     ? `<div class="notice-box notice-info">
-        <strong>${b.assigned_shop.shop_name}</strong> (${b.assigned_shop.owner_name})<br/>
-        <span>📞 ${b.assigned_shop.phone}${b.assigned_mechanic_name ? ` • Mechanic: ${b.assigned_mechanic_name}` : ""}</span>
+        <strong>${b.assigned_shop.shop_name}</strong> <span class="badge badge-confirmed">${b.assigned_shop.verification_status}</span><br/>
+        <span>📞 ${b.assigned_shop.phone}${b.assigned_technician ? ` • Tech: ${b.assigned_technician.name} (${b.assigned_technician.verification_status})` : b.assigned_mechanic_name ? ` • Tech: ${b.assigned_mechanic_name}` : ""}</span>
       </div>`
-    : `<div class="notice-box notice-warn">Broadcasting to online Mech partner workshops within 25 km...</div>`;
+    : `<div class="notice-box notice-warn">Searching nearby workshops within 25 km (or awaiting Admin dispatch)...</div>`;
 
-  const isPaid = b.payment_status === "paid_to_platform";
-  const isReleased = Boolean(b.bill_released);
-
-  const billHoldBox = isPaid
-    ? `<div class="notice-box notice-success" style="margin-bottom:10px;">
-        <strong>✓ Paid &amp; Disbursed (${b.payment_method})</strong> — Problem resolved. You can book a new service anytime!
-      </div>`
-    : isReleased
-      ? `<div class="notice-box notice-success" style="margin-bottom:10px;">
-          <strong>✅ Workshop Confirmed Final Bill!</strong> You can now apply a voucher (if needed) and pay <strong>৳${b.total_bill}</strong> to complete your order.
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-            <select id="trackPayMethod-${b.booking_code}" style="flex:1; min-width:120px; padding:8px;">
-              <option value="bKash" ${b.payment_method === "bKash" ? "selected" : ""}>bKash</option>
-              <option value="Nagad" ${b.payment_method === "Nagad" ? "selected" : ""}>Nagad</option>
-              <option value="Cash" ${b.payment_method === "Cash" ? "selected" : ""}>Cash</option>
-            </select>
-            <button type="button" class="btn btn-primary btn-sm" onclick="payFinalBill('${b.booking_code}')">Pay ৳${b.total_bill} &amp; Complete</button>
-          </div>
-        </div>`
-      : `<div class="notice-box notice-warn" style="margin-bottom:10px;">
-          <strong>⏳ Bill Status: ON HOLD</strong> — Mechanic is inspecting/working on your vehicle. Payment unlocks once the workshop confirms the final bill based on condition.
-        </div>`;
-
-  const voucherBox = !isPaid
-    ? `<div style="display:flex; gap:6px; margin-top:8px;">
-        <input type="text" id="trackVoucher-${b.booking_code}" placeholder="Voucher (e.g. MECH50)" value="${b.voucher_code || ""}" style="padding:7px 10px; font-size:12.5px; text-transform:uppercase;" />
-        <button type="button" class="btn btn-dark btn-sm" onclick="applyTrackerVoucher('${b.booking_code}')">Apply</button>
+  const otpHtml = b.completion_code
+    ? `<div class="otp-card">
+        <div>
+          <div style="font-size:12px;color:#cbd5e1;">Private 4-Digit Completion OTP</div>
+          <div style="font-size:11.5px;color:#94a3b8;">Share with technician only after inspecting finished work</div>
+        </div>
+        <div class="otp-digits">${b.completion_code}</div>
       </div>`
     : "";
 
-  const billingHtml = `
-    <div class="card-compact" style="background:var(--bg); padding:12px; margin-bottom:12px;">
-      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Customer Billing Breakdown</div>
-      <div class="summary-row"><span>Visit / Callout Fee</span><span>৳${b.visit_fee}</span></div>
-      <div class="summary-row"><span>Service / Labor Charge</span><span>৳${b.labor_cost}</span></div>
-      <div class="summary-row"><span>Spare Parts Cost</span><span>৳${b.parts_cost}</span></div>
-      ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership Discount</span><span>-৳${b.membership_discount}</span></div>` : ""}
-      ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${b.voucher_code})</span><span>-৳${b.voucher_discount}</span></div>` : ""}
-      <div class="summary-row"><strong>Total Bill</strong><strong style="color:var(--primary); font-size:17px;">৳${b.total_bill}</strong></div>
-      ${b.quote_note ? `<div style="font-size:12px;color:var(--muted);margin-top:6px;">📝 ${b.quote_note}</div>` : ""}
-      ${voucherBox}
-    </div>`;
+  const quoteActionHtml =
+    b.quote_status === "PENDING_CUSTOMER"
+      ? `<div class="notice-box notice-warn" style="margin-top:8px;">
+          <strong>Revised Quotation V${b.current_quote_version} Requires Your Approval!</strong><br/>
+          Reason: <em>${b.quote_note || "Updated after inspection"}</em>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="respondQuoteAction('${b.booking_code}','approve')">Approve ৳${b.total_bill}</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="respondQuoteAction('${b.booking_code}','clarify')">Ask Clarification</button>
+            <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="respondQuoteAction('${b.booking_code}','reject')">Reject / Dispute</button>
+          </div>
+        </div>`
+      : `<div style="font-size:12px; font-weight:700; color:var(--teal); margin-top:6px;">Quote V${b.current_quote_version}: ${b.quote_status}</div>`;
 
-  const beforeImg = b.before_photo_path || b.photo_path;
-  const afterImg = b.after_photo_path;
+  const payBoxHtml =
+    b.payment_status === "VERIFIED"
+      ? `<div class="notice-box notice-success" style="margin-bottom:10px;">✓ Payment Verified (${b.payment_method}) • Invoice ${b.invoice_number}</div>`
+      : b.payment_status === "PENDING_VERIFICATION"
+        ? `<div class="notice-box notice-info" style="margin-bottom:10px;">⏳ Payment submitted (${b.payment_method}) — Pending Admin verification.</div>`
+        : b.otp_verified && !["PENDING_CUSTOMER", "REJECTED", "CLARIFICATION_REQUESTED"].includes(b.quote_status)
+          ? `<div class="notice-box notice-success" style="margin-bottom:10px;">
+              <strong>Work Completed &amp; OTP Verified! Submit Payment (৳${b.total_bill}):</strong>
+              <div style="display:grid; gap:6px; margin-top:8px;">
+                <select id="trackPayMethod-${b.booking_code}" style="padding:7px;">
+                  <option value="bKash_Manual">bKash (Manual Verification)</option>
+                  <option value="Nagad_Manual">Nagad (Manual Verification)</option>
+                  <option value="Cash">Cash Paid at Spot</option>
+                </select>
+                <input type="text" id="trackPayRef-${b.booking_code}" placeholder="bKash/Nagad TX ID (if digital)" style="padding:7px;" />
+                <button type="button" class="btn btn-primary btn-sm" onclick="submitPayment('${b.booking_code}')">Submit Payment Record</button>
+              </div>
+            </div>`
+          : `<div class="notice-box notice-info" style="margin-bottom:10px;">Payment unlocks after repair finishes &amp; technician verifies your 4-digit OTP.</div>`;
+
+  const beforeImg = b.before_photo_path ? `${b.before_photo_path}${secQ}` : "";
+  const afterImg = b.after_photo_path ? `${b.after_photo_path}${secQ}` : "";
   const photosHtml =
     beforeImg || afterImg
-      ? `<div class="photo-compare-grid" style="margin-bottom:12px;">
-          ${beforeImg ? `<div class="photo-compare-card"><div style="font-size:11.5px;font-weight:700;color:var(--muted);">BEFORE SERVICE</div><a href="${beforeImg}" target="_blank"><img src="${beforeImg}" alt="Before"/></a></div>` : ""}
-          ${afterImg ? `<div class="photo-compare-card"><div style="font-size:11.5px;font-weight:700;color:var(--teal);">AFTER SERVICE</div><a href="${afterImg}" target="_blank"><img src="${afterImg}" alt="After"/></a></div>` : ""}
+      ? `<div class="photo-compare-grid" style="margin-bottom:10px;">
+          ${beforeImg ? `<div class="photo-compare-card"><div style="font-size:11px;font-weight:700;">BEFORE</div><img src="${beforeImg}" /></div>` : ""}
+          ${afterImg ? `<div class="photo-compare-card"><div style="font-size:11px;font-weight:700;color:var(--teal);">AFTER</div><img src="${afterImg}" /></div>` : ""}
         </div>`
       : "";
 
+  const ratingHtml =
+    b.status === "COMPLETED" && !b.rating_score
+      ? `<div class="card-compact" style="background:var(--bg); margin-top:10px; padding:10px;">
+          <div style="font-size:12.5px; font-weight:700; margin-bottom:6px;">Rate Your Completed Service:</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <select id="rateScore-${b.booking_code}" style="width:auto; padding:6px;"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option></select>
+            <input type="text" id="rateComment-${b.booking_code}" placeholder="Your feedback..." style="flex:1; padding:6px;" />
+            <button type="button" class="btn btn-dark btn-sm" onclick="submitRating('${b.booking_code}')">Submit</button>
+          </div>
+        </div>`
+      : b.rating_score
+        ? `<div style="font-size:12.5px; margin-top:8px;">⭐ Your Rating: <strong>${b.rating_score}/5</strong> ${b.rating_comment ? `— "${b.rating_comment}"` : ""}</div>`
+        : "";
+
   el("trackerResult").innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
       <div>
         <strong style="font-size:17px;">${b.booking_code}</strong>
-        <div style="font-size:12.5px;color:var(--muted);">${b.zone.toUpperCase()} • ${b.service_mode.replace("_", " ").toUpperCase()} • ${b.vehicle_type.toUpperCase()}</div>
-        <div style="font-size:12.5px;font-weight:600;">${b.issue_category}</div>
+        <div style="font-size:12px;color:var(--muted);">${b.service_mode.toUpperCase()} • ${b.issue_category}</div>
       </div>
-      <span class="badge badge-${b.status}">${b.status.replace("_", " ").toUpperCase()}</span>
+      <span class="badge badge-confirmed">${b.status}</span>
     </div>
 
-    <div class="otp-card">
-      <div>
-        <div style="font-size:12px;color:#cbd5e1;">4-Digit Completion Code</div>
-        <div style="font-size:11.5px;color:#94a3b8;">Share only after inspecting work</div>
-      </div>
-      <div class="otp-digits">${b.completion_code}</div>
-    </div>
-
+    ${otpHtml}
     ${shopHtml}
-    ${billHoldBox}
-    ${billingHtml}
+
+    <div class="card-compact" style="background:var(--bg); padding:12px; margin-bottom:10px;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Quotation Breakdown (V${b.current_quote_version})</div>
+      <div class="summary-row"><span>Visit Charge</span><span>৳${b.visit_fee}</span></div>
+      <div class="summary-row"><span>Inspection</span><span>৳${b.inspection_charge || 0}</span></div>
+      <div class="summary-row"><span>Parts Cost</span><span>৳${b.parts_cost}</span></div>
+      <div class="summary-row"><span>Labor Cost</span><span>৳${b.labor_cost}</span></div>
+      <div class="summary-row"><span>Other Charges</span><span>৳${b.other_charges || 0}</span></div>
+      ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership</span><span>-৳${b.membership_discount}</span></div>` : ""}
+      ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${b.voucher_code})</span><span>-৳${b.voucher_discount}</span></div>` : ""}
+      <div class="summary-row"><strong>Total</strong><strong style="color:var(--primary); font-size:16px;">৳${b.total_bill}</strong></div>
+      ${quoteActionHtml}
+      ${
+        b.payment_status !== "VERIFIED"
+          ? `<div style="display:flex; gap:6px; margin-top:8px;"><input type="text" id="trackVoucher-${b.booking_code}" placeholder="Voucher code" style="padding:6px 8px; font-size:12px; text-transform:uppercase;" /><button type="button" class="btn btn-dark btn-sm" onclick="applyTrackerVoucher('${b.booking_code}')">Apply</button></div>`
+          : ""
+      }
+    </div>
+
+    ${payBoxHtml}
     ${photosHtml}
 
-    <div class="timeline">
-      ${steps
-        .map(
-          (s, idx) => `
-          <div class="step-row ${idx <= orderIdx ? "done" : ""}">
-            <span class="step-dot">${idx <= orderIdx ? "✓" : idx + 1}</span>
-            <span>${s.label}</span>
-          </div>`
-        )
-        .join("")}
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="loadTracking('${b.booking_code}')">↻ Refresh</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">📄 Invoice</button>
+      ${!["REPAIR_IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(b.status) ? `<button type="button" class="btn btn-outline btn-sm" onclick="cancelMyBooking('${b.booking_code}')">Cancel</button>` : ""}
+      <button type="button" class="btn btn-outline btn-sm" onclick="submitComplaint('${b.booking_code}')">Report Issue</button>
+      ${b.status === "COMPLETED" ? `<button type="button" class="btn btn-outline btn-sm" onclick="submitWarrantyClaim('${b.booking_code}')">Warranty Claim</button>` : ""}
     </div>
-
-    <button type="button" class="btn btn-outline btn-sm" onclick="loadTracking('${b.booking_code}')">↻ Refresh Live Bill &amp; Status</button>
+    ${ratingHtml}
   `;
 }
 
@@ -992,14 +1068,12 @@ async function initData() {
     if (catRes.ok) {
       const catData = await catRes.json();
       state.catalog = catData.services || [];
+      if (catData.visit_fees) state.visitFees = catData.visit_fees;
       if (catData.membership_plans) state.membershipPlans = catData.membership_plans;
     }
-    if (adsRes.ok) {
-      const adsData = await adsRes.json();
-      state.ads = adsData.ads || [];
-    }
+    if (adsRes.ok) state.ads = (await adsRes.json()).ads || [];
   } catch (err) {
-    console.error("Failed loading initial data", err);
+    console.error(err);
   }
   const firstCar = state.catalog.find((x) => x.vehicle === "car");
   if (firstCar) {
@@ -1008,6 +1082,7 @@ async function initData() {
     state.selectedIssuePrice = firstCar.price;
   }
   renderAds();
+  renderVisitFeesTable();
   renderCatalogViews();
   renderIssueChips();
   await loadMe();
@@ -1016,14 +1091,10 @@ async function initData() {
 
 document.addEventListener("DOMContentLoaded", () => {
   el("scheduledDate").value = new Date().toISOString().split("T")[0];
-
-  // Side Drawer controls
   el("openDrawerBtn").onclick = openDrawer;
   el("closeDrawerBtn").onclick = closeDrawer;
   el("drawerBackdrop").onclick = closeDrawer;
-  document.querySelectorAll(".drawer-anchor").forEach((a) => {
-    a.onclick = closeDrawer;
-  });
+  document.querySelectorAll(".drawer-anchor").forEach((a) => (a.onclick = closeDrawer));
   document.querySelectorAll("[data-drawer-cat]").forEach((btn) => {
     btn.onclick = () => {
       closeDrawer();
@@ -1032,10 +1103,37 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   });
 
+  el("closeInvoiceBtn").onclick = () => el("invoiceModal").classList.remove("open");
   el("headerLogoutBtn").onclick = logoutUser;
   el("langToggle").onclick = () => {
     state.lang = state.lang === "en" ? "bn" : "en";
     applyLanguage();
+  };
+
+  el("addVehicleForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await apiFetch("/api/customer/vehicles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        vehicle_type: el("vehAddType").value,
+        brand_model: el("vehAddModel").value.trim(),
+        plate_number: el("vehAddPlate").value.trim(),
+      }),
+    });
+    if (res.ok) {
+      el("addVehicleForm").reset();
+      loadMe();
+    }
+  };
+
+  el("savedVehPicker").onchange = (e) => {
+    const opt = e.target.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    const vType = opt.getAttribute("data-type");
+    const vModel = opt.getAttribute("data-model");
+    if (vType) selectCategory(vType);
+    if (vModel) el("vehicleModel").value = vModel;
   };
 
   el("adPrevBtn").onclick = () => setAdSlide(state.adIndex - 1);
@@ -1063,7 +1161,6 @@ document.addEventListener("DOMContentLoaded", () => {
     selectCategory("car");
     el("issue-catalog").scrollIntoView({ behavior: "smooth" });
   };
-
   document.querySelectorAll("#catalogFilterChips .chip").forEach((chip) => {
     chip.onclick = () => {
       state.catalogFilter = chip.getAttribute("data-vfilter");
@@ -1083,7 +1180,6 @@ document.addEventListener("DOMContentLoaded", () => {
     state.mode = "in_workshop";
     updateSummary();
   };
-
   el("cardVehCar").onclick = () => selectCategory("car");
   el("cardVehBike").onclick = () => selectCategory("bike");
   el("zoneSelect").onchange = updateSummary;
@@ -1109,14 +1205,6 @@ document.addEventListener("DOMContentLoaded", () => {
   el("photoInput").onchange = handlePhotoUpload;
   el("bookingForm").onsubmit = submitBooking;
   el("trackBtn").onclick = () => loadTracking();
-
-  document.querySelectorAll(".demo-track").forEach((btn) => {
-    btn.onclick = () => {
-      const code = btn.getAttribute("data-code");
-      el("trackInput").value = code;
-      loadTracking(code);
-    };
-  });
 
   initData();
 });

@@ -1,8 +1,14 @@
 let allShops = [];
 let allBookings = [];
+let allTechs = [];
 let allAds = [];
 let allUsers = [];
 let allVouchers = [];
+let allPayments = [];
+let allRefunds = [];
+let allComplaints = [];
+let allClaims = [];
+let analytics = {};
 let activeView = "queue";
 let statusFilter = "";
 let selectedBookingCode = null;
@@ -10,14 +16,19 @@ let activeModalTab = "dispatch";
 
 const el = (id) => document.getElementById(id);
 
-function redirectToLogin() {
-  window.location.href = "/login";
+function getCsrf() {
+  const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : "";
 }
 
 async function authFetch(url, opts = {}) {
-  const res = await fetch(url, { credentials: "same-origin", ...opts });
+  const headers = { ...(opts.headers || {}) };
+  if (opts.method && opts.method !== "GET") {
+    headers["X-CSRF-Token"] = getCsrf();
+  }
+  const res = await fetch(url, { credentials: "same-origin", ...opts, headers });
   if (res.status === 401 || res.status === 403) {
-    redirectToLogin();
+    window.location.href = "/login";
     return null;
   }
   return res;
@@ -28,63 +39,78 @@ function showToast(msg, isError = false) {
   box.textContent = msg;
   box.className = "notice-box " + (isError ? "notice-warn" : "notice-success");
   box.style.display = "block";
-  setTimeout(() => (box.style.display = "none"), 3500);
+  setTimeout(() => (box.style.display = "none"), 4000);
 }
 
 async function fetchData() {
   const zone = el("zoneFilter").value;
   const q = zone ? `?zone=${encodeURIComponent(zone)}` : "";
-  const [shopsRes, bookingsRes, adsRes, usersRes, vouchersRes] = await Promise.all([
+  const [shopsR, bookR, techR, adsR, usersR, vouR, payR, compR, claimR, anaR, catR] = await Promise.all([
     authFetch("/api/shops"),
     authFetch(`/api/bookings${q}`),
+    authFetch("/api/admin/technicians"),
     authFetch("/api/ads?all=1"),
     authFetch("/api/admin/users"),
     authFetch("/api/admin/vouchers"),
+    authFetch("/api/admin/payments"),
+    authFetch("/api/admin/complaints"),
+    authFetch("/api/admin/warranty-claims"),
+    authFetch("/api/admin/analytics"),
+    fetch("/api/catalog"),
   ]);
-  if (!shopsRes || !bookingsRes) return;
-  allShops = (await shopsRes.json()).shops || [];
-  allBookings = (await bookingsRes.json()).bookings || [];
-  allAds = adsRes && adsRes.ok ? (await adsRes.json()).ads || [] : [];
-  allUsers = usersRes && usersRes.ok ? (await usersRes.json()).users || [] : [];
-  allVouchers = vouchersRes && vouchersRes.ok ? (await vouchersRes.json()).vouchers || [] : [];
+  if (!shopsR || !bookR) return;
+
+  allShops = (await shopsR.json()).shops || [];
+  allBookings = (await bookR.json()).bookings || [];
+  allTechs = techR && techR.ok ? (await techR.json()).technicians || [] : [];
+  allAds = adsR && adsR.ok ? (await adsR.json()).ads || [] : [];
+  allUsers = usersR && usersR.ok ? (await usersR.json()).users || [] : [];
+  allVouchers = vouR && vouR.ok ? (await vouR.json()).vouchers || [] : [];
+  if (payR && payR.ok) {
+    const pd = await payR.json();
+    allPayments = pd.payments || [];
+    allRefunds = pd.refunds || [];
+  }
+  allComplaints = compR && compR.ok ? (await compR.json()).complaints || [] : [];
+  allClaims = claimR && claimR.ok ? (await claimR.json()).claims || [] : [];
+  analytics = anaR && anaR.ok ? await anaR.json() : {};
+  if (catR.ok) {
+    const cd = await catR.json();
+    const vf = cd.visit_fees || {};
+    el("vfSosCar").value = vf.roadside?.car ?? 600;
+    el("vfSosBike").value = vf.roadside?.bike ?? 350;
+    el("vfHomeCar").value = vf.home?.car ?? 400;
+    el("vfHomeBike").value = vf.home?.bike ?? 250;
+    el("vfWsCar").value = vf.in_workshop?.car ?? 0;
+    el("vfWsBike").value = vf.in_workshop?.bike ?? 0;
+  }
+
+  el("ephemeralBanner").style.display = analytics.ephemeral_storage ? "block" : "none";
   renderStats();
   renderQueue();
   renderShops();
-  renderSettlements();
-  renderAdsAdmin();
-  renderUsersAdmin();
-  renderVouchersAdmin();
+  renderTechs();
+  renderPaymentsAndSettlements();
+  renderDisputes();
+  renderUsers();
+  renderVouchers();
+  renderAdsAndAudit();
+
   if (selectedBookingCode) {
-    const updated = allBookings.find((b) => b.booking_code === selectedBookingCode);
-    if (updated) renderModalContent(updated);
+    const upd = allBookings.find((b) => b.booking_code === selectedBookingCode);
+    if (upd) renderModalContent(upd);
   }
 }
 
 function renderStats() {
-  const pending = allBookings.filter((b) => b.status === "pending").length;
-  const active = allBookings.filter((b) =>
-    ["confirmed", "dispatched", "quote_pending", "quote_approved", "in_shop"].includes(b.status)
-  ).length;
-  const collected = allBookings
-    .filter((b) => b.payment_status === "paid_to_platform")
-    .reduce((sum, b) => sum + Number(b.total_bill || 0), 0);
-  const payoutPending = allBookings
-    .filter((b) => b.shop_payout_status === "pending" && b.assigned_shop_id && b.status !== "cancelled")
-    .reduce((sum, b) => sum + Number(b.shop_net_payout || 0), 0);
-
-  el("statPending").textContent = pending;
-  el("statActive").textContent = active;
-  el("statCollected").textContent = `৳${collected}`;
-  el("statPayoutPending").textContent = `৳${payoutPending}`;
-  el("navPendingCount").textContent = pending;
-  el("navShopCount").textContent = allShops.length;
-  el("navUsersCount").textContent = allUsers.length;
-}
-
-function modeBadgeText(mode) {
-  if (mode === "roadside") return "🚨 Roadside SOS";
-  if (mode === "in_workshop") return "🏪 In Workshop";
-  return "🏠 Home";
+  const searching = allBookings.filter((b) => ["REQUESTED", "SEARCHING_WORKSHOP"].includes(b.status)).length;
+  el("statTotal").textContent = String(analytics.total_bookings ?? allBookings.length);
+  el("statCompleted").textContent = String(analytics.completed ?? 0);
+  el("statRevenue").textContent = `৳${analytics.verified_revenue ?? 0}`;
+  el("statAlerts").textContent = `${analytics.pending_payments ?? 0} / ${analytics.open_complaints ?? 0}`;
+  el("navPendingCount").textContent = String(searching);
+  el("navShopCount").textContent = String(allShops.length);
+  el("navDisputeCount").textContent = String((analytics.open_complaints ?? 0) + allClaims.filter((c) => c.status === "SUBMITTED").length);
 }
 
 function renderQueue() {
@@ -98,45 +124,24 @@ function renderQueue() {
     return true;
   });
 
-  const tbody = el("bookingsTableBody");
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px;">No matching requests found.</td></tr>`;
+  const tb = el("bookingsTableBody");
+  if (!filtered.length) {
+    tb.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No matching bookings.</td></tr>`;
     return;
   }
-
-  tbody.innerHTML = filtered
+  tb.innerHTML = filtered
     .map(
       (b) => `
       <tr>
-        <td>
-          <strong>${b.booking_code}</strong>
-          <div style="font-size:11.5px;color:var(--muted);">OTP: ${b.completion_code}</div>
-        </td>
-        <td>
-          <strong>${b.customer_name}</strong>
-          <div style="font-size:12px;"><a href="tel:${b.customer_phone}" style="color:var(--blue);">${b.customer_phone}</a></div>
-        </td>
-        <td>
-          <div style="font-weight:600;text-transform:capitalize;">${b.zone}</div>
-          <div style="font-size:12px;color:var(--muted);">${modeBadgeText(b.service_mode)}</div>
-        </td>
-        <td>
-          <div>${b.issue_category}</div>
-          <div style="font-size:12px;color:var(--muted);">${b.vehicle_type.toUpperCase()} ${b.vehicle_model ? "• " + b.vehicle_model : ""}</div>
-        </td>
-        <td>
-          ${b.assigned_shop ? `<strong>${b.assigned_shop.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${b.assigned_mechanic_name || "Mechanic pending"}</div>` : `<span style="color:var(--amber);font-weight:600;">Unassigned</span>`}
-        </td>
-        <td>
-          <strong>৳${b.total_bill}</strong>
-          <div style="font-size:12px;color:var(--muted);">${b.payment_method} (${b.payment_status === "paid_to_platform" ? "Paid" : "Due"})</div>
-        </td>
-        <td><span class="badge badge-${b.status}">${b.status.replace("_", " ").toUpperCase()}</span></td>
-        <td>
-          <button type="button" class="btn btn-dark btn-sm" onclick="openBookingModal('${b.booking_code}')">Manage</button>
-        </td>
-      </tr>
-    `
+        <td><strong>${b.booking_code}</strong><div style="font-size:11.5px;color:var(--muted);">OTP ${b.otp_verified ? "Verified ✓" : "Pending"}</div></td>
+        <td><strong>${b.customer_name}</strong><div style="font-size:12px;">${b.customer_phone}</div></td>
+        <td><div style="font-weight:600;text-transform:capitalize;">${b.zone}</div><div style="font-size:12px;color:var(--muted);">${b.service_mode}</div></td>
+        <td><div>${b.issue_category}</div><div style="font-size:12px;color:var(--muted);">${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}</div></td>
+        <td>${b.assigned_shop ? `<strong>${b.assigned_shop.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${b.assigned_technician?.name || b.assigned_mechanic_name || "No tech"}</div>` : `<span style="color:var(--amber);">Unassigned</span>`}</td>
+        <td><strong>৳${b.total_bill}</strong><div style="font-size:11.5px;color:var(--muted);">V${b.current_quote_version} (${b.quote_status}) • ${b.payment_status}</div></td>
+        <td><span class="badge badge-confirmed">${b.status}</span></td>
+        <td><button type="button" class="btn btn-dark btn-sm" onclick="openBookingModal('${b.booking_code}')">Manage</button></td>
+      </tr>`
     )
     .join("");
 }
@@ -150,406 +155,402 @@ window.openBookingModal = function (code, tab = "dispatch") {
   renderModalContent(b);
 };
 
-function closeModal() {
-  selectedBookingCode = null;
-  el("manageModal").classList.remove("open");
-}
-
-function buildBanglaDispatchText(b) {
-  const modeLabel =
-    b.service_mode === "roadside"
-      ? "রোডসাইড / হাইওয়ে SOS"
-      : b.service_mode === "in_workshop"
-        ? "ইন-ওয়ার্কশপ সার্ভিস"
-        : "হোম সার্ভিস";
-  const vehLabel = b.vehicle_type === "car" ? "গাড়ি" : "মোটরবাইক";
-  const zoneLabel = b.zone === "bashundhara" ? "বসুন্ধরা" : "ধানমন্ডি";
-  return [
-    `নতুন কাজ (${b.booking_code}) - ${modeLabel}`,
-    `এলাকা: ${zoneLabel}`,
-    `যানবাহন: ${vehLabel} ${b.vehicle_model ? `(${b.vehicle_model})` : ""}`,
-    `সমস্যা: ${b.issue_category}`,
-    `ঠিকানা: ${b.address_text}`,
-    b.maps_url ? `লোকেশন ম্যাপ: ${b.maps_url}` : "",
-    `কাস্টমার: ${b.customer_name} (${b.customer_phone})`,
-    `মোট বর্তমান বিল: ${b.total_bill} টাকা (ভিজিট ফি: ${b.visit_fee} টাকা)`,
-    `নোট: অতিরিক্ত পার্টস বা খরচের আগে অবশ্যই আপডেট করবেন।`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-window.copyBanglaWhatsApp = function (code) {
-  const b = allBookings.find((x) => x.booking_code === code);
-  if (!b) return;
-  const text = buildBanglaDispatchText(b);
-  navigator.clipboard?.writeText(text).then(
-    () => showToast(`Copied Bangla WhatsApp dispatch for ${code}`),
-    () => alert(text)
-  );
-};
-
 function renderModalContent(b) {
   el("modalTitle").textContent = b.booking_code;
-  el("modalBadge").textContent = b.status.replace("_", " ").toUpperCase();
-  el("modalBadge").className = `badge badge-${b.status}`;
-  el("modalSubtitle").textContent = `${b.customer_name} (${b.customer_phone}) • ${b.zone.toUpperCase()} • ${b.service_mode.toUpperCase()} • ${b.scheduled_slot || "Immediate"}`;
+  el("modalBadge").textContent = b.status;
+  el("modalSubtitle").textContent = `${b.customer_name} (${b.customer_phone}) • ${b.zone.toUpperCase()} • ${b.service_mode}`;
 
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
-    const isThis = btn.getAttribute("data-mtab") === activeModalTab;
-    btn.className = `btn btn-sm modal-tab-btn ${isThis ? "btn-primary" : "btn-outline"}`;
+    const act = btn.getAttribute("data-mtab") === activeModalTab;
+    btn.className = `btn btn-sm modal-tab-btn ${act ? "btn-primary" : "btn-outline"}`;
   });
 
   if (activeModalTab === "dispatch") {
-    const zoneShops = allShops.filter((s) => s.zone === b.zone);
-    const shopOptions = [
-      `<option value="">-- Select ${b.zone.toUpperCase()} Partner Shop --</option>`,
-      ...zoneShops.map(
-        (s) =>
-          `<option value="${s.id}" ${b.assigned_shop_id === s.id ? "selected" : ""}>${s.shop_name} (${s.owner_name}) — ${s.is_online ? "ONLINE 25km" : s.is_available ? "Available" : "Busy"}</option>`
-      ),
+    const shopOpts = [
+      `<option value="">-- Unassigned --</option>`,
+      ...allShops.map((s) => `<option value="${s.id}" ${b.assigned_shop_id === s.id ? "selected" : ""}>${s.shop_name} (${s.zone} • ${s.verification_status})</option>`),
     ].join("");
-    const statuses = ["pending", "confirmed", "dispatched", "quote_pending", "quote_approved", "in_shop", "completed", "cancelled"]
+    const techOpts = [
+      `<option value="">-- No Technician --</option>`,
+      ...allTechs
+        .filter((t) => !b.assigned_shop_id || t.shop_id === b.assigned_shop_id)
+        .map((t) => `<option value="${t.id}" ${b.assigned_technician_id === t.id ? "selected" : ""}>${t.name} (${t.shop_name || ""})</option>`),
+    ].join("");
+    const statuses = [
+      "REQUESTED", "SEARCHING_WORKSHOP", "ACCEPTED", "TECHNICIAN_ASSIGNED", "EN_ROUTE", "ARRIVED",
+      "INSPECTION_IN_PROGRESS", "QUOTE_PENDING_CUSTOMER", "QUOTE_APPROVED", "REPAIR_IN_PROGRESS",
+      "COMPLETION_SUBMITTED", "CUSTOMER_CONFIRMATION_PENDING", "COMPLETED", "CANCELLED", "REJECTED", "DISPUTED",
+    ]
       .map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`)
       .join("");
 
-    const beforeImg = b.before_photo_path || b.photo_path;
-    const afterImg = b.after_photo_path;
+    const histHtml = (b.status_history || [])
+      .map((h) => `<div style="font-size:12px; padding:3px 0; border-bottom:1px dashed var(--border);"><strong>${h.to_status}</strong> (${h.changed_by_role}) — ${h.note} <span style="color:var(--muted);">${h.created_at.slice(0, 16)}</span></div>`)
+      .join("");
 
     el("modalBody").innerHTML = `
-      <div class="form-row" style="margin-bottom:14px;">
+      <div class="form-row" style="margin-bottom:12px;">
         <div class="card-compact" style="background:var(--bg);">
-          <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;">CUSTOMER LOCATION &amp; ISSUE</div>
           <div><strong>Issue:</strong> ${b.issue_category}</div>
-          <div><strong>Location:</strong> ${b.address_text}</div>
-          <div><strong>Bill Condition Policy:</strong> ${b.bill_condition_accepted ? "✓ Accepted by Customer" : "No"}</div>
-          ${b.issue_notes ? `<div style="font-size:13px;color:var(--muted);margin-top:4px;">"${b.issue_notes}"</div>` : ""}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <a href="tel:${b.customer_phone}" class="btn btn-outline btn-sm">📞 Call Customer</a>
-            ${b.maps_url ? `<a href="${b.maps_url}" target="_blank" class="btn btn-outline btn-sm">🗺️ Google Maps Pin</a>` : ""}
-          </div>
+          <div><strong>Address:</strong> ${b.address_text}</div>
+          <div><strong>Findings:</strong> ${b.inspection_findings || "-"}</div>
+          <div><strong>Extra Issues:</strong> ${b.additional_problems || "-"}</div>
+          <div style="margin-top:8px;"><a href="tel:${b.customer_phone}" class="btn btn-outline btn-sm">📞 Call Customer</a></div>
         </div>
         <div>
-          <div class="form-group">
-            <label class="form-label">Partner Workshop (${b.zone.toUpperCase()})</label>
-            <select id="mShopId">${shopOptions}</select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Mechanic Name</label>
-            <input type="text" id="mMech" value="${b.assigned_mechanic_name || ""}" placeholder="e.g., Rashed" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Status</label>
-            <select id="mStatus">${statuses}</select>
-          </div>
-          <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:14px;">
-            <input type="checkbox" id="mInShop" ${b.escalated_to_shop ? "checked" : ""} />
-            In Workshop / Escalated to Partner Bay
-          </label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary" onclick="saveDispatchModal('${b.booking_code}')">Save Dispatch</button>
-            <button type="button" class="btn btn-outline" onclick="copyBanglaWhatsApp('${b.booking_code}')">📋 Copy Bangla WhatsApp</button>
-          </div>
+          <div class="form-group"><label class="form-label">Manual Shop Dispatch</label><select id="mShopId">${shopOpts}</select></div>
+          <div class="form-group"><label class="form-label">Assign Technician</label><select id="mTechId">${techOpts}</select></div>
+          <div class="form-group"><label class="form-label">Status</label><select id="mStatus">${statuses}</select></div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveDispatch('${b.booking_code}')">Save Manual Dispatch</button>
         </div>
+      </div>
+
+      <div class="photo-compare-grid" style="margin-bottom:12px;">
+        <div class="photo-compare-card"><div style="font-size:11px;font-weight:700;">BEFORE PHOTO</div>${b.before_photo_path ? `<img src="${b.before_photo_path}" />` : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
+        <div class="photo-compare-card"><div style="font-size:11px;font-weight:700;color:var(--teal);">AFTER PHOTO</div>${b.after_photo_path ? `<img src="${b.after_photo_path}" />` : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
       </div>
 
       <div class="card-compact" style="background:var(--bg);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;">WORKSHOP BEFORE &amp; AFTER SERVICE PHOTOS</div>
-        ${
-          beforeImg || afterImg
-            ? `<div class="photo-compare-grid">
-                <div class="photo-compare-card" style="background:#fff;">
-                  <div style="font-size:11.5px;font-weight:700;color:var(--muted);">BEFORE SERVICE</div>
-                  ${beforeImg ? `<a href="${beforeImg}" target="_blank"><img src="${beforeImg}" alt="Before" /></a>` : `<div style="font-size:12px;color:var(--muted);padding:20px 0;">Not uploaded</div>`}
-                </div>
-                <div class="photo-compare-card" style="background:#fff;">
-                  <div style="font-size:11.5px;font-weight:700;color:var(--teal);">AFTER SERVICE</div>
-                  ${afterImg ? `<a href="${afterImg}" target="_blank"><img src="${afterImg}" alt="After" /></a>` : `<div style="font-size:12px;color:var(--muted);padding:20px 0;">Not uploaded yet</div>`}
-                </div>
-              </div>`
-            : `<div style="font-size:13px;color:var(--muted);">No before/after photos attached yet. Partner workshops can upload them from the Workshop Portal.</div>`
-        }
+        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Status History Audit Trail</div>
+        ${histHtml}
       </div>
     `;
   } else if (activeModalTab === "quote") {
+    const qHist = (b.quotation_versions || [])
+      .map(
+        (q) => `<div style="font-size:12px; padding:5px 0; border-bottom:1px dashed var(--border);">
+          <strong>V${q.version_num}</strong>: ৳${q.previous_total} → <strong>৳${q.new_total}</strong> (${q.status}) • <em>${q.reason}</em> (${q.created_by_role}, ${q.created_at.slice(0, 16)})
+        </div>`
+      )
+      .join("");
+
     el("modalBody").innerHTML = `
+      <div class="notice-box notice-info">Admin bill corrections always append a new <strong>ADMIN_CORRECTION</strong> quotation version and audit log without deleting history.</div>
       <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Spare Parts Cost (৳)</label>
-          <input type="number" id="mParts" value="${b.parts_cost}" min="0" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Service / Repair Labor Cost (৳)</label>
-          <input type="number" id="mLabor" value="${b.labor_cost}" min="0" />
-        </div>
+        <div class="form-group"><label class="form-label">Parts Cost (৳)</label><input type="number" id="mParts" value="${b.parts_cost}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Labor Cost (৳)</label><input type="number" id="mLabor" value="${b.labor_cost}" min="0" /></div>
       </div>
       <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Mech Platform Commission (৳)</label>
-          <input type="number" id="mComm" value="${b.platform_commission}" min="0" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Billing / Condition Note</label>
-          <input type="text" id="mQNote" value="${b.quote_note || ""}" placeholder="e.g., Genuine battery + fitting" />
-        </div>
+        <div class="form-group"><label class="form-label">Inspection Charge (৳)</label><input type="number" id="mInsp" value="${b.inspection_charge || 0}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Other Charges (৳)</label><input type="number" id="mOther" value="${b.other_charges || 0}" min="0" /></div>
       </div>
-      <div class="card-compact" style="background:var(--bg);margin-bottom:14px;">
-        <div class="summary-row"><span>Base Visit Fee</span><strong>৳${b.visit_fee}</strong></div>
-        <div class="summary-row"><span>Current Total Bill</span><strong>৳${b.total_bill}</strong></div>
-        <div class="summary-row"><span>Shop Net Payout</span><strong>৳${b.shop_net_payout}</strong></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Platform Commission (৳)</label><input type="number" id="mComm" value="${b.platform_commission || 0}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Mandatory Audit Reason *</label><input type="text" id="mReason" placeholder="Reason for Admin bill correction" /></div>
       </div>
-      <button type="button" class="btn btn-primary" onclick="sendQuoteModal('${b.booking_code}')">Update Bill &amp; Notify Customer</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="submitAdminCorrection('${b.booking_code}')">Record Audited Bill Correction</button>
+      <div class="card-compact" style="background:var(--bg); margin-top:14px;">
+        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Quotation Version History (Total: ৳${b.total_bill})</div>
+        ${qHist}
+      </div>
     `;
   } else {
     el("modalBody").innerHTML = `
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Payment Method</label>
-          <select id="mPMethod">
-            <option value="bKash" ${b.payment_method === "bKash" ? "selected" : ""}>bKash</option>
-            <option value="Nagad" ${b.payment_method === "Nagad" ? "selected" : ""}>Nagad</option>
-            <option value="Cash" ${b.payment_method === "Cash" ? "selected" : ""}>Cash</option>
+          <label class="form-label">Shop Payout Status</label>
+          <select id="mPayout">
+            <option value="PENDING" ${b.shop_payout_status === "PENDING" ? "selected" : ""}>PENDING (Net: ৳${b.shop_net_payout})</option>
+            <option value="SETTLED" ${b.shop_payout_status === "SETTLED" ? "selected" : ""}>SETTLED</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Customer Payment Status</label>
-          <select id="mPStatus">
-            <option value="unpaid" ${b.payment_status === "unpaid" ? "selected" : ""}>Unpaid</option>
-            <option value="paid_to_platform" ${b.payment_status === "paid_to_platform" ? "selected" : ""}>Paid to Mech</option>
-          </select>
+          <label class="form-label">Platform Commission (৳)</label>
+          <input type="number" id="mComm2" value="${b.platform_commission || 0}" min="0" />
         </div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Partner Shop Payout Status (Same/Next Day)</label>
-        <select id="mPayout">
-          <option value="pending" ${b.shop_payout_status === "pending" ? "selected" : ""}>Pending (Due: ৳${b.shop_net_payout})</option>
-          <option value="settled" ${b.shop_payout_status === "settled" ? "selected" : ""}>Settled</option>
-        </select>
-      </div>
-      <button type="button" class="btn btn-outline" style="margin-bottom:18px;" onclick="savePaymentModal('${b.booking_code}')">Save Payment &amp; Settlement</button>
-
-      <div class="card-compact" style="background:var(--bg);">
-        <div class="form-label">Verify Customer's 4-Digit Code</div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <input type="text" id="mOtp" maxlength="4" placeholder="Enter 4-digit code (e.g. ${b.completion_code})" style="max-width:240px;" />
-          <button type="button" class="btn btn-primary" onclick="verifyOtpModal('${b.booking_code}')">Verify &amp; Mark Completed</button>
-        </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="saveSettlementModal('${b.booking_code}')">Save Settlement</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="resetOtp('${b.booking_code}')">🔄 Reset Locked OTP (${b.otp_attempts}/5 fails)</button>
       </div>
     `;
   }
 }
 
-async function patchBooking(code, payload, msg) {
+window.saveDispatch = async function (code) {
   const res = await authFetch(`/api/bookings/${encodeURIComponent(code)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res) return;
-  const data = await res.json();
-  if (!res.ok) {
-    showToast(data.error || "Update failed", true);
-    return;
-  }
-  showToast(msg);
-  await fetchData();
-}
-
-window.saveDispatchModal = function (code) {
-  const shopVal = el("mShopId").value;
-  patchBooking(
-    code,
-    {
-      assigned_shop_id: shopVal ? Number(shopVal) : null,
-      assigned_mechanic_name: el("mMech").value.trim(),
+    body: JSON.stringify({
+      assigned_shop_id: el("mShopId").value ? Number(el("mShopId").value) : null,
+      assigned_technician_id: el("mTechId").value ? Number(el("mTechId").value) : null,
       status: el("mStatus").value,
-      escalated_to_shop: el("mInShop").checked,
-    },
-    `Updated dispatch for ${code}`
-  );
+    }),
+  });
+  if (res && res.ok) {
+    showToast(`Saved dispatch for ${code}`);
+    fetchData();
+  }
 };
 
-window.sendQuoteModal = function (code) {
-  patchBooking(
-    code,
-    {
+window.submitAdminCorrection = async function (code) {
+  const reason = el("mReason").value.trim();
+  if (!reason) return showToast("Audit reason is mandatory.", true);
+  const res = await authFetch(`/api/admin/bookings/${encodeURIComponent(code)}/bill-correction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
       parts_cost: Number(el("mParts").value || 0),
       labor_cost: Number(el("mLabor").value || 0),
+      inspection_charge: Number(el("mInsp").value || 0),
+      other_charges: Number(el("mOther").value || 0),
       platform_commission: Number(el("mComm").value || 0),
-      quote_note: el("mQNote").value.trim(),
-      quote_status: "pending",
-      status: "quote_pending",
-    },
-    `Updated bill & sent quote for ${code}`
-  );
+      reason,
+    }),
+  });
+  if (res && res.ok) {
+    showToast(`Audited bill correction saved for ${code}`);
+    fetchData();
+  }
 };
 
-window.savePaymentModal = function (code) {
-  patchBooking(
-    code,
-    {
-      payment_method: el("mPMethod").value,
-      payment_status: el("mPStatus").value,
-      shop_payout_status: el("mPayout").value,
-    },
-    `Saved payment & settlement for ${code}`
-  );
-};
-
-window.verifyOtpModal = function (code) {
-  patchBooking(
-    code,
-    {
-      status: "completed",
-      verify_code: el("mOtp").value.trim(),
-    },
-    `Verified 4-digit code & completed ${code}!`
-  );
-};
-
-window.toggleShopAvailability = async function (shopId, current) {
-  const res = await authFetch(`/api/shops/${shopId}`, {
+window.saveSettlementModal = async function (code) {
+  const res = await authFetch(`/api/bookings/${encodeURIComponent(code)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_available: !current }),
+    body: JSON.stringify({
+      shop_payout_status: el("mPayout").value,
+      platform_commission: Number(el("mComm2").value || 0),
+    }),
   });
-  if (!res) return;
-  showToast("Updated partner workshop availability.");
-  fetchData();
+  if (res && res.ok) {
+    showToast(`Updated settlement for ${code}`);
+    fetchData();
+  }
+};
+
+window.resetOtp = async function (code) {
+  const res = await authFetch(`/api/admin/bookings/${encodeURIComponent(code)}/reset-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (res && res.ok) {
+    showToast(`Generated fresh OTP & unlocked attempts for ${code}`);
+    fetchData();
+  }
 };
 
 function renderShops() {
-  const zoneFilter = el("zoneFilter").value;
-  const list = zoneFilter ? allShops.filter((s) => s.zone === zoneFilter) : allShops;
-  el("shopsList").innerHTML = list
+  el("shopsList").innerHTML = allShops
     .map(
       (s) => `
       <div class="card-compact">
-        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-          <div>
-            <strong>${s.shop_name}</strong>
-            <div style="font-size:12.5px;color:var(--muted);">${s.zone.toUpperCase()} • ${s.owner_name}</div>
-          </div>
-          <div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-            <span class="badge ${s.is_online ? "badge-completed" : "badge-pending"}">${s.is_online ? "ONLINE 25km" : "OFFLINE"}</span>
-            <span class="badge ${s.is_available ? "badge-confirmed" : "badge-cancelled"}">${s.is_available ? "AVAILABLE" : "BUSY"}</span>
-          </div>
+        <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
+          <div><strong>${s.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${s.zone.toUpperCase()} • ${s.owner_name}</div></div>
+          <span class="badge ${s.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}">${s.verification_status}</span>
         </div>
-        <div style="font-size:13px;margin-top:10px;">
-          <div>📞 <a href="tel:${s.phone}" style="color:var(--blue);font-weight:600;">${s.phone}</a></div>
+        <div style="font-size:13px; margin:8px 0;">
+          <div>📞 ${s.phone} • ${s.is_online ? "🟢 ONLINE 25km" : "⚪ OFFLINE"}</div>
           <div>📍 ${s.address}</div>
-          <div>🔧 ${s.supports_car ? "Cars" : ""}${s.supports_car && s.supports_bike ? " &amp; " : ""}${s.supports_bike ? "Bikes" : ""}</div>
-          <div style="color:var(--muted);">💳 ${s.payout_account || "Bank / bKash"}</div>
-          <div style="margin-top:6px; padding:6px 8px; border-radius:8px; background:var(--bg); font-size:12px;">
-            <strong>Workshop Login:</strong> <code>${s.username || "-"}</code> / <code>${s.password || "mech123"}</code>
-          </div>
+          ${s.is_suspended ? `<div style="color:#dc2626;font-weight:700;">⛔ SUSPENDED</div>` : ""}
         </div>
-        <button type="button" class="btn btn-outline btn-sm" style="margin-top:12px;" onclick="toggleShopAvailability(${s.id}, ${s.is_available})">
-          Mark ${s.is_available ? "Busy" : "Available"}
-        </button>
-      </div>
-    `
-    )
-    .join("");
-}
-
-function renderSettlements() {
-  const rows = allBookings.filter((b) => b.assigned_shop_id && b.status !== "cancelled");
-  const tbody = el("settlementsBody");
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No assigned jobs yet.</td></tr>`;
-    return;
-  }
-  tbody.innerHTML = rows
-    .map(
-      (b) => `
-      <tr>
-        <td><strong>${b.booking_code}</strong></td>
-        <td>${b.assigned_shop?.shop_name || "-"}</td>
-        <td><strong>৳${b.total_bill}</strong></td>
-        <td>৳${b.platform_commission}</td>
-        <td><strong>৳${b.shop_net_payout}</strong></td>
-        <td><span class="badge ${b.payment_status === "paid_to_platform" ? "badge-completed" : "badge-pending"}">${b.payment_status === "paid_to_platform" ? "Paid Us" : "Unpaid"}</span></td>
-        <td><span class="badge ${b.shop_payout_status === "settled" ? "badge-completed" : "badge-quote_pending"}">${b.shop_payout_status.toUpperCase()}</span></td>
-        <td><button type="button" class="btn btn-outline btn-sm" onclick="openBookingModal('${b.booking_code}', 'complete')">Update</button></td>
-      </tr>
-    `
-    )
-    .join("");
-}
-
-function renderAdsAdmin() {
-  const list = el("adsList");
-  if (!allAds.length) {
-    list.innerHTML = `<div class="card-compact" style="grid-column:1/-1;color:var(--muted);">No ads created yet.</div>`;
-    return;
-  }
-  list.innerHTML = allAds
-    .map(
-      (ad) => `
-      <div class="card-compact">
-        <div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">
-          <span class="badge badge-confirmed">${ad.badge}</span>
-          <span class="badge ${ad.is_active ? "badge-completed" : "badge-cancelled"}">${ad.is_active ? "ACTIVE" : "PAUSED"}</span>
-        </div>
-        <h4 style="margin:10px 0 4px;">${ad.title}</h4>
-        <p style="margin:0 0 10px; font-size:13px; color:var(--muted);">${ad.subtitle}</p>
-        <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">Theme: ${ad.bg_style} • Target: ${ad.target_filter}</div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleAd(${ad.id}, ${ad.is_active})">${ad.is_active ? "Pause Ad" : "Activate Ad"}</button>
-          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteAd(${ad.id})">Delete</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="verifyShop(${s.id},'VERIFIED',false)">✓ Verify</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="verifyShop(${s.id},'REJECTED',false)">Reject</button>
+          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="verifyShop(${s.id},'${s.verification_status}',${!s.is_suspended})">${s.is_suspended ? "Unsuspend" : "Suspend"}</button>
         </div>
       </div>`
     )
     .join("");
 }
 
-window.toggleAd = async function (id, current) {
-  const res = await authFetch(`/api/ads/${id}`, {
+window.verifyShop = async function (id, verification_status, is_suspended) {
+  const res = await authFetch(`/api/admin/shops/${id}/verify`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_active: !current }),
+    body: JSON.stringify({ verification_status, is_suspended }),
   });
-  if (res) {
-    showToast("Updated ad visibility on Home Page.");
+  if (res && res.ok) {
+    showToast("Updated workshop verification/suspension.");
     fetchData();
   }
 };
 
-window.deleteAd = async function (id) {
-  const res = await authFetch(`/api/ads/${id}`, { method: "DELETE" });
-  if (res) {
-    showToast("Deleted ad banner.");
+function renderTechs() {
+  el("adminTechsList").innerHTML = allTechs.length
+    ? allTechs
+        .map(
+          (t) => `
+          <div class="card-compact">
+            <div style="display:flex; justify-content:space-between;"><strong>${t.name}</strong><span class="badge ${t.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}">${t.verification_status}</span></div>
+            <div style="font-size:12.5px; color:var(--muted); margin:6px 0;">Shop: ${t.shop_name || "-"} • 📞 ${t.phone} • Jobs: ${t.completed_jobs}</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="verifyTech(${t.id}, '${t.verification_status === "VERIFIED" ? "UNVERIFIED" : "VERIFIED"}')">
+              ${t.verification_status === "VERIFIED" ? "Revoke Verification" : "✓ Verify Technician"}
+            </button>
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--muted);">No technicians found.</div>`;
+}
+
+window.verifyTech = async function (id, verification_status) {
+  const res = await authFetch(`/api/admin/technicians/${id}/verify`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verification_status }),
+  });
+  if (res && res.ok) {
+    showToast("Updated technician verification.");
     fetchData();
   }
 };
 
-function renderUsersAdmin() {
-  const tbody = el("usersTableBody");
-  if (!allUsers.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">No registered users yet.</td></tr>`;
-    return;
+function renderPaymentsAndSettlements() {
+  el("paymentsBody").innerHTML = allPayments.length
+    ? allPayments
+        .map(
+          (p) => `
+          <tr>
+            <td>#${p.id}</td>
+            <td><strong>${p.booking_code}</strong><div style="font-size:11.5px;color:var(--muted);">${p.invoice_number}</div></td>
+            <td>${p.customer_name}</td>
+            <td>${p.payment_method}<div style="font-size:11.5px;">TX: <code>${p.transaction_ref}</code></div></td>
+            <td><strong>৳${p.amount}</strong></td>
+            <td><span class="badge ${p.status === "VERIFIED" ? "badge-completed" : p.status === "REJECTED" ? "badge-cancelled" : "badge-pending"}">${p.status}</span></td>
+            <td>
+              ${
+                p.status === "PENDING_VERIFICATION"
+                  ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="verifyPayment(${p.id},'VERIFIED')">Verify</button><button class="btn btn-outline btn-sm" onclick="verifyPayment(${p.id},'REJECTED')">Reject</button></div>`
+                  : p.verification_note || "-"
+              }
+            </td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No submitted payment records yet.</td></tr>`;
+
+  const assigned = allBookings.filter((b) => b.assigned_shop_id && b.status !== "CANCELLED");
+  el("settlementsBody").innerHTML = assigned.length
+    ? assigned
+        .map(
+          (b) => `
+          <tr>
+            <td><strong>${b.booking_code}</strong></td>
+            <td>${b.assigned_shop?.shop_name || "-"}</td>
+            <td>৳${b.total_bill}</td>
+            <td>৳${b.platform_commission}</td>
+            <td><strong>৳${b.shop_net_payout}</strong></td>
+            <td>${b.payment_status}</td>
+            <td><span class="badge ${b.shop_payout_status === "SETTLED" ? "badge-completed" : "badge-pending"}">${b.shop_payout_status}</span></td>
+            <td><button class="btn btn-outline btn-sm" onclick="openBookingModal('${b.booking_code}','complete')">Settle</button></td>
+          </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">No assigned jobs yet.</td></tr>`;
+
+  el("refundsList").innerHTML = allRefunds.length
+    ? allRefunds
+        .map(
+          (r) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
+            <div><strong>${r.booking_code}</strong> • ৳${r.amount} — ${r.reason} <span class="badge badge-pending">${r.status}</span></div>
+            ${r.status === "REFUND_PENDING" ? `<button class="btn btn-primary btn-sm" onclick="markRefunded(${r.id})">Mark Refunded</button>` : ""}
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--muted);font-size:13px;">No refunds initiated.</div>`;
+}
+
+window.verifyPayment = async function (pid, status) {
+  const note = status === "REJECTED" ? prompt("Reason for rejecting payment:", "TX ID not received") || "Rejected" : "Verified by Admin";
+  const res = await authFetch(`/api/admin/payments/${pid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, verification_note: note }),
+  });
+  if (res && res.ok) {
+    showToast(`Payment #${pid} marked ${status}!`);
+    fetchData();
   }
-  tbody.innerHTML = allUsers
+};
+
+window.markRefunded = async function (rid) {
+  const res = await authFetch(`/api/admin/refunds/${rid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (res && res.ok) {
+    showToast("Refund marked REFUNDED.");
+    fetchData();
+  }
+};
+
+function renderDisputes() {
+  el("complaintsList").innerHTML = allComplaints.length
+    ? allComplaints
+        .map(
+          (c) => `
+          <div class="card-compact" style="background:var(--bg);">
+            <div style="display:flex;justify-content:space-between;"><strong>${c.booking_code} • ${c.category}</strong><span class="badge ${c.status === "RESOLVED" ? "badge-completed" : "badge-pending"}">${c.status}</span></div>
+            <div style="font-size:13px;margin:6px 0;">${c.description}</div>
+            ${c.admin_resolution ? `<div style="font-size:12px;color:var(--teal);">Resolution: ${c.admin_resolution}</div>` : ""}
+            ${c.status !== "RESOLVED" ? `<button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="resolveComplaint(${c.id})">Resolve Dispute</button>` : ""}
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--muted);font-size:13px;">No complaints reported.</div>`;
+
+  el("claimsList").innerHTML = allClaims.length
+    ? allClaims
+        .map(
+          (w) => `
+          <div class="card-compact" style="background:var(--bg);">
+            <div style="display:flex;justify-content:space-between;"><strong>${w.booking_code} • Warranty until ${w.warranty_expires_at || "-"}</strong><span class="badge badge-pending">${w.status}</span></div>
+            <div style="font-size:13px;margin:6px 0;">${w.issue_description}</div>
+            ${w.status === "SUBMITTED" ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="updateClaim(${w.id},'APPROVED')">Approve</button><button class="btn btn-outline btn-sm" onclick="updateClaim(${w.id},'REJECTED')">Reject</button></div>` : ""}
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--muted);font-size:13px;">No warranty claims.</div>`;
+}
+
+window.resolveComplaint = async function (cid) {
+  const admin_resolution = prompt("Enter resolution details:", "Reviewed audit trail and adjusted bill.");
+  if (!admin_resolution) return;
+  const res = await authFetch(`/api/admin/complaints/${cid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "RESOLVED", admin_resolution }),
+  });
+  if (res && res.ok) {
+    showToast("Complaint resolved.");
+    fetchData();
+  }
+};
+
+window.updateClaim = async function (wid, status) {
+  const admin_note = prompt("Admin warranty note:", "");
+  const res = await authFetch(`/api/admin/warranty-claims/${wid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, admin_note }),
+  });
+  if (res && res.ok) {
+    showToast(`Warranty claim ${status}.`);
+    fetchData();
+  }
+};
+
+function renderUsers() {
+  el("usersTableBody").innerHTML = allUsers
     .map(
       (u) => `
       <tr>
-        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">📞 ${u.phone}</div></td>
+        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">${u.phone}</div></td>
         <td><code>${u.username}</code></td>
-        <td><span class="badge badge-confirmed">${(u.membership_plan || "free").toUpperCase()}</span></td>
-        <td><span class="badge ${u.role === "admin" ? "badge-cancelled" : u.role === "workshop" ? "badge-completed" : "badge-pending"}">${u.role.toUpperCase()}</span></td>
+        <td>${(u.membership_plan || "free").toUpperCase()}</td>
+        <td><span class="badge badge-confirmed">${u.role.toUpperCase()}</span></td>
         <td>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <select id="userRoleSel-${u.id}" style="width:auto; padding:6px 10px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <select id="uRole-${u.id}" style="width:auto;padding:6px;">
               <option value="customer" ${u.role === "customer" ? "selected" : ""}>Customer</option>
               <option value="workshop" ${u.role === "workshop" ? "selected" : ""}>Workshop</option>
+              <option value="technician" ${u.role === "technician" ? "selected" : ""}>Technician</option>
               <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
             </select>
-            <select id="userZoneSel-${u.id}" style="width:auto; padding:6px 10px;">
-              <option value="bashundhara">Bashundhara</option>
-              <option value="dhanmondi">Dhanmondi</option>
-            </select>
-            <button type="button" class="btn btn-primary btn-sm" onclick="updateUserRole(${u.id})">Update</button>
+            <select id="uZone-${u.id}" style="width:auto;padding:6px;"><option value="bashundhara">Bashundhara</option><option value="dhanmondi">Dhanmondi</option></select>
+            <button class="btn btn-primary btn-sm" onclick="changeUserRole(${u.id})">Update</button>
           </div>
         </td>
       </tr>`
@@ -557,39 +558,27 @@ function renderUsersAdmin() {
     .join("");
 }
 
-window.updateUserRole = async function (uid) {
-  const role = el(`userRoleSel-${uid}`).value;
-  const zone = el(`userZoneSel-${uid}`).value;
+window.changeUserRole = async function (uid) {
   const res = await authFetch(`/api/admin/users/${uid}/role`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role, zone }),
+    body: JSON.stringify({ role: el(`uRole-${uid}`).value, zone: el(`uZone-${uid}`).value }),
   });
   if (res && res.ok) {
-    showToast(`Updated user role to ${role.toUpperCase()}!`);
+    showToast("User role updated!");
     fetchData();
   }
 };
 
-function renderVouchersAdmin() {
-  const list = el("vouchersList");
-  if (!allVouchers.length) {
-    list.innerHTML = `<div class="card-compact" style="grid-column:1/-1;color:var(--muted);">No vouchers yet.</div>`;
-    return;
-  }
-  list.innerHTML = allVouchers
+function renderVouchers() {
+  el("vouchersList").innerHTML = allVouchers
     .map(
       (v) => `
       <div class="card-compact">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:18px; color:var(--primary);">${v.code}</strong>
-          <span class="badge ${v.is_active ? "badge-completed" : "badge-cancelled"}">${v.is_active ? "ACTIVE" : "INACTIVE"}</span>
-        </div>
-        <div style="margin:8px 0; font-weight:700;">
-          ${v.discount_type === "percent" ? `${v.discount_value}% OFF (max ৳${v.max_discount})` : `৳${v.discount_value} FLAT OFF`}
-        </div>
-        <div style="font-size:13px; color:var(--muted); margin-bottom:12px;">${v.description || ""}</div>
-        <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteVoucher(${v.id})">Delete Voucher</button>
+        <div style="display:flex;justify-content:space-between;"><strong>${v.code}</strong><span class="badge badge-completed">${v.used_count}/${v.usage_limit || "∞"} used</span></div>
+        <div style="font-size:13px;margin:6px 0;">${v.discount_type === "percent" ? `${v.discount_value}% (cap ৳${v.max_discount})` : `৳${v.discount_value} flat`} • Min ৳${v.min_bill || 0}</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Exp: ${v.expires_at || "None"} • ${v.description}</div>
+        <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteVoucher(${v.id})">Delete</button>
       </div>`
     )
     .join("");
@@ -603,34 +592,59 @@ window.deleteVoucher = async function (id) {
   }
 };
 
+function renderAdsAndAudit() {
+  el("adsList").innerHTML = allAds
+    .map(
+      (ad) => `
+      <div class="card-compact">
+        <div style="display:flex;justify-content:space-between;"><span class="badge badge-confirmed">${ad.badge}</span><span class="badge ${ad.is_active ? "badge-completed" : "badge-cancelled"}">${ad.is_active ? "ACTIVE" : "PAUSED"}</span></div>
+        <h4 style="margin:8px 0 4px;">${ad.title}</h4>
+        <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">${ad.subtitle}</p>
+        <div style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="toggleAd(${ad.id},${ad.is_active})">${ad.is_active ? "Pause" : "Activate"}</button><button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteAd(${ad.id})">Delete</button></div>
+      </div>`
+    )
+    .join("");
+
+  const logs = analytics.audit_logs || [];
+  el("auditLogsList").innerHTML = logs.length
+    ? logs
+        .map(
+          (l) => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
+            <strong>${l.action}</strong> on <code>${l.target_type}:${l.target_id}</code> by <strong>${l.actor_name}</strong> (${l.actor_role}) — ${l.details} <span style="color:var(--muted);">${l.created_at}</span>
+          </div>`
+        )
+        .join("")
+    : `<div style="color:var(--muted);">No audit logs yet.</div>`;
+}
+
+window.toggleAd = async function (id, curr) {
+  await authFetch(`/api/ads/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ is_active: !curr }) });
+  fetchData();
+};
+
+window.deleteAd = async function (id) {
+  await authFetch(`/api/ads/${id}`, { method: "DELETE" });
+  fetchData();
+};
+
 function switchView(view) {
   activeView = view;
-  el("viewQueue").style.display = view === "queue" ? "block" : "none";
-  el("viewShops").style.display = view === "shops" ? "block" : "none";
-  el("viewSettlements").style.display = view === "settlements" ? "block" : "none";
-  el("viewAds").style.display = view === "ads" ? "block" : "none";
-  el("viewUsers").style.display = view === "users" ? "block" : "none";
-  el("viewVouchers").style.display = view === "vouchers" ? "block" : "none";
-  el("navQueue").classList.toggle("active", view === "queue");
-  el("navShops").classList.toggle("active", view === "shops");
-  el("navSettlements").classList.toggle("active", view === "settlements");
-  el("navAds").classList.toggle("active", view === "ads");
-  el("navUsers").classList.toggle("active", view === "users");
-  el("navVouchers").classList.toggle("active", view === "vouchers");
+  const views = ["queue", "shops", "techs", "payments", "disputes", "users", "config", "ads"];
+  views.forEach((v) => {
+    const cap = v.charAt(0).toUpperCase() + v.slice(1);
+    el(`view${cap}`).style.display = v === view ? "block" : "none";
+  });
+  document.querySelectorAll(".sidebar-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === view));
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  el("navQueue").onclick = () => switchView("queue");
-  el("navShops").onclick = () => switchView("shops");
-  el("navSettlements").onclick = () => switchView("settlements");
-  el("navAds").onclick = () => switchView("ads");
-  el("navUsers").onclick = () => switchView("users");
-  el("navVouchers").onclick = () => switchView("vouchers");
-  el("closeModalBtn").onclick = closeModal;
-  el("manageModal").onclick = (e) => {
-    if (e.target === el("manageModal")) closeModal();
+  document.querySelectorAll(".sidebar-btn").forEach((b) => {
+    b.onclick = () => switchView(b.getAttribute("data-view"));
+  });
+  el("closeModalBtn").onclick = () => {
+    selectedBookingCode = null;
+    el("manageModal").classList.remove("open");
   };
-
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
     btn.onclick = () => {
       activeModalTab = btn.getAttribute("data-mtab");
@@ -638,7 +652,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (b) renderModalContent(b);
     };
   });
-
   document.querySelectorAll("#statusFilterChips .chip").forEach((chip) => {
     chip.onclick = () => {
       statusFilter = chip.getAttribute("data-status");
@@ -647,9 +660,9 @@ document.addEventListener("DOMContentLoaded", () => {
       renderQueue();
     };
   });
-
   el("searchInput").oninput = renderQueue;
   el("zoneFilter").onchange = fetchData;
+  el("refreshBtn").onclick = fetchData;
 
   el("addShopForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -671,9 +684,87 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     if (res && res.ok) {
       el("addShopForm").reset();
-      showToast("Added partner workshop with portal login!");
+      showToast("Workshop added (UNVERIFIED until Admin verifies).");
+      fetchData();
+    } else if (res) showToast((await res.json()).error, true);
+  };
+
+  el("refundForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await authFetch("/api/admin/refunds", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        booking_code: el("rfCode").value.trim(),
+        amount: Number(el("rfAmount").value || 0),
+        reason: el("rfReason").value.trim(),
+      }),
+    });
+    if (res && res.ok) {
+      el("refundForm").reset();
+      showToast("Refund record created.");
       fetchData();
     }
+  };
+
+  el("visitFeesForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await authFetch("/api/admin/settings/visit-fees", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        roadside: { car: Number(el("vfSosCar").value), bike: Number(el("vfSosBike").value) },
+        home: { car: Number(el("vfHomeCar").value), bike: Number(el("vfHomeBike").value) },
+        in_workshop: { car: Number(el("vfWsCar").value), bike: Number(el("vfWsBike").value) },
+      }),
+    });
+    if (res && res.ok) {
+      showToast("Visit fees updated!");
+      fetchData();
+    }
+  };
+
+  el("catalogForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await authFetch("/api/admin/catalog", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: el("catId").value.trim(),
+        vehicle: el("catVeh").value,
+        title: el("catTitle").value.trim(),
+        description: el("catDesc").value.trim(),
+        price: Number(el("catPrice").value || 0),
+        warranty_days: Number(el("catWarranty").value || 3),
+      }),
+    });
+    if (res && res.ok) {
+      el("catalogForm").reset();
+      showToast("Saved service catalog item!");
+      fetchData();
+    }
+  };
+
+  el("addVoucherForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await authFetch("/api/admin/vouchers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: el("vCode").value.trim(),
+        discount_type: el("vType").value,
+        discount_value: Number(el("vValue").value || 0),
+        max_discount: Number(el("vMax").value || 0),
+        usage_limit: Number(el("vLimit").value || 0),
+        expires_at: el("vExp").value,
+        description: el("vDesc").value.trim(),
+      }),
+    });
+    if (res && res.ok) {
+      el("addVoucherForm").reset();
+      showToast("Voucher created!");
+      fetchData();
+    } else if (res) showToast((await res.json()).error, true);
   };
 
   el("addAdForm").onsubmit = async (e) => {
@@ -692,40 +783,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     if (res && res.ok) {
       el("addAdForm").reset();
-      showToast("Published new home page ad!");
+      showToast("Ad published!");
       fetchData();
     }
   };
 
-  el("addVoucherForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/admin/vouchers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: el("vCode").value.trim().toUpperCase(),
-        discount_type: el("vType").value,
-        discount_value: Number(el("vValue").value || 0),
-        max_discount: Number(el("vMax").value || 0),
-        description: el("vDesc").value.trim(),
-      }),
-    });
-    if (res && res.ok) {
-      el("addVoucherForm").reset();
-      showToast("Added new promo voucher!");
-      fetchData();
-    } else if (res) {
-      const d = await res.json();
-      showToast(d.error || "Failed adding voucher.", true);
-    }
-  };
-
-  el("refreshBtn").onclick = fetchData;
   el("logoutBtn").onclick = async () => {
-    try {
-      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-    } catch (_) {}
-    redirectToLogin();
+    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    window.location.href = "/login";
   };
 
   fetchData();
