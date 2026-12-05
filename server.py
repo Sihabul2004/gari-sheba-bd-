@@ -13,9 +13,12 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from billing import (
+    approve_pending_quotation,
     compute_totals,
+    compute_voucher_discount,
     create_quotation_version,
     get_membership_benefits,
+    sync_voucher_used_count,
     validate_voucher,
 )
 from db import (
@@ -131,6 +134,41 @@ def record_status_change(conn, booking_id, from_status, to_status, actor_uid, ac
     )
 
 
+def link_customer_bookings_by_phone(conn, user_id, phone):
+    """Link any guest bookings with matching normalized phone to this customer user_id."""
+    norm = normalize_phone(phone)
+    if not user_id or not norm:
+        return
+    for r in conn.execute("SELECT id, customer_phone FROM bookings WHERE user_id IS NULL").fetchall():
+        if normalize_phone(r["customer_phone"]) == norm:
+            conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (user_id, r["id"]))
+
+
+def is_booking_customer_owner(conn, booking_row, sess=None, tracking_secret="", viewer_role=None, viewer_uid=None):
+    """Verify if the requester is the legitimate customer owner of booking_row."""
+    role = viewer_role if viewer_role is not None else (sess["role"] if sess else "public")
+    uid = viewer_uid if viewer_uid is not None else (sess.get("user_id") if sess else None)
+
+    # Workshop and Technician sessions never count as customer owners
+    if role in ("workshop", "technician"):
+        return False
+
+    if role == "customer" and uid:
+        if booking_row["user_id"] == uid:
+            return True
+        u = conn.execute("SELECT phone FROM users WHERE id = ?", (uid,)).fetchone()
+        if u and normalize_phone(u["phone"]) and normalize_phone(u["phone"]) == normalize_phone(booking_row["customer_phone"]):
+            if not booking_row["user_id"]:
+                conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (uid, booking_row["id"]))
+            return True
+
+    if role in ("public", "customer") and tracking_secret:
+        if hmac.compare_digest(str(booking_row["tracking_secret"] or ""), str(tracking_secret)):
+            return True
+
+    return False
+
+
 def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking_secret="", distance_km=None, include_details=True):
     data = dict(row)
     totals = compute_totals(
@@ -143,8 +181,9 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
         data.get("voucher_discount"),
     )
     data.update(totals)
-    data["shop_net_payout"] = max(0, totals["total"] - int(data.get("platform_commission") or 0))
+    data["approved_total"] = totals["total"]
     data["total_bill"] = totals["total"]
+    data["shop_net_payout"] = max(0, totals["total"] - int(data.get("platform_commission") or 0))
 
     if not data.get("before_photo_path") and data.get("photo_path"):
         data["before_photo_path"] = data["photo_path"]
@@ -154,13 +193,15 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
     else:
         data["maps_url"] = ""
 
-    # Strictly protect 4-digit completion OTP: ONLY customer owner sees it!
-    is_owner = (viewer_role == "customer" and viewer_uid and data.get("user_id") == viewer_uid) or (
-        tracking_secret and hmac.compare_digest(str(data.get("tracking_secret") or ""), str(tracking_secret))
+    # Strictly protect 4-digit completion OTP: ONLY customer owner sees it (never workshop/tech/admin)!
+    is_owner = is_booking_customer_owner(
+        conn,
+        row,
+        viewer_role=viewer_role,
+        viewer_uid=viewer_uid,
+        tracking_secret=tracking_secret,
     )
-    if is_owner:
-        pass
-    else:
+    if not is_owner or viewer_role in ("workshop", "technician", "admin"):
         data.pop("completion_code", None)
 
     if viewer_role != "admin" and not is_owner:
@@ -186,6 +227,7 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
     if distance_km is not None:
         data["distance_km"] = round(distance_km, 2)
 
+    pending_qv = None
     if include_details:
         qvs = conn.execute(
             "SELECT * FROM quotation_versions WHERE booking_id = ? ORDER BY version_num ASC",
@@ -197,6 +239,8 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
             items = conn.execute("SELECT * FROM quotation_items WHERE quotation_version_id = ?", (qv["id"],)).fetchall()
             q_dict["items"] = [dict(i) for i in items]
             versions.append(q_dict)
+            if q_dict.get("status") in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"):
+                pending_qv = q_dict
         data["quotation_versions"] = versions
 
         hist = conn.execute(
@@ -222,7 +266,20 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
 
         w_claims = conn.execute("SELECT * FROM warranty_claims WHERE booking_id = ? ORDER BY id DESC", (data["id"],)).fetchall()
         data["warranty_claims"] = [dict(w) for w in w_claims]
+    else:
+        pq = conn.execute(
+            """
+            SELECT * FROM quotation_versions
+            WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+            ORDER BY version_num DESC LIMIT 1
+            """,
+            (data["id"],),
+        ).fetchone()
+        if pq:
+            pending_qv = dict(pq)
 
+    data["pending_quotation"] = pending_qv
+    data["proposed_total"] = int(pending_qv["new_total"]) if pending_qv else totals["total"]
     return data
 
 
@@ -335,6 +392,23 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_json({"error": "Authorisation required."}, HTTPStatus.UNAUTHORIZED if not sess else HTTPStatus.FORBIDDEN)
         return None
 
+    def send_response(self, code, message=None):
+        self._has_cache_control = False
+        super().send_response(code, message)
+
+    def send_header(self, keyword, value):
+        if keyword.lower() == "cache-control":
+            self._has_cache_control = True
+        super().send_header(keyword, value)
+
+    def end_headers(self):
+        if not getattr(self, "_has_cache_control", False):
+            clean = urllib.parse.urlparse(self.path).path.lower()
+            if clean in ("", "/", "/login", "/workshop", "/technician", "/admin") or clean.endswith((".html", ".js", ".css")):
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+        super().end_headers()
+
     def send_json(self, payload, status=HTTPStatus.OK):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -403,9 +477,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return True
                 if sess["role"] == "technician" and sess["technician_id"] == b["assigned_technician_id"]:
                     return True
-                if sess["role"] == "customer" and sess["user_id"] == b["user_id"]:
-                    return True
-            if tracking_secret and hmac.compare_digest(str(b["tracking_secret"] or ""), str(tracking_secret)):
+            if is_booking_customer_owner(conn, b, sess=sess, tracking_secret=tracking_secret):
                 return True
         return False
 
@@ -480,6 +552,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if sess.get("user_id"):
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
                     if u:
+                        if sess["role"] == "customer":
+                            link_customer_bookings_by_phone(conn, u["id"], u["phone"])
                         user_data = sanitize_user(u)
                         vehicles = [
                             dict(v)
@@ -547,10 +621,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
                 allowed = False
-                if sess:
-                    if sess["role"] == "admin" or b["user_id"] == sess.get("user_id") or (sess["role"] == "workshop" and b["assigned_shop_id"] == sess.get("shop_id")):
-                        allowed = True
-                elif t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec):
+                if sess and (sess["role"] == "admin" or (sess["role"] == "workshop" and b["assigned_shop_id"] == sess.get("shop_id"))):
+                    allowed = True
+                elif is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
                     allowed = True
                 if not allowed:
                     return self.send_json({"error": "Not authorised to view this invoice."}, HTTPStatus.FORBIDDEN)
@@ -782,6 +855,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     (name, phone, username, hash_password(password), now_iso(), now_iso()),
                 )
                 uid = cur.lastrowid
+                link_customer_bookings_by_phone(conn, uid, phone)
                 user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
             token, csrf = self._create_session("customer", user_id=uid, username=username)
             return self.send_json_with_cookie({"user": user, "role": "customer", "csrf_token": csrf, "redirect": "/"}, token, csrf, HTTPStatus.CREATED)
@@ -810,6 +884,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     u = conn.execute("SELECT * FROM users WHERE LOWER(username) = ?", (username.lower(),)).fetchone()
                     if u and not u["is_suspended"] and verify_password(password, u["password_hash"]):
                         conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
+                        if u["role"] == "customer":
+                            link_customer_bookings_by_phone(conn, u["id"], u["phone"])
                         tech_id = None
                         if u["role"] == "technician":
                             tp = conn.execute("SELECT id FROM technician_profiles WHERE user_id = ?", (u["id"],)).fetchone()
@@ -1069,23 +1145,30 @@ class AppHandler(SimpleHTTPRequestHandler):
             code = urllib.parse.unquote(match_cancel.group(1)).upper()
             reason = str(data.get("reason", "Cancelled by customer")).strip()
             t_sec = str(data.get("tracking_secret", "")).strip()
+            if sess and sess["role"] in ("workshop", "technician"):
+                return self.send_json(
+                    {"error": f"Signed in as {sess['role']} ({sess['username']}). Switch to a Customer account or Incognito window to cancel as customer."},
+                    HTTPStatus.FORBIDDEN,
+                )
             with get_conn() as conn:
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
+                is_owner = is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec)
                 if not is_owner and (not sess or sess["role"] != "admin"):
                     return self.send_json({"error": "Not authorised to cancel this booking."}, HTTPStatus.FORBIDDEN)
                 if b["status"] in ("REPAIR_IN_PROGRESS", "COMPLETION_SUBMITTED", "COMPLETED"):
                     return self.send_json({"error": "Cannot cancel after repair work has begun."}, HTTPStatus.BAD_REQUEST)
+                old_v = conn.execute("SELECT voucher_id FROM voucher_redemptions WHERE booking_id = ?", (b["id"],)).fetchall()
+                conn.execute("DELETE FROM voucher_redemptions WHERE booking_id = ?", (b["id"],))
+                for ov in old_v:
+                    sync_voucher_used_count(conn, ov["voucher_id"])
                 conn.execute("UPDATE bookings SET status = 'CANCELLED', updated_at = ? WHERE id = ?", (now_iso(), b["id"]))
                 record_status_change(conn, b["id"], b["status"], "CANCELLED", sess.get("user_id") if sess else None, sess["role"] if sess else "customer", b["customer_name"], reason)
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])})
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
-        # ── Customer Quotation Response (Approve / Reject / Clarify) ─────────
+        # ── Customer Quotation Response (Approve w/ Consent / Reject / Clarify) ──
         match_qresp = re.match(r"^/api/bookings/([^/]+)/quote-response$", path)
         if match_qresp:
             code = urllib.parse.unquote(match_qresp.group(1)).upper()
@@ -1094,37 +1177,68 @@ class AppHandler(SimpleHTTPRequestHandler):
             t_sec = str(data.get("tracking_secret", "")).strip()
             if action not in ("approve", "reject", "clarify"):
                 return self.send_json({"error": "Action must be approve, reject, or clarify."}, HTTPStatus.BAD_REQUEST)
+            if sess and sess["role"] in ("workshop", "technician", "admin"):
+                return self.send_json(
+                    {"error": f"This browser is signed in as {sess['role']} ({sess['username']}). Please sign in as the Customer (or use an Incognito window) to confirm updated billing consent."},
+                    HTTPStatus.FORBIDDEN,
+                )
             with get_conn() as conn:
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
+                is_owner = is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec)
                 if not is_owner:
                     return self.send_json({"error": "Only the customer who owns this booking can respond to quotations."}, HTTPStatus.FORBIDDEN)
-                if b["quote_status"] != "PENDING_CUSTOMER":
-                    return self.send_json({"error": "No quotation is currently awaiting your approval."}, HTTPStatus.BAD_REQUEST)
+                if b["quote_status"] not in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"):
+                    return self.send_json({"error": "No quotation is currently awaiting your response."}, HTTPStatus.BAD_REQUEST)
 
-                t = now_iso()
-                status_map = {
-                    "approve": ("APPROVED", "QUOTE_APPROVED", "Customer approved revised quotation"),
-                    "reject": ("REJECTED", "DISPUTED" if data.get("dispute") else "INSPECTION_IN_PROGRESS", "Customer rejected revised quotation"),
-                    "clarify": ("CLARIFICATION_REQUESTED", "QUOTE_PENDING_CUSTOMER", f"Customer requested clarification: {note}"),
-                }
-                q_st, b_st, log_msg = status_map[action]
-                conn.execute(
-                    """
-                    UPDATE quotation_versions
-                    SET status = ?, customer_action_by = ?, customer_action_at = ?, customer_note = ?
-                    WHERE booking_id = ? AND version_num = ?
-                    """,
-                    (q_st, sess.get("user_id") if sess else None, t, note, b["id"], b["current_quote_version"]),
-                )
-                conn.execute("UPDATE bookings SET quote_status = ?, status = ?, updated_at = ? WHERE id = ?", (q_st, b_st, t, b["id"]))
-                record_status_change(conn, b["id"], b["status"], b_st, sess.get("user_id") if sess else None, "customer", b["customer_name"], f"{log_msg} {note}".strip())
+                if action == "approve":
+                    if not data.get("updated_consent_accepted"):
+                        return self.send_json(
+                            {"error": "Please confirm your consent to the updated billing breakdown before approving."},
+                            HTTPStatus.BAD_REQUEST,
+                        )
+                    qv = approve_pending_quotation(
+                        conn,
+                        b,
+                        actor_user_id=sess.get("user_id") if sess else b["user_id"],
+                        actor_name=b["customer_name"],
+                        note=note,
+                    )
+                    if not qv:
+                        return self.send_json({"error": "Pending quotation record not found."}, HTTPStatus.BAD_REQUEST)
+                elif action == "clarify":
+                    if not note:
+                        return self.send_json({"error": "Please write your clarification question for the workshop."}, HTTPStatus.BAD_REQUEST)
+                    t = now_iso()
+                    conn.execute(
+                        """
+                        UPDATE quotation_versions
+                        SET status = 'CLARIFICATION_REQUESTED', customer_action_by = ?, customer_action_at = ?, customer_note = ?
+                        WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+                        """,
+                        (sess.get("user_id") if sess else b["user_id"], t, note, b["id"]),
+                    )
+                    conn.execute("UPDATE bookings SET quote_status = 'CLARIFICATION_REQUESTED', status = 'QUOTE_PENDING_CUSTOMER', updated_at = ? WHERE id = ?", (t, b["id"]))
+                    record_status_change(conn, b["id"], b["status"], "QUOTE_PENDING_CUSTOMER", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Customer requested clarification: {note}")
+                else:
+                    # Reject: keep bookings' approved bill untouched; only mark the proposed version REJECTED!
+                    t = now_iso()
+                    b_st = "DISPUTED" if data.get("dispute") else "INSPECTION_IN_PROGRESS"
+                    conn.execute(
+                        """
+                        UPDATE quotation_versions
+                        SET status = 'REJECTED', customer_action_by = ?, customer_action_at = ?, customer_note = ?
+                        WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+                        """,
+                        (sess.get("user_id") if sess else b["user_id"], t, note, b["id"]),
+                    )
+                    conn.execute("UPDATE bookings SET quote_status = 'REJECTED', status = ?, updated_at = ? WHERE id = ?", (b_st, t, b["id"]))
+                    record_status_change(conn, b["id"], b["status"], b_st, sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Customer rejected revised quotation {note}".strip())
+                    log_audit(conn, sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], "QUOTATION_REJECTED", "booking", b["booking_code"], note or "Rejected revised quote")
+
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])})
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
         # ── Apply Voucher to Unpaid Booking ──────────────────────────────────
         match_voucher = re.match(r"^/api/bookings/([^/]+)/apply-voucher$", path)
@@ -1136,30 +1250,60 @@ class AppHandler(SimpleHTTPRequestHandler):
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
+                is_owner = is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec)
                 if not is_owner and (not sess or sess["role"] != "admin"):
                     return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
-                if b["payment_status"] == "VERIFIED":
-                    return self.send_json({"error": "Invoice already verified and paid."}, HTTPStatus.BAD_REQUEST)
+                if b["payment_status"] in ("PENDING_VERIFICATION", "VERIFIED"):
+                    return self.send_json({"error": "Cannot apply voucher after payment has been submitted."}, HTTPStatus.BAD_REQUEST)
 
-                sub_after_mem = max(
+                # Validate against pending quote subtotal if a revised quote is currently pending, else approved subtotal
+                pq = conn.execute(
+                    "SELECT * FROM quotation_versions WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED') ORDER BY version_num DESC LIMIT 1",
+                    (b["id"],),
+                ).fetchone()
+                approved_sub_after_mem = max(
                     0,
                     int(b["visit_fee"]) + int(b["parts_cost"]) + int(b["labor_cost"]) + int(b["inspection_charge"]) + int(b["other_charges"]) - int(b["membership_discount"] or 0),
                 )
-                v_row, disc, err = validate_voucher(conn, v_code, sub_after_mem, user_id=b["user_id"], phone=b["customer_phone"], exclude_booking_id=b["id"])
+                check_sub = approved_sub_after_mem
+                if pq:
+                    check_sub = max(
+                        approved_sub_after_mem,
+                        int(pq["visit_fee"]) + int(pq["parts_cost"]) + int(pq["labor_cost"]) + int(pq["inspection_charge"]) + int(pq["other_charges"]) - int(pq["membership_discount"] or 0),
+                    )
+
+                v_row, _, err = validate_voucher(conn, v_code, check_sub, user_id=b["user_id"], phone=b["customer_phone"], exclude_booking_id=b["id"])
                 if err:
                     return self.send_json({"error": err}, HTTPStatus.BAD_REQUEST)
 
+                approved_disc = compute_voucher_discount(v_row, approved_sub_after_mem)
+                old_reds = conn.execute("SELECT voucher_id FROM voucher_redemptions WHERE booking_id = ?", (b["id"],)).fetchall()
                 conn.execute("DELETE FROM voucher_redemptions WHERE booking_id = ?", (b["id"],))
                 conn.execute(
                     "INSERT INTO voucher_redemptions (voucher_id, user_id, phone_norm, booking_id, discount_applied, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (v_row["id"], b["user_id"], normalize_phone(b["customer_phone"]), b["id"], disc, now_iso()),
+                    (v_row["id"], b["user_id"], normalize_phone(b["customer_phone"]), b["id"], approved_disc, now_iso()),
                 )
-                conn.execute("UPDATE bookings SET voucher_code = ?, voucher_discount = ?, updated_at = ? WHERE id = ?", (v_row["code"], disc, now_iso(), b["id"]))
+                for r_old in old_reds:
+                    sync_voucher_used_count(conn, r_old["voucher_id"])
+                sync_voucher_used_count(conn, v_row["id"])
+
+                conn.execute("UPDATE bookings SET voucher_code = ?, voucher_discount = ?, updated_at = ? WHERE id = ?", (v_row["code"], approved_disc, now_iso(), b["id"]))
+
+                # Also recalculate pending quotation's voucher discount & new_total if one is awaiting approval
+                if pq:
+                    pq_sub_after_mem = max(
+                        0,
+                        int(pq["visit_fee"]) + int(pq["parts_cost"]) + int(pq["labor_cost"]) + int(pq["inspection_charge"]) + int(pq["other_charges"]) - int(pq["membership_discount"] or 0),
+                    )
+                    pq_disc = compute_voucher_discount(v_row, pq_sub_after_mem)
+                    pq_tot = compute_totals(pq["visit_fee"], pq["parts_cost"], pq["labor_cost"], pq["inspection_charge"], pq["other_charges"], pq["membership_discount"], pq_disc)
+                    conn.execute(
+                        "UPDATE quotation_versions SET voucher_discount = ?, new_total = ? WHERE id = ?",
+                        (pq_tot["voucher_discount"], pq_tot["total"], pq["id"]),
+                    )
+
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])})
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
         # ── Upload Work Photos (Customer, Workshop, Technician) ──────────────
         match_photos = re.match(r"^/api/bookings/([^/]+)/photos$", path)
@@ -1257,16 +1401,21 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "Invalid payment method."}, HTTPStatus.BAD_REQUEST)
             if method != "Cash" and len(tx_ref) < 4:
                 return self.send_json({"error": "Please enter the bKash/Nagad Transaction ID for verification."}, HTTPStatus.BAD_REQUEST)
+            if sess and sess["role"] in ("workshop", "technician"):
+                return self.send_json(
+                    {"error": f"Signed in as {sess['role']} ({sess['username']}). Switch to the Customer account to submit payment."},
+                    HTTPStatus.FORBIDDEN,
+                )
 
             with get_conn() as conn:
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
+                is_owner = is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec)
                 if not is_owner:
                     return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
+                if b["payment_status"] in ("PENDING_VERIFICATION", "VERIFIED"):
+                    return self.send_json({"error": "Payment has already been submitted for verification."}, HTTPStatus.BAD_REQUEST)
                 if b["quote_status"] in ("PENDING_CUSTOMER", "REJECTED", "CLARIFICATION_REQUESTED"):
                     return self.send_json({"error": "Please approve or resolve the quotation before paying."}, HTTPStatus.BAD_REQUEST)
                 if not b["otp_verified"]:
@@ -1274,20 +1423,19 @@ class AppHandler(SimpleHTTPRequestHandler):
 
                 totals = compute_totals(b["visit_fee"], b["parts_cost"], b["labor_cost"], b["inspection_charge"], b["other_charges"], b["membership_discount"], b["voucher_discount"])
                 t = now_iso()
-                # Honest payment state: Cash or Digital both wait Admin verification (or cash confirmed at shop & recorded as PENDING_VERIFICATION until Admin settles)
                 conn.execute(
                     """
                     INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, created_at)
                     VALUES (?, ?, ?, ?, ?, 'PENDING_VERIFICATION', ?, ?)
                     """,
-                    (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", method, tx_ref or "CASH_AT_SPOT", totals["total"], sess.get("user_id") if sess else None, t),
+                    (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", method, tx_ref or "CASH_AT_SPOT", totals["total"], sess.get("user_id") if sess else b["user_id"], t),
                 )
                 conn.execute(
                     "UPDATE bookings SET payment_method = ?, payment_status = 'PENDING_VERIFICATION', updated_at = ? WHERE id = ?",
                     (method, t, b["id"]),
                 )
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])})
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
         # ── Customer Post-Completion Rating ──────────────────────────────────
         match_rate = re.match(r"^/api/bookings/([^/]+)/rate$", path)
@@ -1302,16 +1450,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
-                if not is_owner:
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
                     return self.send_json({"error": "Only the customer can rate this service."}, HTTPStatus.FORBIDDEN)
                 if b["status"] != "COMPLETED":
                     return self.send_json({"error": "Ratings can only be submitted after booking is COMPLETED."}, HTTPStatus.BAD_REQUEST)
                 conn.execute("UPDATE bookings SET rating_score = ?, rating_comment = ?, rated_at = ? WHERE id = ?", (score, comment, now_iso(), b["id"]))
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])})
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
         # ── Customer Complaint & Warranty Claim ──────────────────────────────
         match_comp_sub = re.match(r"^/api/bookings/([^/]+)/complaints$", path)
@@ -1326,20 +1471,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
-                if not is_owner:
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
                     return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
                 conn.execute(
                     "INSERT INTO complaints (booking_id, user_id, category, description, status, created_at) VALUES (?, ?, ?, ?, 'OPEN', ?)",
-                    (b["id"], sess.get("user_id") if sess else None, cat, desc, now_iso()),
+                    (b["id"], sess.get("user_id") if sess else b["user_id"], cat, desc, now_iso()),
                 )
                 if cat == "BILLING_DISPUTE" and b["status"] != "COMPLETED":
                     conn.execute("UPDATE bookings SET status = 'DISPUTED', updated_at = ? WHERE id = ?", (now_iso(), b["id"]))
-                    record_status_change(conn, b["id"], b["status"], "DISPUTED", sess.get("user_id") if sess else None, "customer", b["customer_name"], f"Dispute opened: {desc}")
+                    record_status_change(conn, b["id"], b["status"], "DISPUTED", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Dispute opened: {desc}")
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])}, HTTPStatus.CREATED)
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])}, HTTPStatus.CREATED)
 
         match_wc_sub = re.match(r"^/api/bookings/([^/]+)/warranty-claim$", path)
         if match_wc_sub:
@@ -1352,17 +1494,14 @@ class AppHandler(SimpleHTTPRequestHandler):
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b or b["status"] != "COMPLETED":
                     return self.send_json({"error": "Warranty claims apply only to completed bookings."}, HTTPStatus.BAD_REQUEST)
-                is_owner = (sess and sess["role"] == "customer" and b["user_id"] == sess.get("user_id")) or (
-                    t_sec and hmac.compare_digest(str(b["tracking_secret"]), t_sec)
-                )
-                if not is_owner:
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
                     return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
                 conn.execute(
                     "INSERT INTO warranty_claims (booking_id, user_id, issue_description, status, created_at) VALUES (?, ?, ?, 'SUBMITTED', ?)",
-                    (b["id"], sess.get("user_id") if sess else None, desc, now_iso()),
+                    (b["id"], sess.get("user_id") if sess else b["user_id"], desc, now_iso()),
                 )
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=b["user_id"], tracking_secret=b["tracking_secret"])}, HTTPStatus.CREATED)
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])}, HTTPStatus.CREATED)
 
         # ── Workshop Portal Actions ──────────────────────────────────────────
         match_ws_acc = re.match(r"^/api/workshop/bookings/([^/]+)/accept$", path)
@@ -1453,6 +1592,34 @@ class AppHandler(SimpleHTTPRequestHandler):
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 
+        # ── Workshop Confirm Initial Estimate (No Extra Charge) ──────────────
+        match_ws_conf = re.match(r"^/api/workshop/bookings/([^/]+)/confirm-estimate$", path)
+        if match_ws_conf:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_conf.group(1)).upper()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b or b["assigned_shop_id"] != s["shop_id"]:
+                    return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                if b["status"] in TERMINAL_STATUSES or b["payment_status"] == "VERIFIED":
+                    return self.send_json({"error": "Booking is already closed or paid."}, HTTPStatus.BAD_REQUEST)
+                if b["quote_status"] == "PENDING_CUSTOMER":
+                    return self.send_json({"error": "A revised quotation is currently awaiting customer consent."}, HTTPStatus.BAD_REQUEST)
+                t = now_iso()
+                conn.execute(
+                    "UPDATE quotation_versions SET status = 'APPROVED' WHERE booking_id = ? AND version_num = 1 AND status = 'ESTIMATE'",
+                    (b["id"],),
+                )
+                next_st = "QUOTE_APPROVED" if b["status"] in ("ACCEPTED", "TECHNICIAN_ASSIGNED", "EN_ROUTE", "ARRIVED", "INSPECTION_IN_PROGRESS") else b["status"]
+                conn.execute("UPDATE bookings SET quote_status = 'APPROVED', status = ?, updated_at = ? WHERE id = ?", (next_st, t, b["id"]))
+                if next_st != b["status"]:
+                    record_status_change(conn, b["id"], b["status"], next_st, s["user_id"], "workshop", s["username"], "Workshop confirmed initial estimate with no extra charges")
+                log_audit(conn, s["user_id"], "workshop", s["username"], "ESTIMATE_CONFIRMED", "booking", code, "Confirmed initial estimate")
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
+
         # ── Workshop Propose / Revise Quotation ──────────────────────────────
         match_ws_quote = re.match(r"^/api/workshop/bookings/([^/]+)/quotations$", path)
         if match_ws_quote:
@@ -1467,6 +1634,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b or b["assigned_shop_id"] != s["shop_id"]:
                     return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                if b["status"] in TERMINAL_STATUSES or b["payment_status"] in ("PENDING_VERIFICATION", "VERIFIED"):
+                    return self.send_json({"error": "Cannot revise billing after order is completed, cancelled, or payment submitted."}, HTTPStatus.BAD_REQUEST)
                 create_quotation_version(
                     conn,
                     b,
@@ -1843,6 +2012,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 p = conn.execute("SELECT * FROM payments WHERE id = ?", (pid,)).fetchone()
                 if not p:
                     return self.send_json({"error": "Payment record not found."}, HTTPStatus.NOT_FOUND)
+                if p["status"] == new_st:
+                    return self.send_json({"payment": dict(p)})
                 b = conn.execute("SELECT * FROM bookings WHERE id = ?", (p["booking_id"],)).fetchone()
                 t = now_iso()
                 conn.execute("UPDATE payments SET status = ?, verified_by_admin_id = ?, verification_note = ?, verified_at = ? WHERE id = ?", (new_st, s.get("user_id"), note, t, pid))

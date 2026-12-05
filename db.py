@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import hmac
 import io
@@ -131,11 +132,19 @@ def normalize_phone(phone):
     return re.sub(r"\D", "", str(phone or ""))[-10:]
 
 
+@contextlib.contextmanager
 def get_conn():
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def ensure_columns(conn, table_name, columns):
@@ -384,6 +393,7 @@ def init_db():
                 customer_action_by INTEGER,
                 customer_action_at TEXT DEFAULT '',
                 customer_note TEXT DEFAULT '',
+                customer_consent_accepted INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
@@ -581,6 +591,9 @@ def init_db():
             ("rating_comment", "TEXT DEFAULT ''"),
             ("rated_at", "TEXT DEFAULT ''"),
             ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
+        ])
+        ensure_columns(conn, "quotation_versions", [
+            ("customer_consent_accepted", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "vouchers", [
             ("usage_limit", "INTEGER NOT NULL DEFAULT 0"),
@@ -782,6 +795,25 @@ def init_db():
                         b["created_at"],
                     ),
                 )
+            elif updates.get("quote_status", b["quote_status"]) in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED", "REJECTED"):
+                last_approved = conn.execute(
+                    "SELECT * FROM quotation_versions WHERE booking_id = ? AND status IN ('APPROVED', 'ADMIN_CORRECTION', 'ESTIMATE') ORDER BY version_num DESC LIMIT 1",
+                    (b["id"],),
+                ).fetchone()
+                if last_approved:
+                    conn.execute(
+                        """
+                        UPDATE bookings
+                        SET visit_fee = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
+                            membership_discount = ?, voucher_discount = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            last_approved["visit_fee"], last_approved["parts_cost"], last_approved["labor_cost"],
+                            last_approved["inspection_charge"], last_approved["other_charges"],
+                            last_approved["membership_discount"], last_approved["voucher_discount"], b["id"],
+                        ),
+                    )
 
             # Ensure initial status history exists
             if not conn.execute("SELECT id FROM booking_status_history WHERE booking_id = ?", (b["id"],)).fetchone():

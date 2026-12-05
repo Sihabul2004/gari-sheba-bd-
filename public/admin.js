@@ -16,6 +16,10 @@ let activeModalTab = "dispatch";
 
 const el = (id) => document.getElementById(id);
 
+function badgeClass(st) {
+  return `badge badge-${st || "pending"}`;
+}
+
 function getCsrf() {
   const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
@@ -42,7 +46,12 @@ function showToast(msg, isError = false) {
   setTimeout(() => (box.style.display = "none"), 4000);
 }
 
-async function fetchData() {
+async function fetchData(fromPoll = false) {
+  if (fromPoll && document.hidden) return;
+  // Do not interrupt Admin if typing in an input/select/textarea during background poll
+  if (fromPoll && document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.id !== "searchInput") {
+    return;
+  }
   const zone = el("zoneFilter").value;
   const q = zone ? `?zone=${encodeURIComponent(zone)}` : "";
   const [shopsR, bookR, techR, adsR, usersR, vouR, payR, compR, claimR, anaR, catR] = await Promise.all([
@@ -74,7 +83,7 @@ async function fetchData() {
   allComplaints = compR && compR.ok ? (await compR.json()).complaints || [] : [];
   allClaims = claimR && claimR.ok ? (await claimR.json()).claims || [] : [];
   analytics = anaR && anaR.ok ? await anaR.json() : {};
-  if (catR.ok) {
+  if (catR.ok && !fromPoll) {
     const cd = await catR.json();
     const vf = cd.visit_fees || {};
     el("vfSosCar").value = vf.roadside?.car ?? 600;
@@ -131,17 +140,24 @@ function renderQueue() {
   }
   tb.innerHTML = filtered
     .map(
-      (b) => `
+      (b) => {
+        const pq = b.pending_quotation;
+        return `
       <tr>
         <td><strong>${b.booking_code}</strong><div style="font-size:11.5px;color:var(--muted);">OTP ${b.otp_verified ? "Verified ✓" : "Pending"}</div></td>
         <td><strong>${b.customer_name}</strong><div style="font-size:12px;">${b.customer_phone}</div></td>
         <td><div style="font-weight:600;text-transform:capitalize;">${b.zone}</div><div style="font-size:12px;color:var(--muted);">${b.service_mode}</div></td>
         <td><div>${b.issue_category}</div><div style="font-size:12px;color:var(--muted);">${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}</div></td>
         <td>${b.assigned_shop ? `<strong>${b.assigned_shop.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${b.assigned_technician?.name || b.assigned_mechanic_name || "No tech"}</div>` : `<span style="color:var(--amber);">Unassigned</span>`}</td>
-        <td><strong>৳${b.total_bill}</strong><div style="font-size:11.5px;color:var(--muted);">V${b.current_quote_version} (${b.quote_status}) • ${b.payment_status}</div></td>
-        <td><span class="badge badge-confirmed">${b.status}</span></td>
+        <td>
+          <strong>Approved: ৳${b.total_bill}</strong>
+          ${pq ? `<div style="font-size:11.5px;font-weight:700;color:#c2410c;">⏳ Pending V${pq.version_num}: ৳${pq.new_total}</div>` : ""}
+          <div style="font-size:11.5px;color:var(--muted);">V${b.current_quote_version} (${b.quote_status}) • ${b.payment_status}</div>
+        </td>
+        <td><span class="${badgeClass(b.status)}">${b.status}</span></td>
         <td><button type="button" class="btn btn-dark btn-sm" onclick="openBookingModal('${b.booking_code}')">Manage</button></td>
-      </tr>`
+      </tr>`;
+      }
     )
     .join("");
 }
@@ -158,6 +174,7 @@ window.openBookingModal = function (code, tab = "dispatch") {
 function renderModalContent(b) {
   el("modalTitle").textContent = b.booking_code;
   el("modalBadge").textContent = b.status;
+  el("modalBadge").className = badgeClass(b.status);
   el("modalSubtitle").textContent = `${b.customer_name} (${b.customer_phone}) • ${b.zone.toUpperCase()} • ${b.service_mode}`;
 
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
@@ -195,7 +212,10 @@ function renderModalContent(b) {
           <div><strong>Address:</strong> ${b.address_text}</div>
           <div><strong>Findings:</strong> ${b.inspection_findings || "-"}</div>
           <div><strong>Extra Issues:</strong> ${b.additional_problems || "-"}</div>
-          <div style="margin-top:8px;"><a href="tel:${b.customer_phone}" class="btn btn-outline btn-sm">📞 Call Customer</a></div>
+          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="tel:${b.customer_phone}" class="btn btn-outline btn-sm">📞 Call Customer</a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyBanglaDispatch('${b.booking_code}')">📋 Copy Bangla Summary</button>
+          </div>
         </div>
         <div>
           <div class="form-group"><label class="form-label">Manual Shop Dispatch</label><select id="mShopId">${shopOpts}</select></div>
@@ -216,23 +236,35 @@ function renderModalContent(b) {
       </div>
     `;
   } else if (activeModalTab === "quote") {
+    const pq = b.pending_quotation;
     const qHist = (b.quotation_versions || [])
       .map(
         (q) => `<div style="font-size:12px; padding:5px 0; border-bottom:1px dashed var(--border);">
-          <strong>V${q.version_num}</strong>: ৳${q.previous_total} → <strong>৳${q.new_total}</strong> (${q.status}) • <em>${q.reason}</em> (${q.created_by_role}, ${q.created_at.slice(0, 16)})
+          <strong>V${q.version_num}</strong>: ৳${q.previous_total} → <strong>৳${q.new_total}</strong>
+          <span class="${badgeClass(q.status)}">${q.status}</span> • <em>${q.reason}</em> (${q.created_by_role}, ${q.created_at.slice(0, 16)})
+          ${q.customer_consent_accepted ? `<span style="color:var(--teal); font-weight:700;">✓ Customer Consent Confirmed</span>` : ""}
+          ${q.customer_note ? `<div style="color:#1e40af; margin-top:2px;">💬 Customer Note: "${q.customer_note}"</div>` : ""}
         </div>`
       )
       .join("");
 
     el("modalBody").innerHTML = `
-      <div class="notice-box notice-info">Admin bill corrections always append a new <strong>ADMIN_CORRECTION</strong> quotation version and audit log without deleting history.</div>
+      ${
+        pq
+          ? `<div class="notice-box notice-warn">
+              ⏳ <strong>Pending Workshop Quotation V${pq.version_num}: ৳${pq.new_total}</strong> (Parts: ৳${pq.parts_cost}, Labor: ৳${pq.labor_cost}, Inspection: ৳${pq.inspection_charge || 0}, Other: ৳${pq.other_charges || 0})<br/>
+              Reason: <em>"${pq.reason}"</em> — Currently awaiting Customer's Updated Consent! Approved bill stays at <strong>৳${b.total_bill}</strong> until approved (or Admin override below).
+            </div>`
+          : ""
+      }
+      <div class="notice-box notice-info">Admin bill corrections immediately apply an authoritative <strong>ADMIN_CORRECTION</strong> quotation version and audit log without deleting history.</div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Parts Cost (৳)</label><input type="number" id="mParts" value="${b.parts_cost}" min="0" /></div>
-        <div class="form-group"><label class="form-label">Labor Cost (৳)</label><input type="number" id="mLabor" value="${b.labor_cost}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Parts Cost (৳)</label><input type="number" id="mParts" value="${pq ? pq.parts_cost : b.parts_cost}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Labor Cost (৳)</label><input type="number" id="mLabor" value="${pq ? pq.labor_cost : b.labor_cost}" min="0" /></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Inspection Charge (৳)</label><input type="number" id="mInsp" value="${b.inspection_charge || 0}" min="0" /></div>
-        <div class="form-group"><label class="form-label">Other Charges (৳)</label><input type="number" id="mOther" value="${b.other_charges || 0}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Inspection Charge (৳)</label><input type="number" id="mInsp" value="${pq ? pq.inspection_charge || 0 : b.inspection_charge || 0}" min="0" /></div>
+        <div class="form-group"><label class="form-label">Other Charges (৳)</label><input type="number" id="mOther" value="${pq ? pq.other_charges || 0 : b.other_charges || 0}" min="0" /></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Platform Commission (৳)</label><input type="number" id="mComm" value="${b.platform_commission || 0}" min="0" /></div>
@@ -240,7 +272,7 @@ function renderModalContent(b) {
       </div>
       <button type="button" class="btn btn-primary btn-sm" onclick="submitAdminCorrection('${b.booking_code}')">Record Audited Bill Correction</button>
       <div class="card-compact" style="background:var(--bg); margin-top:14px;">
-        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Quotation Version History (Total: ৳${b.total_bill})</div>
+        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Quotation Version History (Approved Total: ৳${b.total_bill})</div>
         ${qHist}
       </div>
     `;
@@ -266,6 +298,29 @@ function renderModalContent(b) {
     `;
   }
 }
+
+window.copyBanglaDispatch = async function (code) {
+  const b = allBookings.find((x) => x.booking_code === code);
+  if (!b) return;
+  const pq = b.pending_quotation;
+  const txt = [
+    `🔧 *Mech Dispatch — ${b.booking_code}*`,
+    `কাস্টমার: ${b.customer_name} (${b.customer_phone})`,
+    `যানবাহন: ${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}`,
+    `সমস্যা: ${b.issue_category}`,
+    `ঠিকানা: ${b.address_text} (${b.zone.toUpperCase()})`,
+    b.maps_url ? `লোকেশন পিন: ${b.maps_url}` : "",
+    `অনুমোদিত বিল: ৳${b.total_bill}${pq ? ` (সংশোধিত প্রস্তাব V${pq.version_num}: ৳${pq.new_total} — কাস্টমার অনুমোদনের অপেক্ষায়)` : ""}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast(`Copied Bangla WhatsApp summary for ${code}!`);
+  } catch {
+    prompt("Copy Bangla Dispatch Summary:", txt);
+  }
+};
 
 window.saveDispatch = async function (code) {
   const res = await authFetch(`/api/bookings/${encodeURIComponent(code)}`, {
@@ -661,8 +716,8 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   });
   el("searchInput").oninput = renderQueue;
-  el("zoneFilter").onchange = fetchData;
-  el("refreshBtn").onclick = fetchData;
+  el("zoneFilter").onchange = () => fetchData(false);
+  el("refreshBtn").onclick = () => fetchData(false);
 
   el("addShopForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -755,6 +810,8 @@ document.addEventListener("DOMContentLoaded", () => {
         discount_type: el("vType").value,
         discount_value: Number(el("vValue").value || 0),
         max_discount: Number(el("vMax").value || 0),
+        min_bill: Number(el("vMinBill")?.value || 0),
+        per_user_limit: Number(el("vPerUser")?.value || 1),
         usage_limit: Number(el("vLimit").value || 0),
         expires_at: el("vExp").value,
         description: el("vDesc").value.trim(),
@@ -793,5 +850,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.location.href = "/login";
   };
 
-  fetchData();
+  window.addEventListener("focus", () => fetchData(true));
+  fetchData(false);
+  setInterval(() => fetchData(true), 8000);
 });

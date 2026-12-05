@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 from db import DEFAULT_MEMBERSHIP_PLANS, get_setting, log_audit, normalize_phone, now_iso
 
@@ -13,8 +12,10 @@ def compute_totals(visit_fee, parts_cost, labor_cost, inspection_charge, other_c
     md = max(0, int(membership_discount or 0))
     vd = max(0, int(voucher_discount or 0))
     subtotal = vf + pc + lc + ic + oc
-    total_discounts = min(subtotal, md + vd)
-    total = max(0, subtotal - total_discounts)
+    applied_mem = min(subtotal, md)
+    remaining_after_mem = max(0, subtotal - applied_mem)
+    applied_vou = min(remaining_after_mem, vd)
+    total = max(0, subtotal - applied_mem - applied_vou)
     return {
         "visit_fee": vf,
         "parts_cost": pc,
@@ -22,14 +23,16 @@ def compute_totals(visit_fee, parts_cost, labor_cost, inspection_charge, other_c
         "inspection_charge": ic,
         "other_charges": oc,
         "subtotal": subtotal,
-        "membership_discount": min(subtotal, md),
-        "voucher_discount": max(0, total_discounts - min(subtotal, md)),
+        "membership_discount": applied_mem,
+        "voucher_discount": applied_vou,
         "total": total,
     }
 
 
 def compute_voucher_discount(voucher_row, eligible_amount):
     if not voucher_row or not voucher_row["is_active"] or eligible_amount <= 0:
+        return 0
+    if eligible_amount < int(voucher_row["min_bill"] or 0):
         return 0
     if voucher_row["discount_type"] == "percent":
         disc = round(eligible_amount * (int(voucher_row["discount_value"]) / 100.0))
@@ -38,6 +41,13 @@ def compute_voucher_discount(voucher_row, eligible_amount):
             disc = min(disc, max_d)
         return min(eligible_amount, max(0, disc))
     return min(eligible_amount, max(0, int(voucher_row["discount_value"])))
+
+
+def sync_voucher_used_count(conn, voucher_id):
+    if not voucher_id:
+        return
+    cnt = conn.execute("SELECT COUNT(*) FROM voucher_redemptions WHERE voucher_id = ?", (voucher_id,)).fetchone()[0]
+    conn.execute("UPDATE vouchers SET used_count = ? WHERE id = ?", (cnt, voucher_id))
 
 
 def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booking_id=None):
@@ -87,6 +97,22 @@ def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booki
 
     disc = compute_voucher_discount(v, subtotal)
     return v, disc, ""
+
+
+def compute_membership_labor_discount(conn, user_id, labor_and_service_cost, fallback_discount=0):
+    """Recalculate labor discount for active member when labor cost changes."""
+    if not user_id:
+        return max(0, int(fallback_discount or 0))
+    u = conn.execute("SELECT membership_plan, membership_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not u:
+        return max(0, int(fallback_discount or 0))
+    plan_id = u["membership_plan"] or "free"
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < datetime.now().strftime("%Y-%m-%d"):
+        plan_id = "free"
+    plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
+    discount_pct = int(plan_cfg.get("discount_pct", 0))
+    return round(max(0, int(labor_and_service_cost or 0)) * (discount_pct / 100.0)) if discount_pct > 0 else 0
 
 
 def get_membership_benefits(conn, user_id, base_visit_fee, labor_and_service_cost):
@@ -149,37 +175,63 @@ def create_quotation_version(
     items=None,
     is_admin_correction=False,
 ):
-    """Append an immutable quotation version + line items and update current booking pricing."""
-    previous_total = (
-        int(booking_row["visit_fee"] or 0)
-        + int(booking_row["parts_cost"] or 0)
-        + int(booking_row["labor_cost"] or 0)
-        + int(booking_row["inspection_charge"] or 0)
-        + int(booking_row["other_charges"] or 0)
-        - int(booking_row["membership_discount"] or 0)
-        - int(booking_row["voucher_discount"] or 0)
+    """
+    Append an immutable quotation version + line items.
+    - Workshop proposals stay in quotation_versions as PENDING_CUSTOMER without overwriting
+      the customer's currently approved bill on bookings until explicit customer consent!
+    - Admin audited corrections apply immediately and supersede any pending workshop quote.
+    """
+    approved_totals = compute_totals(
+        booking_row["visit_fee"],
+        booking_row["parts_cost"],
+        booking_row["labor_cost"],
+        booking_row["inspection_charge"],
+        booking_row["other_charges"],
+        booking_row["membership_discount"],
+        booking_row["voucher_discount"],
     )
-    previous_total = max(0, previous_total)
+    previous_total = approved_totals["total"]
 
     visit_fee = int(booking_row["visit_fee"] or 0)
-    mem_disc = int(booking_row["membership_discount"] or 0)
+    pc = max(0, int(parts_cost or 0))
+    lc = max(0, int(labor_cost or 0))
+    ic = max(0, int(inspection_charge or 0))
+    oc = max(0, int(other_charges or 0))
 
-    # Recalculate voucher discount if a voucher is currently attached
+    mem_disc = compute_membership_labor_discount(
+        conn,
+        booking_row["user_id"],
+        lc,
+        fallback_discount=booking_row["membership_discount"],
+    )
+
     voucher_disc = int(booking_row["voucher_discount"] or 0)
     if booking_row["voucher_code"]:
         v_row = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ?", (booking_row["voucher_code"].upper(),)).fetchone()
         if v_row:
-            sub_before_v = max(0, visit_fee + int(parts_cost) + int(labor_cost) + int(inspection_charge) + int(other_charges) - mem_disc)
+            sub_before_v = max(0, visit_fee + pc + lc + ic + oc - mem_disc)
             voucher_disc = compute_voucher_discount(v_row, sub_before_v)
+        else:
+            voucher_disc = 0
 
     totals = compute_totals(
         visit_fee=visit_fee,
-        parts_cost=parts_cost,
-        labor_cost=labor_cost,
-        inspection_charge=inspection_charge,
-        other_charges=other_charges,
+        parts_cost=pc,
+        labor_cost=lc,
+        inspection_charge=ic,
+        other_charges=oc,
         membership_discount=mem_disc,
         voucher_discount=voucher_disc,
+    )
+
+    # Supersede any prior unapproved quote versions so only one version is pending at a time
+    conn.execute(
+        """
+        UPDATE quotation_versions
+        SET status = 'SUPERSEDED'
+        WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+        """,
+        (booking_row["id"],),
     )
 
     last_ver = conn.execute(
@@ -194,8 +246,9 @@ def create_quotation_version(
         """
         INSERT INTO quotation_versions
         (booking_id, version_num, previous_total, visit_fee, parts_cost, labor_cost, inspection_charge, other_charges,
-         membership_discount, voucher_discount, new_total, reason, status, created_by_user_id, created_by_role, created_by_name, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         membership_discount, voucher_discount, new_total, reason, status, created_by_user_id, created_by_role,
+         created_by_name, customer_consent_accepted, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             booking_row["id"],
@@ -214,12 +267,12 @@ def create_quotation_version(
             actor_user_id,
             actor_role,
             actor_name,
+            1 if is_admin_correction else 0,
             t,
         ),
     )
     qv_id = cur.lastrowid
 
-    # Save structured line items
     line_items = items if isinstance(items, list) and items else []
     if not line_items:
         if totals["visit_fee"] > 0:
@@ -244,31 +297,47 @@ def create_quotation_version(
             ),
         )
 
-    # Update booking snapshot & status (if not an admin silent adjustment on completed order)
-    new_booking_status = booking_row["status"] if is_admin_correction else "QUOTE_PENDING_CUSTOMER"
-    new_quote_status = q_status
-
-    conn.execute(
-        """
-        UPDATE bookings
-        SET current_quote_version = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
-            voucher_discount = ?, quote_note = ?, quote_status = ?, status = ?, updated_at = ?
-        WHERE id = ?
-        """,
-        (
-            next_ver,
-            totals["parts_cost"],
-            totals["labor_cost"],
-            totals["inspection_charge"],
-            totals["other_charges"],
-            totals["voucher_discount"],
-            reason,
-            new_quote_status,
-            new_booking_status,
-            t,
-            booking_row["id"],
-        ),
-    )
+    if is_admin_correction:
+        new_booking_status = (
+            "QUOTE_APPROVED" if booking_row["status"] == "QUOTE_PENDING_CUSTOMER" else booking_row["status"]
+        )
+        conn.execute(
+            """
+            UPDATE bookings
+            SET current_quote_version = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
+                membership_discount = ?, voucher_discount = ?, quote_note = ?, quote_status = 'APPROVED', status = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                next_ver,
+                totals["parts_cost"],
+                totals["labor_cost"],
+                totals["inspection_charge"],
+                totals["other_charges"],
+                totals["membership_discount"],
+                totals["voucher_discount"],
+                reason,
+                new_booking_status,
+                t,
+                booking_row["id"],
+            ),
+        )
+        if booking_row["voucher_code"]:
+            conn.execute(
+                "UPDATE voucher_redemptions SET discount_applied = ? WHERE booking_id = ?",
+                (totals["voucher_discount"], booking_row["id"]),
+            )
+    else:
+        # Keep bookings' approved cost fields untouched until customer confirms updated consent!
+        new_booking_status = "QUOTE_PENDING_CUSTOMER"
+        conn.execute(
+            """
+            UPDATE bookings
+            SET current_quote_version = ?, quote_note = ?, quote_status = 'PENDING_CUSTOMER', status = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (next_ver, reason, new_booking_status, t, booking_row["id"]),
+        )
 
     if new_booking_status != booking_row["status"]:
         conn.execute(
@@ -290,3 +359,83 @@ def create_quotation_version(
         f"V{next_ver}: ৳{previous_total} -> ৳{totals['total']} | Reason: {reason}",
     )
     return next_ver, totals
+
+
+def approve_pending_quotation(conn, booking_row, actor_user_id, actor_name, note=""):
+    """Promote the pending workshop quotation onto bookings after explicit customer consent."""
+    qv = conn.execute(
+        """
+        SELECT * FROM quotation_versions
+        WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+        ORDER BY version_num DESC LIMIT 1
+        """,
+        (booking_row["id"],),
+    ).fetchone()
+    if not qv:
+        return None
+
+    t = now_iso()
+    conn.execute(
+        """
+        UPDATE quotation_versions
+        SET status = 'APPROVED', customer_consent_accepted = 1, customer_action_by = ?, customer_action_at = ?, customer_note = ?
+        WHERE id = ?
+        """,
+        (actor_user_id, t, note, qv["id"]),
+    )
+
+    next_status = "CUSTOMER_CONFIRMATION_PENDING" if booking_row["otp_verified"] else "QUOTE_APPROVED"
+    conn.execute(
+        """
+        UPDATE bookings
+        SET current_quote_version = ?, visit_fee = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
+            membership_discount = ?, voucher_discount = ?, quote_note = ?, quote_status = 'APPROVED', status = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            qv["version_num"],
+            qv["visit_fee"],
+            qv["parts_cost"],
+            qv["labor_cost"],
+            qv["inspection_charge"],
+            qv["other_charges"],
+            qv["membership_discount"],
+            qv["voucher_discount"],
+            qv["reason"],
+            next_status,
+            t,
+            booking_row["id"],
+        ),
+    )
+    if booking_row["voucher_code"]:
+        conn.execute(
+            "UPDATE voucher_redemptions SET discount_applied = ? WHERE booking_id = ?",
+            (qv["voucher_discount"], booking_row["id"]),
+        )
+
+    conn.execute(
+        """
+        INSERT INTO booking_status_history (booking_id, from_status, to_status, changed_by_user_id, changed_by_role, changed_by_name, note, created_at)
+        VALUES (?, ?, ?, ?, 'customer', ?, ?, ?)
+        """,
+        (
+            booking_row["id"],
+            booking_row["status"],
+            next_status,
+            actor_user_id,
+            actor_name,
+            f"Customer confirmed updated billing consent for V{qv['version_num']} (৳{qv['new_total']}) {note}".strip(),
+            t,
+        ),
+    )
+    log_audit(
+        conn,
+        actor_user_id,
+        "customer",
+        actor_name,
+        "QUOTATION_CONSENT_APPROVED",
+        "booking",
+        booking_row["booking_code"],
+        f"Approved V{qv['version_num']} total ৳{qv['new_total']}",
+    )
+    return qv

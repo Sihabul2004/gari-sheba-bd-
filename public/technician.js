@@ -1,5 +1,9 @@
-let tState = { lang: "bn", technician: null, shop: null, jobs: [] };
+let tState = { lang: "bn", technician: null, shop: null, jobs: [], lastSig: "" };
 const el = (id) => document.getElementById(id);
+
+function badgeClass(st) {
+  return `badge badge-${st || "pending"}`;
+}
 
 function getCsrf() {
   const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
@@ -47,7 +51,17 @@ function compressFile(file) {
   });
 }
 
-function renderTech() {
+function hasTechActiveFocus() {
+  const wrap = el("techJobsList");
+  if (!wrap) return false;
+  if (document.activeElement && wrap.contains(document.activeElement)) return true;
+  for (const fi of wrap.querySelectorAll('input[type="file"]')) {
+    if (fi.files && fi.files.length > 0) return true;
+  }
+  return false;
+}
+
+function renderTech(fromPoll = false) {
   const bn = tState.lang === "bn";
   const t = tState.technician;
   const sh = tState.shop;
@@ -68,6 +82,24 @@ function renderTech() {
     `;
   }
 
+  const sig =
+    tState.lang +
+    "|" +
+    JSON.stringify(
+      tState.jobs.map((b) => [
+        b.booking_code,
+        b.status,
+        b.quote_status,
+        b.total_bill,
+        b.proposed_total,
+        b.otp_verified,
+        b.before_photo_path,
+        b.after_photo_path,
+      ])
+    );
+  if (fromPoll && (sig === tState.lastSig || hasTechActiveFocus())) return;
+  tState.lastSig = sig;
+
   if (!tState.jobs.length) {
     el("techJobsList").innerHTML = `<div class="card-compact" style="text-align:center; color:var(--muted); padding:28px;">${
       bn ? "আপনার জন্য এখনো কোনো কাজ নির্ধারিত হয়নি।" : "No jobs assigned to you yet."
@@ -78,25 +110,27 @@ function renderTech() {
   el("techJobsList").innerHTML = tState.jobs
     .map((b) => {
       const qPending = b.quote_status === "PENDING_CUSTOMER" || b.quote_status === "REJECTED" || b.quote_status === "CLARIFICATION_REQUESTED";
+      const pq = b.pending_quotation;
       return `
       <div class="card-compact">
         <div style="display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:12px;">
           <div>
             <strong style="font-size:18px;">${b.booking_code}</strong>
-            <span class="badge badge-confirmed" style="margin-left:6px;">${b.status}</span>
+            <span class="${badgeClass(b.status)}" style="margin-left:6px;">${b.status}</span>
             <div style="font-size:13.5px; margin-top:4px;"><strong>${b.customer_name}</strong> • <a href="tel:${b.customer_phone}" style="color:var(--blue); font-weight:700;">📞 ${b.customer_phone}</a></div>
             <div style="font-size:13px;">${b.vehicle_type.toUpperCase()} ${b.vehicle_model ? `(${b.vehicle_model})` : ""} • <strong>${b.issue_category}</strong></div>
             <div style="font-size:12.5px; color:var(--muted);">📍 ${b.address_text} ${b.maps_url ? `• <a href="${b.maps_url}" target="_blank" style="color:var(--blue);">🗺️ Map</a>` : ""}</div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:12px; color:var(--muted);">${bn ? "কোটেশন স্ট্যাটাস" : "Quote Status"}</div>
-            <span class="badge ${b.quote_status === "APPROVED" ? "badge-completed" : "badge-pending"}">${b.quote_status}</span>
+            <div style="font-size:12px; color:var(--muted);">${bn ? "অনুমোদিত বিল" : "Approved Bill"}: <strong>৳${b.total_bill}</strong></div>
+            ${pq ? `<div style="font-size:12px; color:#c2410c; font-weight:700;">Pending V${pq.version_num}: ৳${pq.new_total}</div>` : ""}
+            <span class="${badgeClass(b.quote_status)}">${b.quote_status}</span>
           </div>
         </div>
 
         ${
           qPending
-            ? `<div class="notice-box notice-warn">${bn ? "⚠️ কাস্টমার সংশোধিত বিল অনুমোদন না করা পর্যন্ত অতিরিক্ত কাজ শুরু করবেন না।" : "⚠️ Do not begin additional chargeable repair until customer approves quotation."}</div>`
+            ? `<div class="notice-box notice-warn">${bn ? "⚠️ কাস্টমার সংশোধিত বিল অনুমোদন না করা পর্যন্ত অতিরিক্ত কাজ শুরু করবেন না।" : "⚠️ Do not begin additional chargeable repair until customer approves the updated quotation."}</div>`
             : ""
         }
 
@@ -110,7 +144,7 @@ function renderTech() {
               <button type="button" class="btn btn-primary btn-sm" onclick="setTechStatus('${b.booking_code}','REPAIR_IN_PROGRESS')" ${qPending ? "disabled" : ""}>${bn ? "মেরামত শুরু" : "Start Repair"}</button>
             </div>
             <textarea id="tFind-${b.booking_code}" rows="2" placeholder="${bn ? "গাড়ির অবস্থা ও সমস্যা লিখুন..." : "Inspection findings..."}">${b.inspection_findings || ""}</textarea>
-            <input type="text" id="tExtra-${b.booking_code}" value="${b.additional_problems || ""}" placeholder="${bn ? "অতিরিক্ত সমস্যা থাকলে লিখুন..." : "Additional problems found..."}" style="margin-top:6px;" />
+            <input type="text" id="tExtra-${b.booking_code}" value="${(b.additional_problems || "").replace(/"/g, "&quot;")}" placeholder="${bn ? "অতিরিক্ত সমস্যা থাকলে লিখুন..." : "Additional problems found..."}" style="margin-top:6px;" />
             <button type="button" class="btn btn-dark btn-sm" style="margin-top:8px;" onclick="saveInspection('${b.booking_code}')">${bn ? "পরিদর্শন নোট সেভ করুন" : "Save Findings"}</button>
           </div>
 
@@ -130,13 +164,17 @@ function renderTech() {
             </div>
             <button type="button" class="btn btn-outline btn-sm" onclick="uploadTechPhotos('${b.booking_code}')">${bn ? "ছবি আপলোড করুন" : "Upload Photos"}</button>
 
-            <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
-              <div style="font-size:12px; font-weight:700; margin-bottom:6px;">${bn ? "কাস্টমারের ৪-ডিজিট OTP কোড দিয়ে কাজ শেষ করুন:" : "Enter Customer's 4-Digit OTP to Submit Completion:"}</div>
-              <div style="display:flex; gap:8px;">
-                <input type="text" maxlength="4" id="tOtp-${b.booking_code}" placeholder="OTP" style="max-width:110px; padding:7px 10px;" />
-                <button type="button" class="btn btn-primary btn-sm" onclick="submitTechCompletion('${b.booking_code}')">${bn ? "কাজ সম্পন্ন জমা দিন" : "Submit Completion"}</button>
-              </div>
-            </div>
+            ${
+              !b.otp_verified && b.status !== "COMPLETED"
+                ? `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
+                    <div style="font-size:12px; font-weight:700; margin-bottom:6px;">${bn ? "কাস্টমারের ৪-ডিজিট OTP কোড দিয়ে কাজ শেষ করুন:" : "Enter Customer's 4-Digit OTP to Submit Completion:"}</div>
+                    <div style="display:flex; gap:8px;">
+                      <input type="text" maxlength="4" id="tOtp-${b.booking_code}" placeholder="OTP" style="max-width:110px; padding:7px 10px;" ${qPending ? "disabled" : ""} />
+                      <button type="button" class="btn btn-primary btn-sm" onclick="submitTechCompletion('${b.booking_code}')" ${qPending ? "disabled" : ""}>${bn ? "কাজ সম্পন্ন জমা দিন" : "Submit Completion"}</button>
+                    </div>
+                  </div>`
+                : `<div class="notice-box notice-success" style="margin-top:10px; margin-bottom:0;">✓ OTP Verified (${b.status})</div>`
+            }
           </div>
         </div>
       </div>`;
@@ -154,7 +192,8 @@ window.setTechStatus = async function (code, status) {
   const d = await res.json();
   if (!res.ok) return showToast(d.error || "Update failed", true);
   showToast(`Updated ${code} -> ${status}`);
-  loadTech();
+  tState.lastSig = "";
+  loadTech(false);
 };
 
 window.saveInspection = async function (code) {
@@ -169,8 +208,9 @@ window.saveInspection = async function (code) {
   if (!res) return;
   const d = await res.json();
   if (!res.ok) return showToast(d.error || "Failed", true);
-  showToast("Saved inspection findings!");
-  loadTech();
+  showToast("Saved inspection findings! Workshop can now view them for billing.");
+  tState.lastSig = "";
+  loadTech(false);
 };
 
 window.uploadTechPhotos = async function (code) {
@@ -196,7 +236,8 @@ window.uploadTechPhotos = async function (code) {
     if (r2 && !r2.ok) return showToast((await r2.json()).error, true);
   }
   showToast("Photos saved!");
-  loadTech();
+  tState.lastSig = "";
+  loadTech(false);
 };
 
 window.submitTechCompletion = async function (code) {
@@ -210,28 +251,36 @@ window.submitTechCompletion = async function (code) {
   const d = await res.json();
   if (!res.ok) return showToast(d.error || "OTP verification failed", true);
   showToast("Completion verified & submitted!");
-  loadTech();
+  tState.lastSig = "";
+  loadTech(false);
 };
 
-async function loadTech() {
+async function loadTech(fromPoll = false) {
+  if (fromPoll && document.hidden) return;
   const res = await techFetch("/api/technician/jobs");
   if (!res) return;
   const d = await res.json();
   tState.technician = d.technician;
   tState.shop = d.shop;
   tState.jobs = d.jobs || [];
-  renderTech();
+  renderTech(fromPoll);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   el("techLangBtn").onclick = () => {
     tState.lang = tState.lang === "bn" ? "en" : "bn";
-    renderTech();
+    tState.lastSig = "";
+    renderTech(false);
   };
-  el("techRefreshBtn").onclick = loadTech;
+  el("techRefreshBtn").onclick = () => {
+    tState.lastSig = "";
+    loadTech(false);
+  };
   el("techLogoutBtn").onclick = async () => {
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
     window.location.href = "/login";
   };
-  loadTech();
+  window.addEventListener("focus", () => loadTech(true));
+  loadTech(false);
+  setInterval(() => loadTech(true), 6000);
 });

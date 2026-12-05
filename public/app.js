@@ -186,27 +186,37 @@ const state = {
   me: null,
   membershipPlans: {},
   activeCustomerBooking: null,
+  lastTrackerSig: "",
 };
 
 const el = (id) => document.getElementById(id);
 
+function badgeClass(status) {
+  return `badge badge-${status || "pending"}`;
+}
+
 function getCsrf() {
-  if (state.me?.csrf_token) return state.me.csrf_token;
   const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
+  if (m) return decodeURIComponent(m[1]);
+  return state.me?.csrf_token || "";
 }
 
 function getSecret(code) {
+  if (!code) return "";
+  const k = `mech_sec_${code.toUpperCase()}`;
   try {
-    return sessionStorage.getItem(`mech_sec_${code.toUpperCase()}`) || "";
+    return localStorage.getItem(k) || sessionStorage.getItem(k) || "";
   } catch {
     return "";
   }
 }
 
 function saveSecret(code, secret) {
+  if (!code || !secret) return;
+  const k = `mech_sec_${code.toUpperCase()}`;
   try {
-    if (code && secret) sessionStorage.setItem(`mech_sec_${code.toUpperCase()}`, secret);
+    localStorage.setItem(k, secret);
+    sessionStorage.setItem(k, secret);
   } catch {}
 }
 
@@ -260,19 +270,22 @@ async function loadMe() {
       el("headerUserBox").style.display = "flex";
       const btn = el("headerAccountBtn");
       if (data.role === "admin") {
+        el("customerPanelSection").style.display = "none";
         btn.textContent = "Admin Panel";
         btn.onclick = () => (window.location.href = "/admin");
         el("drawerPortalLink").href = "/admin";
         el("drawerPortalLink").textContent = "🛡️ Admin Control Center";
         el("drawerUserSummary").innerHTML = `<strong>Admin (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Operations &amp; Audit Control</div><a href="/admin" class="btn btn-primary btn-sm" style="width:100%;">Open Admin Panel →</a>`;
       } else if (data.role === "workshop") {
-        btn.textContent = "Workshop";
+        el("customerPanelSection").style.display = "none";
+        btn.textContent = `Workshop (${data.username})`;
         btn.onclick = () => (window.location.href = "/workshop");
         el("drawerPortalLink").href = "/workshop";
         el("drawerPortalLink").textContent = "🔧 Workshop Portal";
         el("drawerUserSummary").innerHTML = `<strong>Workshop (${data.username})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">25 km Live Radar &amp; Quotes</div><a href="/workshop" class="btn btn-primary btn-sm" style="width:100%;">Open Workshop Portal →</a>`;
       } else if (data.role === "technician") {
-        btn.textContent = "Technician";
+        el("customerPanelSection").style.display = "none";
+        btn.textContent = `Technician (${data.username})`;
         btn.onclick = () => (window.location.href = "/technician");
         el("drawerPortalLink").href = "/technician";
         el("drawerPortalLink").textContent = "👷 Technician Panel";
@@ -323,13 +336,16 @@ function renderCustomerPanel(data) {
   const planName = state.membershipPlans[u.membership_plan || "free"]?.name || "Free";
   el("custPlanBadge").textContent = planName;
 
-  // Saved vehicles list & Step 1 dropdown
+  // Saved vehicles list & Step 1 dropdown (preserve selection if focused)
   if (vehicles.length) {
     el("savedVehPickerWrap").style.display = "block";
-    el("savedVehPicker").innerHTML = [
-      `<option value="">-- Choose saved vehicle --</option>`,
-      ...vehicles.map((v) => `<option value="${v.id}" data-type="${v.vehicle_type}" data-model="${v.brand_model}">${v.vehicle_type.toUpperCase()}: ${v.brand_model} (${v.plate_number || "No plate"})</option>`),
-    ].join("");
+    const prevSel = el("savedVehPicker").value;
+    if (document.activeElement !== el("savedVehPicker")) {
+      el("savedVehPicker").innerHTML = [
+        `<option value="">-- Choose saved vehicle --</option>`,
+        ...vehicles.map((v) => `<option value="${v.id}" data-type="${v.vehicle_type}" data-model="${v.brand_model}" ${String(v.id) === String(prevSel) ? "selected" : ""}>${v.vehicle_type.toUpperCase()}: ${v.brand_model} (${v.plate_number || "No plate"})</option>`),
+      ].join("");
+    }
     el("custVehiclesList").innerHTML = vehicles
       .map(
         (v) => `<div style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); font-size:13px;">
@@ -344,19 +360,33 @@ function renderCustomerPanel(data) {
 
   if (state.activeCustomerBooking) {
     const ab = state.activeCustomerBooking;
+    const pq = ab.pending_quotation;
     el("custActiveNotice").style.display = "block";
-    el("custActiveNotice").innerHTML = `
-      ⚠️ Active Booking: <strong>${ab.booking_code}</strong> (${ab.status} — Total: ৳${ab.total_bill}). Complete &amp; settle payment before creating another booking.
-      <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Manage / Pay →</button>
-    `;
+    if (pq) {
+      el("custActiveNotice").style.background = "rgba(249, 115, 22, 0.24)";
+      el("custActiveNotice").style.borderColor = "#fb923c";
+      el("custActiveNotice").innerHTML = `
+        🔔 <strong>ACTION REQUIRED — Updated Billing Consent Needed (${ab.booking_code}):</strong>
+        Workshop submitted <strong>Quotation V${pq.version_num}: ৳${pq.new_total}</strong> (Approved estimate: ৳${ab.approved_total} • Reason: <em>${pq.reason}</em>).
+        <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Review &amp; Confirm Consent →</button>
+      `;
+    } else {
+      el("custActiveNotice").style.background = "rgba(251,191,36,0.16)";
+      el("custActiveNotice").style.borderColor = "rgba(251,191,36,0.4)";
+      el("custActiveNotice").innerHTML = `
+        ⚠️ Active Booking: <strong>${ab.booking_code}</strong> (${ab.status} — Approved Bill: ৳${ab.total_bill}). Complete &amp; settle payment before creating another booking.
+        <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Manage / Pay →</button>
+      `;
+    }
     el("activeOrderLockBanner").style.display = "block";
-    el("activeOrderLockBanner").innerHTML = `
-      <strong>Active Service Limit:</strong> Booking <strong>${ab.booking_code}</strong> is currently ${ab.status} (Payment: ${ab.payment_status}).
-      <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Open ${ab.booking_code} →</button>
-    `;
-    if (!state.activeBookingCode) {
-      el("trackInput").value = ab.booking_code;
-      loadTracking(ab.booking_code);
+    el("activeOrderLockBanner").innerHTML = pq
+      ? `<strong>Updated Billing Consent Pending:</strong> Workshop proposed <strong>৳${pq.new_total}</strong> on <strong>${ab.booking_code}</strong>. <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Confirm Consent →</button>`
+      : `<strong>Active Service Limit:</strong> Booking <strong>${ab.booking_code}</strong> is currently ${ab.status} (Payment: ${ab.payment_status}). <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Open ${ab.booking_code} →</button>`;
+
+    if (!state.activeBookingCode || state.activeBookingCode === ab.booking_code) {
+      if (!el("trackInput").value) el("trackInput").value = ab.booking_code;
+      state.activeBookingCode = ab.booking_code;
+      renderTracker(ab, true);
     }
   } else {
     el("custActiveNotice").style.display = "none";
@@ -373,14 +403,17 @@ function renderCustomerPanel(data) {
       ${history
         .map(
           (b) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid var(--border); border-radius:10px; background:var(--bg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid ${b.pending_quotation ? "#fb923c" : "var(--border)"}; border-radius:10px; background:${b.pending_quotation ? "#fff7ed" : "var(--bg)"};">
             <div>
               <strong>${b.booking_code}</strong> • <span>${b.issue_category}</span>
-              <div style="font-size:12px; color:var(--muted);">${b.service_mode} • ${b.status} • ৳${b.total_bill}</div>
+              <div style="font-size:12px; color:var(--muted);">
+                ${b.service_mode} • <span class="${badgeClass(b.status)}">${b.status}</span> • Approved: <strong>৳${b.total_bill}</strong>
+                ${b.pending_quotation ? ` • <strong style="color:#c2410c;">Pending V${b.pending_quotation.version_num}: ৳${b.pending_quotation.new_total} (Confirm Consent)</strong>` : ""}
+              </div>
             </div>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">Invoice</button>
-              <button type="button" class="btn btn-dark btn-sm" onclick="jumpToOrder('${b.booking_code}')">Track</button>
+              <button type="button" class="btn ${b.pending_quotation ? "btn-primary" : "btn-dark"} btn-sm" onclick="jumpToOrder('${b.booking_code}')">${b.pending_quotation ? "Consent →" : "Track"}</button>
             </div>
           </div>`
         )
@@ -399,9 +432,11 @@ window.openInvoiceModal = async function (code) {
   const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/invoice${sec ? `?secret=${encodeURIComponent(sec)}` : ""}`);
   if (!res.ok) return alert((await res.json()).error || "Cannot load invoice.");
   const b = (await res.json()).invoice;
+  const pq = b.pending_quotation;
   el("invModalTitle").textContent = `Invoice ${b.invoice_number || b.booking_code}`;
   el("invModalSub").textContent = `Customer: ${b.customer_name} • Date: ${b.created_at.slice(0, 10)} • Status: ${b.status}`;
   el("invoiceBody").innerHTML = `
+    ${pq ? `<div class="notice-box notice-warn"><strong>Pending Updated Quotation V${pq.version_num}: ৳${pq.new_total}</strong> (${pq.reason}) — Awaiting customer consent before updating active invoice total.</div>` : ""}
     <div class="card-compact" style="background:var(--bg); margin-bottom:12px;">
       <div class="summary-row"><span>Service &amp; Vehicle</span><strong>${b.issue_category} (${b.vehicle_type.toUpperCase()})</strong></div>
       <div class="summary-row"><span>Workshop</span><strong>${b.assigned_shop?.shop_name || "Pending Assignment"}</strong></div>
@@ -412,7 +447,7 @@ window.openInvoiceModal = async function (code) {
       <div class="summary-row"><span>Other Charges</span><span>৳${b.other_charges || 0}</span></div>
       ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership Discount</span><span>-৳${b.membership_discount}</span></div>` : ""}
       ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${b.voucher_code})</span><span>-৳${b.voucher_discount}</span></div>` : ""}
-      <div class="summary-row" style="font-size:17px;"><strong>Total Payable</strong><strong style="color:var(--primary);">৳${b.total_bill}</strong></div>
+      <div class="summary-row" style="font-size:17px;"><strong>Approved Payable Total</strong><strong style="color:var(--primary);">৳${b.total_bill}</strong></div>
       <div class="summary-row"><span>Payment Status</span><strong>${b.payment_status} (${b.payment_method})</strong></div>
     </div>
     <div class="card-compact" style="margin-bottom:12px;">
@@ -833,32 +868,84 @@ async function submitBooking(e) {
   }
 }
 
-async function loadTracking(query) {
+async function loadTracking(query, silentPoll = false) {
   const val = (query || el("trackInput").value).trim();
   if (!val) return;
   const isCode = val.toUpperCase().startsWith("MECH-") || val.toUpperCase().startsWith("GC-");
   const sec = isCode ? getSecret(val) : "";
   const param = (isCode ? `code=${encodeURIComponent(val)}` : `phone=${encodeURIComponent(val)}`) + (sec ? `&secret=${encodeURIComponent(sec)}` : "");
-  const res = await fetch(`/api/bookings/track?${param}`, { credentials: "same-origin" });
-  const data = await res.json();
-  if (!res.ok) {
-    el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">${data.error}</div>`;
-    return;
+  try {
+    const res = await fetch(`/api/bookings/track?${param}`, { credentials: "same-origin" });
+    const data = await res.json();
+    if (!res.ok) {
+      if (!silentPoll) {
+        el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">${data.error}</div>`;
+      }
+      return;
+    }
+    if (data.booking.tracking_secret) saveSecret(data.booking.booking_code, data.booking.tracking_secret);
+    state.activeBookingCode = data.booking.booking_code;
+    renderTracker(data.booking, silentPoll);
+  } catch (err) {
+    if (!silentPoll) console.error(err);
   }
-  state.activeBookingCode = data.booking.booking_code;
-  renderTracker(data.booking);
 }
 
 window.respondQuoteAction = async function (code, action) {
-  const note = action === "approve" ? "" : prompt("Reason / clarification question:", "") || "";
+  const errEl = el(`quoteConsentErr-${code}`);
+  if (errEl) errEl.style.display = "none";
+
+  let updatedConsent = false;
+  if (action === "approve") {
+    const chk = el(`quoteConsentChk-${code}`);
+    if (!chk || !chk.checked) {
+      if (errEl) {
+        errEl.textContent = "⚠️ Please tick the consent confirmation checkbox above to approve the updated billing amount.";
+        errEl.style.display = "block";
+      } else {
+        alert("Please confirm your consent to the updated billing amount first.");
+      }
+      return;
+    }
+    updatedConsent = true;
+  }
+
+  let note = "";
+  if (action === "clarify") {
+    const q = prompt("Write your clarification question for the workshop:", "");
+    if (q === null) return;
+    note = q.trim();
+    if (!note) return alert("Please enter a question so the workshop can clarify.");
+  } else if (action === "reject") {
+    const r = prompt("Reason for rejecting the updated bill (optional):", "");
+    if (r === null) return;
+    note = r.trim();
+  }
+
   const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/quote-response`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, note, dispute: action === "reject", tracking_secret: getSecret(code) }),
+    body: JSON.stringify({
+      action,
+      note,
+      updated_consent_accepted: updatedConsent,
+      dispute: action === "reject",
+      tracking_secret: getSecret(code),
+    }),
   });
   const d = await res.json();
-  if (!res.ok) return alert(d.error || "Action failed.");
-  renderTracker(d.booking);
+  if (!res.ok) {
+    if (errEl) {
+      errEl.textContent = d.error || "Action failed.";
+      errEl.style.display = "block";
+    } else {
+      alert(d.error || "Action failed.");
+    }
+    return;
+  }
+  state.lastTrackerSig = "";
+  renderTracker(d.booking, false);
+  await loadMe();
 };
 
 window.applyTrackerVoucher = async function (code) {
@@ -871,7 +958,9 @@ window.applyTrackerVoucher = async function (code) {
   });
   const d = await res.json();
   if (!res.ok) return alert(d.error || "Voucher invalid");
-  renderTracker(d.booking);
+  state.lastTrackerSig = "";
+  renderTracker(d.booking, false);
+  await loadMe();
 };
 
 window.submitPayment = async function (code) {
@@ -940,13 +1029,49 @@ window.submitWarrantyClaim = async function (code) {
   renderTracker(d.booking);
 };
 
-function renderTracker(b) {
+function renderTracker(b, fromPoll = false) {
+  const pq = b.pending_quotation;
+  const sig = JSON.stringify([
+    b.booking_code,
+    b.status,
+    b.quote_status,
+    b.current_quote_version,
+    b.total_bill,
+    b.proposed_total,
+    pq?.status,
+    pq?.new_total,
+    pq?.customer_note,
+    b.payment_status,
+    b.otp_verified,
+    b.before_photo_path,
+    b.after_photo_path,
+    b.rating_score,
+    b.assigned_shop_id,
+    b.assigned_technician_id,
+    state.me?.role,
+    state.me?.username,
+  ]);
+
+  const trackerWrap = el("trackerResult");
+  const hasFocusInside = trackerWrap && document.activeElement && trackerWrap.contains(document.activeElement);
+  if (fromPoll && sig === state.lastTrackerSig) return;
+  if (fromPoll && hasFocusInside && !pq) return;
+  state.lastTrackerSig = sig;
+
   const sec = getSecret(b.booking_code);
   const secQ = sec ? `?secret=${encodeURIComponent(sec)}` : "";
 
+  const nonCustSession =
+    state.me?.authenticated && ["workshop", "technician", "admin"].includes(state.me.role)
+      ? `<div class="notice-box notice-warn" style="margin-bottom:10px;">
+          ⚠️ <strong>Role Session Notice:</strong> This browser is currently signed in as <strong>${state.me.role.toUpperCase()} (${state.me.username})</strong>.
+          To confirm updated customer consent or submit payment as the Customer, <a href="/login" style="text-decoration:underline;font-weight:700;">sign in as Customer</a> or open Customer view in an Incognito window.
+        </div>`
+      : "";
+
   const shopHtml = b.assigned_shop
     ? `<div class="notice-box notice-info">
-        <strong>${b.assigned_shop.shop_name}</strong> <span class="badge badge-confirmed">${b.assigned_shop.verification_status}</span><br/>
+        <strong>${b.assigned_shop.shop_name}</strong> <span class="${badgeClass(b.assigned_shop.verification_status)}">${b.assigned_shop.verification_status}</span><br/>
         <span>📞 ${b.assigned_shop.phone}${b.assigned_technician ? ` • Tech: ${b.assigned_technician.name} (${b.assigned_technician.verification_status})` : b.assigned_mechanic_name ? ` • Tech: ${b.assigned_mechanic_name}` : ""}</span>
       </div>`
     : `<div class="notice-box notice-warn">Searching nearby workshops within 25 km (or awaiting Admin dispatch)...</div>`;
@@ -961,18 +1086,45 @@ function renderTracker(b) {
       </div>`
     : "";
 
-  const quoteActionHtml =
-    b.quote_status === "PENDING_CUSTOMER"
-      ? `<div class="notice-box notice-warn" style="margin-top:8px;">
-          <strong>Revised Quotation V${b.current_quote_version} Requires Your Approval!</strong><br/>
-          Reason: <em>${b.quote_note || "Updated after inspection"}</em>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="respondQuoteAction('${b.booking_code}','approve')">Approve ৳${b.total_bill}</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="respondQuoteAction('${b.booking_code}','clarify')">Ask Clarification</button>
-            <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="respondQuoteAction('${b.booking_code}','reject')">Reject / Dispute</button>
-          </div>
+  const quoteActionHtml = pq
+    ? `<div class="consent-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <strong style="color:#9a3412; font-size:13.5px;">🔔 Updated Billing Proposal (Quotation V${pq.version_num})</strong>
+          <span class="${badgeClass(pq.status)}">${pq.status}</span>
+        </div>
+        <div style="font-size:12.5px; color:#7c2d12; margin-bottom:8px;">
+          Workshop Reason: <strong>"${pq.reason || "Updated after inspection"}"</strong>
+          ${pq.customer_note ? `<div style="margin-top:4px; color:#1e40af;">💬 Your Clarification Note: <em>"${pq.customer_note}"</em></div>` : ""}
+        </div>
+        <div style="background:#fff; border:1px solid #fed7aa; border-radius:8px; padding:8px 10px; font-size:12.5px;">
+          <div class="summary-row" style="padding:4px 0;"><span>Previous Approved Bill</span><span>৳${pq.previous_total}</span></div>
+          <div class="summary-row" style="padding:4px 0;"><span>Visit Charge</span><span>৳${pq.visit_fee}</span></div>
+          <div class="summary-row" style="padding:4px 0;"><span>Inspection Charge</span><span>৳${pq.inspection_charge || 0}</span></div>
+          <div class="summary-row" style="padding:4px 0;"><span>Spare Parts Cost</span><strong>৳${pq.parts_cost}</strong></div>
+          <div class="summary-row" style="padding:4px 0;"><span>Repair Labor Cost</span><strong>৳${pq.labor_cost}</strong></div>
+          <div class="summary-row" style="padding:4px 0;"><span>Other Charges</span><span>৳${pq.other_charges || 0}</span></div>
+          ${pq.membership_discount > 0 ? `<div class="summary-row" style="padding:4px 0; color:var(--teal);"><span>Membership Discount</span><span>-৳${pq.membership_discount}</span></div>` : ""}
+          ${pq.voucher_discount > 0 ? `<div class="summary-row" style="padding:4px 0; color:var(--teal);"><span>Voucher Discount</span><span>-৳${pq.voucher_discount}</span></div>` : ""}
+          <div class="summary-row" style="padding:6px 0 2px; font-size:14.5px;"><strong>Proposed Updated Total</strong><strong style="color:#c2410c;">৳${pq.new_total}</strong></div>
+        </div>
+
+        <label class="consent-check-label">
+          <input type="checkbox" id="quoteConsentChk-${b.booking_code}" />
+          <span>I have reviewed the updated quotation breakdown (V${pq.version_num}: <strong>৳${pq.new_total}</strong>) and confirm my consent to this revised bill before repair proceeds.</span>
+        </label>
+        <div id="quoteConsentErr-${b.booking_code}" style="display:none; color:#dc2626; font-size:12px; font-weight:600; margin:4px 0 8px;"></div>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="respondQuoteAction('${b.booking_code}','approve')">✓ Confirm Consent &amp; Approve ৳${pq.new_total}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="respondQuoteAction('${b.booking_code}','clarify')">💬 Ask Clarification</button>
+          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="respondQuoteAction('${b.booking_code}','reject')">✕ Reject Updated Bill</button>
+        </div>
+      </div>`
+    : b.quote_status === "REJECTED"
+      ? `<div class="notice-box notice-warn" style="margin-top:8px; margin-bottom:0;">
+          You rejected Quotation V${b.current_quote_version}. Your active bill remains at the previously approved <strong>৳${b.total_bill}</strong> while the workshop/admin reviews.
         </div>`
-      : `<div style="font-size:12px; font-weight:700; color:var(--teal); margin-top:6px;">Quote V${b.current_quote_version}: ${b.quote_status}</div>`;
+      : `<div style="font-size:12px; font-weight:700; color:var(--teal); margin-top:6px;">✓ Active Quote Status: ${b.quote_status} (V${b.current_quote_version})</div>`;
 
   const payBoxHtml =
     b.payment_status === "VERIFIED"
@@ -992,7 +1144,7 @@ function renderTracker(b) {
                 <button type="button" class="btn btn-primary btn-sm" onclick="submitPayment('${b.booking_code}')">Submit Payment Record</button>
               </div>
             </div>`
-          : `<div class="notice-box notice-info" style="margin-bottom:10px;">Payment unlocks after repair finishes &amp; technician verifies your 4-digit OTP.</div>`;
+          : `<div class="notice-box notice-info" style="margin-bottom:10px;">Payment unlocks after quotation is approved, repair finishes &amp; technician verifies your 4-digit OTP.</div>`;
 
   const beforeImg = b.before_photo_path ? `${b.before_photo_path}${secQ}` : "";
   const afterImg = b.after_photo_path ? `${b.after_photo_path}${secQ}` : "";
@@ -1024,14 +1176,15 @@ function renderTracker(b) {
         <strong style="font-size:17px;">${b.booking_code}</strong>
         <div style="font-size:12px;color:var(--muted);">${b.service_mode.toUpperCase()} • ${b.issue_category}</div>
       </div>
-      <span class="badge badge-confirmed">${b.status}</span>
+      <span class="${badgeClass(b.status)}">${b.status}</span>
     </div>
 
+    ${nonCustSession}
     ${otpHtml}
     ${shopHtml}
 
     <div class="card-compact" style="background:var(--bg); padding:12px; margin-bottom:10px;">
-      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Quotation Breakdown (V${b.current_quote_version})</div>
+      <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Current Approved Bill</div>
       <div class="summary-row"><span>Visit Charge</span><span>৳${b.visit_fee}</span></div>
       <div class="summary-row"><span>Inspection</span><span>৳${b.inspection_charge || 0}</span></div>
       <div class="summary-row"><span>Parts Cost</span><span>৳${b.parts_cost}</span></div>
@@ -1039,10 +1192,10 @@ function renderTracker(b) {
       <div class="summary-row"><span>Other Charges</span><span>৳${b.other_charges || 0}</span></div>
       ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership</span><span>-৳${b.membership_discount}</span></div>` : ""}
       ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${b.voucher_code})</span><span>-৳${b.voucher_discount}</span></div>` : ""}
-      <div class="summary-row"><strong>Total</strong><strong style="color:var(--primary); font-size:16px;">৳${b.total_bill}</strong></div>
+      <div class="summary-row"><strong>Approved Total</strong><strong style="color:var(--primary); font-size:16px;">৳${b.total_bill}</strong></div>
       ${quoteActionHtml}
       ${
-        b.payment_status !== "VERIFIED"
+        !["PENDING_VERIFICATION", "VERIFIED"].includes(b.payment_status)
           ? `<div style="display:flex; gap:6px; margin-top:8px;"><input type="text" id="trackVoucher-${b.booking_code}" placeholder="Voucher code" style="padding:6px 8px; font-size:12px; text-transform:uppercase;" /><button type="button" class="btn btn-dark btn-sm" onclick="applyTrackerVoucher('${b.booking_code}')">Apply</button></div>`
           : ""
       }
@@ -1052,7 +1205,7 @@ function renderTracker(b) {
     ${photosHtml}
 
     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-      <button type="button" class="btn btn-outline btn-sm" onclick="loadTracking('${b.booking_code}')">↻ Refresh</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="state.lastTrackerSig=''; loadTracking('${b.booking_code}')">↻ Refresh</button>
       <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">📄 Invoice</button>
       ${!["REPAIR_IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(b.status) ? `<button type="button" class="btn btn-outline btn-sm" onclick="cancelMyBooking('${b.booking_code}')">Cancel</button>` : ""}
       <button type="button" class="btn btn-outline btn-sm" onclick="submitComplaint('${b.booking_code}')">Report Issue</button>
@@ -1204,7 +1357,21 @@ document.addEventListener("DOMContentLoaded", () => {
   el("demoPinBtn").onclick = setSamplePin;
   el("photoInput").onchange = handlePhotoUpload;
   el("bookingForm").onsubmit = submitBooking;
-  el("trackBtn").onclick = () => loadTracking();
+  el("trackBtn").onclick = () => {
+    state.lastTrackerSig = "";
+    loadTracking();
+  };
+
+  const syncLiveCustomerState = async () => {
+    if (document.hidden) return;
+    await loadMe();
+    if (state.activeBookingCode) {
+      await loadTracking(state.activeBookingCode, true);
+    }
+  };
+
+  window.addEventListener("focus", syncLiveCustomerState);
+  setInterval(syncLiveCustomerState, 6000);
 
   initData();
 });

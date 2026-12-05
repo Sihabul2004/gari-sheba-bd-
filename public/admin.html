@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=20261206" />
 </head>
 <body>
   <header class="navbar">
@@ -229,6 +229,10 @@
               <div class="form-group"><label class="form-label">Max Cap (৳)</label><input type="number" id="vMax" value="300" /></div>
             </div>
             <div class="form-row">
+              <div class="form-group"><label class="form-label">Min Bill Required (৳)</label><input type="number" id="vMinBill" value="200" min="0" /></div>
+              <div class="form-group"><label class="form-label">Per-User Limit</label><input type="number" id="vPerUser" value="1" min="1" /></div>
+            </div>
+            <div class="form-row">
               <div class="form-group"><label class="form-label">Global Usage Limit (0=∞)</label><input type="number" id="vLimit" value="100" /></div>
               <div class="form-group"><label class="form-label">Expires (YYYY-MM-DD)</label><input type="date" id="vExp" /></div>
             </div>
@@ -289,6 +293,6 @@
     </div>
   </div>
 
-  <script src="/admin.js"></script>
+  <script src="/admin.js?v=20261206"></script>
 </body>
 </html>
