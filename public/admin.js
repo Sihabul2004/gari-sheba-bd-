@@ -1,922 +1,1578 @@
-let allShops = [];
-let allBookings = [];
-let allTechs = [];
-let allAds = [];
-let allUsers = [];
-let allVouchers = [];
-let allPayments = [];
-let allRefunds = [];
-let allMemSubs = [];
-let allComplaints = [];
-let allClaims = [];
-let analytics = {};
-let activeView = "queue";
-let statusFilter = "";
-let selectedBookingCode = null;
-let activeModalTab = "dispatch";
+/* MECH Admin Operations Portal (admin.js) — 16 Sections */
+(function () {
+  "use strict";
 
-const el = (id) => document.getElementById(id);
+  const ADMIN_SECTIONS = [
+    { id: "overview", label: "Overview" },
+    { id: "dispatch", label: "Live dispatch" },
+    { id: "bookings", label: "Bookings" },
+    { id: "workshops", label: "Workshops" },
+    { id: "customers", label: "Customers" },
+    { id: "catalog", label: "Services & problems" },
+    { id: "diagnosis_pricing", label: "Diagnosis pricing" },
+    { id: "quotations", label: "Quotations & billing" },
+    { id: "payments", label: "Payments" },
+    { id: "settlements", label: "Settlements" },
+    { id: "complaints", label: "Complaints & disputes" },
+    { id: "memberships", label: "Memberships" },
+    { id: "vouchers", label: "Vouchers" },
+    { id: "homepage", label: "Homepage content" },
+    { id: "reports", label: "Reports" },
+    { id: "settings", label: "Settings" },
+  ];
 
-function badgeClass(st) {
-  return `badge badge-${st || "pending"}`;
-}
+  const ZONE_LABELS = {
+    bashundhara: "Bashundhara R/A",
+    "300ft": "300 Feet Corridor",
+    "100ft": "100 Feet Corridor",
+    dhanmondi: "Dhanmondi",
+  };
 
-function getCsrf() {
-  const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
+  const state = {
+    csrfToken: "",
+    activeTab: "overview",
+    analytics: {},
+    bookings: [],
+    shops: [],
+    allCapabilities: [],
+    users: [],
+    catalog: [],
+    visitFees: {},
+    diagnosisConfig: {},
+    membershipPlans: {},
+    payments: [],
+    refunds: [],
+    membershipSubs: [],
+    settlements: [],
+    complaints: [],
+    warrantyClaims: [],
+    vouchers: [],
+    ads: [],
+    googleClientId: "",
+  };
 
-async function authFetch(url, opts = {}) {
-  const headers = { ...(opts.headers || {}) };
-  if (opts.method && opts.method !== "GET") {
-    headers["X-CSRF-Token"] = getCsrf();
+  function esc(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
-  const res = await fetch(url, { credentials: "same-origin", ...opts, headers });
-  if (res.status === 401 || res.status === 403) {
-    window.location.href = "/login";
-    return null;
+
+  function bdt(n) {
+    return "৳" + Math.max(0, Math.round(Number(n) || 0)).toLocaleString("en-IN");
   }
-  return res;
-}
 
-function showToast(msg, isError = false) {
-  const box = el("toastBox");
-  box.textContent = msg;
-  box.className = "notice-box " + (isError ? "notice-warn" : "notice-success");
-  box.style.display = "block";
-  setTimeout(() => (box.style.display = "none"), 4000);
-}
-
-async function fetchData(fromPoll = false) {
-  if (fromPoll && document.hidden) return;
-  // Do not interrupt Admin if typing in an input/select/textarea during background poll
-  if (fromPoll && document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.id !== "searchInput") {
-    return;
+  function getCsrf() {
+    if (state.csrfToken) return state.csrfToken;
+    const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
   }
-  const zone = el("zoneFilter").value;
-  const q = zone ? `?zone=${encodeURIComponent(zone)}` : "";
-  const [shopsR, bookR, techR, adsR, usersR, vouR, payR, compR, claimR, anaR, catR] = await Promise.all([
-    authFetch("/api/shops"),
-    authFetch(`/api/bookings${q}`),
-    authFetch("/api/admin/technicians"),
-    authFetch("/api/ads?all=1"),
-    authFetch("/api/admin/users"),
-    authFetch("/api/admin/vouchers"),
-    authFetch("/api/admin/payments"),
-    authFetch("/api/admin/complaints"),
-    authFetch("/api/admin/warranty-claims"),
-    authFetch("/api/admin/analytics"),
-    fetch("/api/catalog"),
-  ]);
-  if (!shopsR || !bookR) return;
 
-  allShops = (await shopsR.json()).shops || [];
-  allBookings = (await bookR.json()).bookings || [];
-  allTechs = techR && techR.ok ? (await techR.json()).technicians || [] : [];
-  allAds = adsR && adsR.ok ? (await adsR.json()).ads || [] : [];
-  allUsers = usersR && usersR.ok ? (await usersR.json()).users || [] : [];
-  allVouchers = vouR && vouR.ok ? (await vouR.json()).vouchers || [] : [];
-  if (payR && payR.ok) {
-    const pd = await payR.json();
-    allPayments = pd.payments || [];
-    allRefunds = pd.refunds || [];
-    allMemSubs = pd.membership_subscriptions || [];
-    if (!fromPoll && el("googleClientIdInput")) {
-      el("googleClientIdInput").value = pd.google_client_id || "";
+  async function api(url, opts = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    const csrf = getCsrf();
+    if (csrf && opts.method && opts.method !== "GET") {
+      headers["X-CSRF-Token"] = csrf;
     }
-  }
-  allComplaints = compR && compR.ok ? (await compR.json()).complaints || [] : [];
-  allClaims = claimR && claimR.ok ? (await claimR.json()).claims || [] : [];
-  analytics = anaR && anaR.ok ? await anaR.json() : {};
-  if (catR.ok && !fromPoll) {
-    const cd = await catR.json();
-    const vf = cd.visit_fees || {};
-    el("vfSosCar").value = vf.roadside?.car ?? 600;
-    el("vfSosBike").value = vf.roadside?.bike ?? 350;
-    el("vfHomeCar").value = vf.home?.car ?? 400;
-    el("vfHomeBike").value = vf.home?.bike ?? 250;
-    el("vfWsCar").value = vf.in_workshop?.car ?? 0;
-    el("vfWsBike").value = vf.in_workshop?.bike ?? 0;
-  }
-
-  el("ephemeralBanner").style.display = analytics.ephemeral_storage ? "block" : "none";
-  renderStats();
-  renderQueue();
-  renderShops();
-  renderTechs();
-  renderPaymentsAndSettlements();
-  renderDisputes();
-  renderUsers();
-  renderVouchers();
-  renderAdsAndAudit();
-
-  if (selectedBookingCode) {
-    const upd = allBookings.find((b) => b.booking_code === selectedBookingCode);
-    if (upd) renderModalContent(upd);
-  }
-}
-
-function renderStats() {
-  const searching = allBookings.filter((b) => ["REQUESTED", "SEARCHING_WORKSHOP"].includes(b.status)).length;
-  el("statTotal").textContent = String(analytics.total_bookings ?? allBookings.length);
-  el("statCompleted").textContent = String(analytics.completed ?? 0);
-  el("statRevenue").textContent = `৳${analytics.verified_revenue ?? 0}`;
-  const pendingMem = allMemSubs.filter((m) => m.status === "PENDING_VERIFICATION").length;
-  el("statAlerts").textContent = `${(analytics.pending_payments ?? 0) + pendingMem} / ${analytics.open_complaints ?? 0}`;
-  el("navPendingCount").textContent = String(searching);
-  el("navShopCount").textContent = String(allShops.length);
-  el("navDisputeCount").textContent = String((analytics.open_complaints ?? 0) + allClaims.filter((c) => c.status === "SUBMITTED").length);
-}
-
-function renderQueue() {
-  const query = el("searchInput").value.trim().toLowerCase();
-  const filtered = allBookings.filter((b) => {
-    if (statusFilter && b.status !== statusFilter) return false;
-    if (query) {
-      const hay = `${b.booking_code} ${b.customer_name} ${b.customer_phone} ${b.issue_category}`.toLowerCase();
-      if (!hay.includes(query)) return false;
+    const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
+    if (res.status === 401) {
+      window.location.href = "/login";
+      throw new Error("Admin login required.");
     }
-    return true;
-  });
-
-  const tb = el("bookingsTableBody");
-  if (!filtered.length) {
-    tb.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No matching bookings.</td></tr>`;
-    return;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Error (${res.status})`);
+    return data;
   }
-  tb.innerHTML = filtered
-    .map(
-      (b) => {
-        const pq = b.pending_quotation;
-        return `
-      <tr>
-        <td><strong>${b.booking_code}</strong><div style="font-size:11.5px;color:var(--muted);">OTP ${b.otp_verified ? "Verified ✓" : "Pending"}</div></td>
-        <td><strong>${b.customer_name}</strong><div style="font-size:12px;">${b.customer_phone}</div></td>
-        <td><div style="font-weight:600;text-transform:capitalize;">${b.zone}</div><div style="font-size:12px;color:var(--muted);">${b.service_mode}</div></td>
-        <td><div>${b.issue_category}</div><div style="font-size:12px;color:var(--muted);">${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}</div></td>
-        <td>${b.assigned_shop ? `<strong>${b.assigned_shop.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${b.assigned_technician?.name || b.assigned_mechanic_name || "No tech"}</div>` : `<span style="color:var(--amber);">Unassigned</span>`}</td>
-        <td>
-          <strong>Approved: ৳${b.total_bill}</strong>
-          ${pq ? `<div style="font-size:11.5px;font-weight:700;color:#c2410c;">⏳ Pending V${pq.version_num}: ৳${pq.new_total}</div>` : ""}
-          <div style="font-size:11.5px;color:var(--muted);">V${b.current_quote_version} (${b.quote_status}) • ${b.payment_status}</div>
-        </td>
-        <td><span class="${badgeClass(b.status)}">${b.status}</span></td>
-        <td><button type="button" class="btn btn-dark btn-sm" onclick="openBookingModal('${b.booking_code}')">Manage</button></td>
-      </tr>`;
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toastBox");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve("");
+      if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+        return reject(new Error("Only PNG, JPG, or WEBP images allowed."));
       }
-    )
-    .join("");
-}
+      if (file.size > 4 * 1024 * 1024) return reject(new Error("Image must be under 4 MB."));
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ""));
+      r.onerror = () => reject(new Error("Could not read file."));
+      r.readAsDataURL(file);
+    });
+  }
 
-window.openBookingModal = function (code, tab = "dispatch") {
-  selectedBookingCode = code;
-  activeModalTab = tab;
-  const b = allBookings.find((x) => x.booking_code === code);
-  if (!b) return;
-  el("manageModal").classList.add("open");
-  renderModalContent(b);
-};
+  function statusBadge(s) {
+    const k = String(s || "");
+    const map = {
+      COMPLETED: "badge-green",
+      PAID: "badge-green",
+      VERIFIED: "badge-green",
+      SETTLED: "badge-green",
+      APPROVED: "badge-green",
+      RESOLVED: "badge-green",
+      REPAIR_COMPLETED: "badge-steel",
+      AWAITING_CUSTOMER_APPROVAL: "badge-copper",
+      PENDING_CUSTOMER: "badge-copper",
+      PAYMENT_VERIFICATION_PENDING: "badge-amber",
+      PENDING_VERIFICATION: "badge-amber",
+      PAYMENT_PENDING: "badge-amber",
+      OPEN: "badge-red",
+      DISPUTED: "badge-red",
+      REJECTED: "badge-red",
+      CANCELLED: "badge-red",
+    };
+    return `<span class="badge ${map[k] || ""}">${esc(k.replace(/_/g, " "))}</span>`;
+  }
 
-function renderModalContent(b) {
-  el("modalTitle").textContent = b.booking_code;
-  el("modalBadge").textContent = b.status;
-  el("modalBadge").className = badgeClass(b.status);
-  el("modalSubtitle").textContent = `${b.customer_name} (${b.customer_phone}) • ${b.zone.toUpperCase()} • ${b.service_mode}`;
+  function closeSidebar() {
+    document.getElementById("admSidebar")?.classList.remove("open");
+    document.getElementById("admBackdrop")?.classList.remove("open");
+  }
 
-  document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
-    const act = btn.getAttribute("data-mtab") === activeModalTab;
-    btn.className = `btn btn-sm modal-tab-btn ${act ? "btn-primary" : "btn-outline"}`;
-  });
+  function renderSidebar() {
+    const nav = document.getElementById("admSidebarNav");
+    if (!nav) return;
+    const openDispatchCnt = state.bookings.filter((b) => ["REQUESTED", "SEARCHING_WORKSHOP", "DISPUTED"].includes(b.status)).length;
+    const pendPayCnt = state.payments.filter((p) => p.status === "PAYMENT_VERIFICATION_PENDING").length;
+    const openCompCnt = state.complaints.filter((c) => c.status !== "RESOLVED").length;
+    const pendMemCnt = state.membershipSubs.filter((m) => m.status === "PENDING_VERIFICATION").length;
+    const badges = {
+      dispatch: openDispatchCnt || "",
+      bookings: state.bookings.length || "",
+      workshops: state.shops.length || "",
+      catalog: state.catalog.length || "",
+      payments: pendPayCnt || "",
+      complaints: openCompCnt || "",
+      memberships: pendMemCnt || "",
+    };
 
-  if (activeModalTab === "dispatch") {
-    const shopOpts = [
-      `<option value="">-- Unassigned --</option>`,
-      ...allShops.map((s) => `<option value="${s.id}" ${b.assigned_shop_id === s.id ? "selected" : ""}>${s.shop_name} (${s.zone} • ${s.verification_status})</option>`),
-    ].join("");
-    const techOpts = [
-      `<option value="">-- No Technician --</option>`,
-      ...allTechs
-        .filter((t) => !b.assigned_shop_id || t.shop_id === b.assigned_shop_id)
-        .map((t) => `<option value="${t.id}" ${b.assigned_technician_id === t.id ? "selected" : ""}>${t.name} (${t.shop_name || ""})</option>`),
-    ].join("");
-    const statuses = [
-      "REQUESTED", "SEARCHING_WORKSHOP", "ACCEPTED", "TECHNICIAN_ASSIGNED", "EN_ROUTE", "ARRIVED",
-      "INSPECTION_IN_PROGRESS", "QUOTE_PENDING_CUSTOMER", "QUOTE_APPROVED", "REPAIR_IN_PROGRESS",
-      "COMPLETION_SUBMITTED", "CUSTOMER_CONFIRMATION_PENDING", "COMPLETED", "CANCELLED", "REJECTED", "DISPUTED",
-    ]
-      .map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`)
-      .join("");
+    nav.innerHTML = ADMIN_SECTIONS.map(
+      (sec) => `
+      <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
+        <span class="sidebar-link-left">${esc(sec.label)}</span>
+        ${badges[sec.id] ? `<span class="sidebar-count">${badges[sec.id]}</span>` : ""}
+      </button>
+    `
+    ).join("");
 
-    const histHtml = (b.status_history || [])
-      .map((h) => `<div style="font-size:12px; padding:3px 0; border-bottom:1px dashed var(--border);"><strong>${h.to_status}</strong> (${h.changed_by_role}) — ${h.note} <span style="color:var(--muted);">${h.created_at.slice(0, 16)}</span></div>`)
-      .join("");
+    nav.querySelectorAll(".sidebar-link").forEach((btn) => {
+      btn.onclick = () => {
+        state.activeTab = btn.dataset.tab;
+        closeSidebar();
+        renderSidebar();
+        renderMain();
+      };
+    });
+  }
 
-    el("modalBody").innerHTML = `
-      <div class="form-row" style="margin-bottom:12px;">
-        <div class="card-compact" style="background:var(--bg);">
-          <div><strong>Issue:</strong> ${b.issue_category}</div>
-          <div><strong>Address:</strong> ${b.address_text}</div>
-          <div><strong>Findings:</strong> ${b.inspection_findings || "-"}</div>
-          <div><strong>Extra Issues:</strong> ${b.additional_problems || "-"}</div>
-          <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
-            <a href="tel:${b.customer_phone}" class="btn btn-outline btn-sm">📞 Call Customer</a>
-            <button type="button" class="btn btn-outline btn-sm" onclick="copyBanglaDispatch('${b.booking_code}')">📋 Copy Bangla Summary</button>
-          </div>
-        </div>
+  function renderMain() {
+    const main = document.getElementById("admMain");
+    if (!main) return;
+    switch (state.activeTab) {
+      case "overview":
+        return renderOverview(main);
+      case "dispatch":
+        return renderLiveDispatch(main);
+      case "bookings":
+        return renderBookings(main);
+      case "workshops":
+        return renderWorkshops(main);
+      case "customers":
+        return renderCustomers(main);
+      case "catalog":
+        return renderCatalog(main);
+      case "diagnosis_pricing":
+        return renderDiagnosisPricing(main);
+      case "quotations":
+        return renderQuotations(main);
+      case "payments":
+        return renderPayments(main);
+      case "settlements":
+        return renderSettlements(main);
+      case "complaints":
+        return renderComplaints(main);
+      case "memberships":
+        return renderMemberships(main);
+      case "vouchers":
+        return renderVouchers(main);
+      case "homepage":
+        return renderHomepageContent(main);
+      case "reports":
+        return renderReports(main);
+      case "settings":
+        return renderSettings(main);
+      default:
+        return renderOverview(main);
+    }
+  }
+
+  // ── 1. Overview ──────────────────────────────────────────────────────────
+  function renderOverview(main) {
+    const a = state.analytics || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
         <div>
-          <div class="form-group"><label class="form-label">Manual Shop Dispatch</label><select id="mShopId">${shopOpts}</select></div>
-          <div class="form-group"><label class="form-label">Assign Technician</label><select id="mTechId">${techOpts}</select></div>
-          <div class="form-group"><label class="form-label">Status</label><select id="mStatus">${statuses}</select></div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="saveDispatch('${b.booking_code}')">Save Manual Dispatch</button>
+          <h1 class="portal-page-title">Operations overview</h1>
+          <p class="portal-page-sub">Real-time MECH dispatch, billing synchronization, and payment verification metrics.</p>
         </div>
       </div>
 
-      <div class="photo-compare-grid" style="margin-bottom:12px;">
-        <div class="photo-compare-card"><div style="font-size:11px;font-weight:700;">BEFORE PHOTO</div>${b.before_photo_path ? `<img src="${b.before_photo_path}" />` : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
-        <div class="photo-compare-card"><div style="font-size:11px;font-weight:700;color:var(--teal);">AFTER PHOTO</div>${b.after_photo_path ? `<img src="${b.after_photo_path}" />` : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
-      </div>
+      ${a.ephemeral_storage ? `<div class="alert alert-amber">Running on Render free ephemeral filesystem — download periodic ZIP backups from the top bar.</div>` : ""}
 
-      <div class="card-compact" style="background:var(--bg);">
-        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Status History Audit Trail</div>
-        ${histHtml}
-      </div>
-    `;
-  } else if (activeModalTab === "quote") {
-    const pq = b.pending_quotation;
-    const qHist = (b.quotation_versions || [])
-      .map(
-        (q) => `<div style="font-size:12px; padding:5px 0; border-bottom:1px dashed var(--border);">
-          <strong>V${q.version_num}</strong>: ৳${q.previous_total} → <strong>৳${q.new_total}</strong>
-          <span class="${badgeClass(q.status)}">${q.status}</span> • <em>${q.reason}</em> (${q.created_by_role}, ${q.created_at.slice(0, 16)})
-          ${q.customer_consent_accepted ? `<span style="color:var(--teal); font-weight:700;">✓ Customer Consent Confirmed</span>` : ""}
-          ${q.customer_note ? `<div style="color:#1e40af; margin-top:2px;">💬 Customer Note: "${q.customer_note}"</div>` : ""}
-        </div>`
-      )
-      .join("");
-
-    el("modalBody").innerHTML = `
-      ${
-        pq
-          ? `<div class="notice-box notice-warn">
-              ⏳ <strong>Pending Workshop Quotation V${pq.version_num}: ৳${pq.new_total}</strong> (Parts: ৳${pq.parts_cost}, Labor: ৳${pq.labor_cost}, Inspection: ৳${pq.inspection_charge || 0}, Other: ৳${pq.other_charges || 0})<br/>
-              Reason: <em>"${pq.reason}"</em> — Currently awaiting Customer's Updated Consent! Approved bill stays at <strong>৳${b.total_bill}</strong> until approved (or Admin override below).
-            </div>`
-          : ""
-      }
-      <div class="notice-box notice-info">Admin bill corrections immediately apply an authoritative <strong>ADMIN_CORRECTION</strong> quotation version and audit log without deleting history.</div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Parts Cost (৳)</label><input type="number" id="mParts" value="${pq ? pq.parts_cost : b.parts_cost}" min="0" /></div>
-        <div class="form-group"><label class="form-label">Labor Cost (৳)</label><input type="number" id="mLabor" value="${pq ? pq.labor_cost : b.labor_cost}" min="0" /></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Inspection Charge (৳)</label><input type="number" id="mInsp" value="${pq ? pq.inspection_charge || 0 : b.inspection_charge || 0}" min="0" /></div>
-        <div class="form-group"><label class="form-label">Other Charges (৳)</label><input type="number" id="mOther" value="${pq ? pq.other_charges || 0 : b.other_charges || 0}" min="0" /></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Platform Commission (৳)</label><input type="number" id="mComm" value="${b.platform_commission || 0}" min="0" /></div>
-        <div class="form-group"><label class="form-label">Mandatory Audit Reason *</label><input type="text" id="mReason" placeholder="Reason for Admin bill correction" /></div>
-      </div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="submitAdminCorrection('${b.booking_code}')">Record Audited Bill Correction</button>
-      <div class="card-compact" style="background:var(--bg); margin-top:14px;">
-        <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Quotation Version History (Approved Total: ৳${b.total_bill})</div>
-        ${qHist}
-      </div>
-    `;
-  } else {
-    el("modalBody").innerHTML = `
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Shop Payout Status</label>
-          <select id="mPayout">
-            <option value="PENDING" ${b.shop_payout_status === "PENDING" ? "selected" : ""}>PENDING (Net: ৳${b.shop_net_payout})</option>
-            <option value="SETTLED" ${b.shop_payout_status === "SETTLED" ? "selected" : ""}>SETTLED</option>
-          </select>
+      <div class="stat-row-5">
+        <div class="stat-card">
+          <div class="stat-label">Total bookings</div>
+          <div class="stat-value">${a.total_bookings || 0}</div>
+          <div class="stat-meta">${a.active_open || 0} currently open</div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Platform Commission (৳)</label>
-          <input type="number" id="mComm2" value="${b.platform_commission || 0}" min="0" />
+        <div class="stat-card">
+          <div class="stat-label">Completed orders</div>
+          <div class="stat-value">${a.completed || 0}</div>
+          <div class="stat-meta">OTP + payment verified</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Verified revenue</div>
+          <div class="stat-value">${bdt(a.verified_revenue || 0)}</div>
+          <div class="stat-meta">Paid customer bills</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pending payments</div>
+          <div class="stat-value">${a.pending_payments || 0}</div>
+          <div class="stat-meta">Awaiting verification</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Open disputes</div>
+          <div class="stat-value">${a.open_complaints || 0}</div>
+          <div class="stat-meta">Pending settlements: ${bdt(a.pending_settlements || 0)}</div>
         </div>
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="saveSettlementModal('${b.booking_code}')">Save Settlement</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="resetOtp('${b.booking_code}')">🔄 Reset Locked OTP (${b.otp_attempts}/5 fails)</button>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px;">Recent system audit trail</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              ${(a.audit_logs || []).slice(0, 15).map((l) => `
+                <tr>
+                  <td class="mono" style="font-size:12px;">${esc((l.created_at || "").replace("T", " "))}</td>
+                  <td>${esc(l.actor_name)} (${esc(l.actor_role)})</td>
+                  <td class="mono">${esc(l.action)}</td>
+                  <td class="mono">${esc(l.target_id)}</td>
+                  <td>${esc(l.details)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   }
-}
 
-window.copyBanglaDispatch = async function (code) {
-  const b = allBookings.find((x) => x.booking_code === code);
-  if (!b) return;
-  const pq = b.pending_quotation;
-  const txt = [
-    `🔧 *Mech Dispatch — ${b.booking_code}*`,
-    `কাস্টমার: ${b.customer_name} (${b.customer_phone})`,
-    `যানবাহন: ${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}`,
-    `সমস্যা: ${b.issue_category}`,
-    `ঠিকানা: ${b.address_text} (${b.zone.toUpperCase()})`,
-    b.maps_url ? `লোকেশন পিন: ${b.maps_url}` : "",
-    `অনুমোদিত বিল: ৳${b.total_bill}${pq ? ` (সংশোধিত প্রস্তাব V${pq.version_num}: ৳${pq.new_total} — কাস্টমার অনুমোদনের অপেক্ষায়)` : ""}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  try {
-    await navigator.clipboard.writeText(txt);
-    showToast(`Copied Bangla WhatsApp summary for ${code}!`);
-  } catch {
-    prompt("Copy Bangla Dispatch Summary:", txt);
-  }
-};
-
-window.saveDispatch = async function (code) {
-  const res = await authFetch(`/api/bookings/${encodeURIComponent(code)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      assigned_shop_id: el("mShopId").value ? Number(el("mShopId").value) : null,
-      assigned_technician_id: el("mTechId").value ? Number(el("mTechId").value) : null,
-      status: el("mStatus").value,
-    }),
-  });
-  if (res && res.ok) {
-    showToast(`Saved dispatch for ${code}`);
-    fetchData();
-  }
-};
-
-window.submitAdminCorrection = async function (code) {
-  const reason = el("mReason").value.trim();
-  if (!reason) return showToast("Audit reason is mandatory.", true);
-  const res = await authFetch(`/api/admin/bookings/${encodeURIComponent(code)}/bill-correction`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      parts_cost: Number(el("mParts").value || 0),
-      labor_cost: Number(el("mLabor").value || 0),
-      inspection_charge: Number(el("mInsp").value || 0),
-      other_charges: Number(el("mOther").value || 0),
-      platform_commission: Number(el("mComm").value || 0),
-      reason,
-    }),
-  });
-  if (res && res.ok) {
-    showToast(`Audited bill correction saved for ${code}`);
-    fetchData();
-  }
-};
-
-window.saveSettlementModal = async function (code) {
-  const res = await authFetch(`/api/bookings/${encodeURIComponent(code)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      shop_payout_status: el("mPayout").value,
-      platform_commission: Number(el("mComm2").value || 0),
-    }),
-  });
-  if (res && res.ok) {
-    showToast(`Updated settlement for ${code}`);
-    fetchData();
-  }
-};
-
-window.resetOtp = async function (code) {
-  const res = await authFetch(`/api/admin/bookings/${encodeURIComponent(code)}/reset-otp`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  if (res && res.ok) {
-    showToast(`Generated fresh OTP & unlocked attempts for ${code}`);
-    fetchData();
-  }
-};
-
-function renderShops() {
-  el("shopsList").innerHTML = allShops
-    .map(
-      (s) => `
-      <div class="card-compact">
-        <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
-          <div><strong>${s.shop_name}</strong><div style="font-size:12px;color:var(--muted);">${s.zone.toUpperCase()} • ${s.owner_name}</div></div>
-          <span class="badge ${s.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}">${s.verification_status}</span>
+  // ── 2. Live Dispatch ─────────────────────────────────────────────────────
+  function renderLiveDispatch(main) {
+    const live = state.bookings.filter((b) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(b.status) || b.payment_status !== "PAID");
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Live dispatch (${live.length})</h1>
+          <p class="portal-page-sub">Assign or reassign partner workshops, set platform commission, or unlock a locked completion OTP.</p>
         </div>
-        <div style="font-size:13px; margin:8px 0;">
-          <div>📞 ${s.phone} • ${s.is_online ? "🟢 ONLINE 25km" : "⚪ OFFLINE"}</div>
-          <div>📍 ${s.address}</div>
-          ${s.is_suspended ? `<div style="color:#dc2626;font-weight:700;">⛔ SUSPENDED</div>` : ""}
+      </div>
+      ${live.length === 0 ? `<div class="card"><p class="card-sub">No active open dispatches right now.</p></div>` : `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          ${live.map((b) => `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <strong class="mono" style="font-size:16px;">${esc(b.booking_code)}</strong>
+                  ${statusBadge(b.status)} ${statusBadge(b.repair_status)} ${statusBadge(b.payment_status)}
+                  <div style="margin-top:4px;font-weight:500;">${esc(b.customer_name)} (<span class="mono">${esc(b.customer_phone)}</span>) · ${esc(b.vehicle_model || b.vehicle_type)} — ${esc(b.issue_category)}</div>
+                  <div style="font-size:12.5px;color:var(--muted);">${esc(b.zone_label || b.zone)} · ${esc(b.address_text)} · Approved: <strong class="mono">${bdt(b.approved_total)}</strong> ${b.pending_quotation ? `(Pending V${b.pending_quotation.version_num}: ${bdt(b.pending_quotation.new_total)})` : ""}</div>
+                </div>
+                ${b.otp_attempts >= 5 && !b.otp_verified ? `<button type="button" class="btn btn-danger btn-sm adm-reset-otp" data-code="${esc(b.booking_code)}">Reset locked OTP</button>` : ""}
+              </div>
+              <form class="adm-dispatch-form" data-code="${esc(b.booking_code)}" style="display:grid;grid-template-columns:2fr 1fr 140px auto;gap:10px;align-items:end;">
+                <div>
+                  <label class="field-label">Assigned partner workshop</label>
+                  <select name="assigned_shop_id">
+                    <option value="">-- Unassigned (Broadcast) --</option>
+                    ${state.shops.map((sh) => `<option value="${sh.id}" ${b.assigned_shop_id === sh.id ? "selected" : ""}>${esc(sh.shop_name)} (${esc(sh.zone)})</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">Overall status</label>
+                  <select name="status">
+                    ${["SEARCHING_WORKSHOP", "ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_APPROVAL", "REPAIR_COMPLETED", "DISPUTED", "CANCELLED"].map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">Commission ৳</label>
+                  <input type="number" name="platform_commission" min="0" value="${Number(b.platform_commission || 0)}" />
+                </div>
+                <button type="submit" class="btn btn-primary">Save</button>
+              </form>
+            </div>
+          `).join("")}
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="verifyShop(${s.id},'VERIFIED',false)">✓ Verify</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="verifyShop(${s.id},'REJECTED',false)">Reject</button>
-          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="verifyShop(${s.id},'${s.verification_status}',${!s.is_suspended})">${s.is_suspended ? "Unsuspend" : "Suspend"}</button>
+      `}
+    `;
+
+    main.querySelectorAll(".adm-dispatch-form").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api(`/api/bookings/${f.dataset.code}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              assigned_shop_id: f.elements.assigned_shop_id.value ? Number(f.elements.assigned_shop_id.value) : null,
+              status: f.elements.status.value,
+              platform_commission: Number(f.elements.platform_commission.value || 0),
+            }),
+          });
+          await loadAllAdminData();
+          showToast(`Updated dispatch for ${f.dataset.code}.`);
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-reset-otp").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/bookings/${btn.dataset.code}/reset-otp`, { method: "POST", body: "{}" });
+          await loadAllAdminData();
+          showToast("Issued fresh 4-digit OTP to customer.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 3. All Bookings ──────────────────────────────────────────────────────
+  function renderBookings(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">All bookings (${state.bookings.length})</h1>
+          <p class="portal-page-sub">Synchronized view of overall status, repair status, quotation status, and payment status.</p>
         </div>
-      </div>`
-    )
-    .join("");
-}
-
-window.verifyShop = async function (id, verification_status, is_suspended) {
-  const res = await authFetch(`/api/admin/shops/${id}/verify`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ verification_status, is_suspended }),
-  });
-  if (res && res.ok) {
-    showToast("Updated workshop verification/suspension.");
-    fetchData();
-  }
-};
-
-function renderTechs() {
-  el("adminTechsList").innerHTML = allTechs.length
-    ? allTechs
-        .map(
-          (t) => `
-          <div class="card-compact">
-            <div style="display:flex; justify-content:space-between;"><strong>${t.name}</strong><span class="badge ${t.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}">${t.verification_status}</span></div>
-            <div style="font-size:12.5px; color:var(--muted); margin:6px 0;">Shop: ${t.shop_name || "-"} • 📞 ${t.phone} • Jobs: ${t.completed_jobs}</div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="verifyTech(${t.id}, '${t.verification_status === "VERIFIED" ? "UNVERIFIED" : "VERIFIED"}')">
-              ${t.verification_status === "VERIFIED" ? "Revoke Verification" : "✓ Verify Technician"}
-            </button>
-          </div>`
-        )
-        .join("")
-    : `<div style="color:var(--muted);">No technicians found.</div>`;
-}
-
-window.verifyTech = async function (id, verification_status) {
-  const res = await authFetch(`/api/admin/technicians/${id}/verify`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ verification_status }),
-  });
-  if (res && res.ok) {
-    showToast("Updated technician verification.");
-    fetchData();
-  }
-};
-
-function renderPaymentsAndSettlements() {
-  el("paymentsBody").innerHTML = allPayments.length
-    ? allPayments
-        .map(
-          (p) => `
-          <tr>
-            <td>#${p.id}</td>
-            <td><strong>${p.booking_code}</strong><div style="font-size:11.5px;color:var(--muted);">${p.invoice_number}</div></td>
-            <td>${p.customer_name}</td>
-            <td>${p.payment_method}<div style="font-size:11.5px;">TX: <code>${p.transaction_ref}</code></div></td>
-            <td><strong>৳${p.amount}</strong></td>
-            <td><span class="badge ${p.status === "VERIFIED" ? "badge-completed" : p.status === "REJECTED" ? "badge-cancelled" : "badge-pending"}">${p.status}</span></td>
-            <td>
-              ${
-                p.status === "PENDING_VERIFICATION"
-                  ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="verifyPayment(${p.id},'VERIFIED')">Verify</button><button class="btn btn-outline btn-sm" onclick="verifyPayment(${p.id},'REJECTED')">Reject</button></div>`
-                  : p.verification_note || "-"
-              }
-            </td>
-          </tr>`
-        )
-        .join("")
-    : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No submitted payment records yet.</td></tr>`;
-
-  if (el("membershipSubsBody")) {
-    el("membershipSubsBody").innerHTML = allMemSubs.length
-      ? allMemSubs
-          .map(
-            (m) => `
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td>#${m.id}</td>
-              <td><strong>${m.customer_name}</strong><div style="font-size:11.5px;color:var(--muted);">${m.customer_phone || ""} ${m.customer_email ? `• ${m.customer_email}` : ""}</div></td>
-              <td><strong>${m.plan_id.toUpperCase()}</strong> • ৳${m.amount}</td>
-              <td>${m.payment_method}<div style="font-size:11.5px;">TX: <code>${m.transaction_ref}</code> ${m.sender_phone ? `(${m.sender_phone})` : ""}</div></td>
-              <td><span class="badge ${m.status === "VERIFIED" ? "badge-completed" : m.status === "REJECTED" ? "badge-cancelled" : "badge-pending"}">${m.status}</span></td>
-              <td>
-                ${
-                  m.status === "PENDING_VERIFICATION"
-                    ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="verifyMemSub(${m.id},'VERIFIED')">Activate</button><button class="btn btn-outline btn-sm" onclick="verifyMemSub(${m.id},'REJECTED')">Reject</button></div>`
-                    : m.admin_note || "-"
-                }
-              </td>
-            </tr>`
-          )
-          .join("")
-      : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No membership subscription requests yet.</td></tr>`;
+              <th>Code</th>
+              <th>Customer</th>
+              <th>Vehicle &amp; Issues</th>
+              <th>Workshop</th>
+              <th>Statuses</th>
+              <th class="num-col">Approved / Proposed</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.bookings.map((b) => `
+              <tr>
+                <td class="mono"><strong>${esc(b.booking_code)}</strong><div style="font-size:11.5px;color:var(--muted);">${esc((b.created_at || "").slice(0, 10))}</div></td>
+                <td>${esc(b.customer_name)}<div class="mono" style="font-size:12px;color:var(--muted);">${esc(b.customer_phone)}</div></td>
+                <td>
+                  <strong>${esc(b.vehicle_model || b.vehicle_type.toUpperCase())}</strong> (${esc(b.booking_type)})
+                  <div style="font-size:12px;color:var(--ink-secondary);">${(b.issues || []).map((i) => esc(i.problem_name_snapshot)).join(", ")}</div>
+                </td>
+                <td>${b.assigned_shop ? esc(b.assigned_shop.shop_name) : `<span style="color:var(--muted);">Unassigned</span>`}</td>
+                <td>
+                  <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+                    ${statusBadge(b.status)}
+                    ${statusBadge(b.repair_status)}
+                    ${statusBadge(b.payment_status)}
+                  </div>
+                </td>
+                <td class="num-col">
+                  <strong>${bdt(b.approved_total)}</strong>
+                  ${b.pending_quotation ? `<div style="font-size:11.5px;color:var(--mech-copper);">Pending V${b.pending_quotation.version_num}: ${bdt(b.pending_quotation.new_total)}</div>` : ""}
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
   }
 
-  const assigned = allBookings.filter((b) => b.assigned_shop_id && b.status !== "CANCELLED");
-  el("settlementsBody").innerHTML = assigned.length
-    ? assigned
-        .map(
-          (b) => `
-          <tr>
-            <td><strong>${b.booking_code}</strong></td>
-            <td>${b.assigned_shop?.shop_name || "-"}</td>
-            <td>৳${b.total_bill}</td>
-            <td>৳${b.platform_commission}</td>
-            <td><strong>৳${b.shop_net_payout}</strong></td>
-            <td>${b.payment_status}</td>
-            <td><span class="badge ${b.shop_payout_status === "SETTLED" ? "badge-completed" : "badge-pending"}">${b.shop_payout_status}</span></td>
-            <td><button class="btn btn-outline btn-sm" onclick="openBookingModal('${b.booking_code}','complete')">Settle</button></td>
-          </tr>`
-        )
-        .join("")
-    : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">No assigned jobs yet.</td></tr>`;
+  // ── 4. Partner Workshops & Capabilities ──────────────────────────────────
+  function renderWorkshops(main) {
+    const caps = state.allCapabilities || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Partner workshops (${state.shops.length})</h1>
+          <p class="portal-page-sub">Onboard workshops, verify trade documents, and control declared repair capabilities.</p>
+        </div>
+      </div>
 
-  el("refundsList").innerHTML = allRefunds.length
-    ? allRefunds
-        .map(
-          (r) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
-            <div><strong>${r.booking_code}</strong> • ৳${r.amount} — ${r.reason} <span class="badge badge-pending">${r.status}</span></div>
-            ${r.status === "REFUND_PENDING" ? `<button class="btn btn-primary btn-sm" onclick="markRefunded(${r.id})">Mark Refunded</button>` : ""}
-          </div>`
-        )
-        .join("")
-    : `<div style="color:var(--muted);font-size:13px;">No refunds initiated.</div>`;
-}
-
-window.verifyMemSub = async function (id, status) {
-  const admin_note = status === "REJECTED" ? prompt("Reason for rejecting membership payment:", "Invalid Transaction ID") || "Rejected" : "Verified & activated 30-day plan";
-  const res = await authFetch(`/api/admin/membership-subscriptions/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, admin_note }),
-  });
-  if (res && res.ok) {
-    showToast(`Membership request #${id} ${status === "VERIFIED" ? "activated" : "rejected"}.`);
-    fetchData(false);
-  }
-};
-
-window.verifyPayment = async function (pid, status) {
-  const note = status === "REJECTED" ? prompt("Reason for rejecting payment:", "TX ID not received") || "Rejected" : "Verified by Admin";
-  const res = await authFetch(`/api/admin/payments/${pid}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, verification_note: note }),
-  });
-  if (res && res.ok) {
-    showToast(`Payment #${pid} marked ${status}!`);
-    fetchData();
-  }
-};
-
-window.markRefunded = async function (rid) {
-  const res = await authFetch(`/api/admin/refunds/${rid}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  if (res && res.ok) {
-    showToast("Refund marked REFUNDED.");
-    fetchData();
-  }
-};
-
-function renderDisputes() {
-  el("complaintsList").innerHTML = allComplaints.length
-    ? allComplaints
-        .map(
-          (c) => `
-          <div class="card-compact" style="background:var(--bg);">
-            <div style="display:flex;justify-content:space-between;"><strong>${c.booking_code} • ${c.category}</strong><span class="badge ${c.status === "RESOLVED" ? "badge-completed" : "badge-pending"}">${c.status}</span></div>
-            <div style="font-size:13px;margin:6px 0;">${c.description}</div>
-            ${c.admin_resolution ? `<div style="font-size:12px;color:var(--teal);">Resolution: ${c.admin_resolution}</div>` : ""}
-            ${c.status !== "RESOLVED" ? `<button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="resolveComplaint(${c.id})">Resolve Dispute</button>` : ""}
-          </div>`
-        )
-        .join("")
-    : `<div style="color:var(--muted);font-size:13px;">No complaints reported.</div>`;
-
-  el("claimsList").innerHTML = allClaims.length
-    ? allClaims
-        .map(
-          (w) => `
-          <div class="card-compact" style="background:var(--bg);">
-            <div style="display:flex;justify-content:space-between;"><strong>${w.booking_code} • Warranty until ${w.warranty_expires_at || "-"}</strong><span class="badge badge-pending">${w.status}</span></div>
-            <div style="font-size:13px;margin:6px 0;">${w.issue_description}</div>
-            ${w.status === "SUBMITTED" ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="updateClaim(${w.id},'APPROVED')">Approve</button><button class="btn btn-outline btn-sm" onclick="updateClaim(${w.id},'REJECTED')">Reject</button></div>` : ""}
-          </div>`
-        )
-        .join("")
-    : `<div style="color:var(--muted);font-size:13px;">No warranty claims.</div>`;
-}
-
-window.resolveComplaint = async function (cid) {
-  const admin_resolution = prompt("Enter resolution details:", "Reviewed audit trail and adjusted bill.");
-  if (!admin_resolution) return;
-  const res = await authFetch(`/api/admin/complaints/${cid}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "RESOLVED", admin_resolution }),
-  });
-  if (res && res.ok) {
-    showToast("Complaint resolved.");
-    fetchData();
-  }
-};
-
-window.updateClaim = async function (wid, status) {
-  const admin_note = prompt("Admin warranty note:", "");
-  const res = await authFetch(`/api/admin/warranty-claims/${wid}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, admin_note }),
-  });
-  if (res && res.ok) {
-    showToast(`Warranty claim ${status}.`);
-    fetchData();
-  }
-};
-
-function renderUsers() {
-  el("usersTableBody").innerHTML = allUsers
-    .map(
-      (u) => `
-      <tr>
-        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">${u.phone || "-"} ${u.email ? `• ${u.email}` : ""}</div></td>
-        <td><code>${u.username}</code></td>
-        <td>${(u.membership_plan || "free").toUpperCase()}</td>
-        <td><span class="badge badge-confirmed">${u.role.toUpperCase()}</span></td>
-        <td>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <select id="uRole-${u.id}" style="width:auto;padding:6px;">
-              <option value="customer" ${u.role === "customer" ? "selected" : ""}>Customer</option>
-              <option value="workshop" ${u.role === "workshop" ? "selected" : ""}>Workshop</option>
-              <option value="technician" ${u.role === "technician" ? "selected" : ""}>Technician</option>
-              <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
-            </select>
-            <select id="uPlan-${u.id}" style="width:auto;padding:6px;">
-              <option value="free" ${(u.membership_plan || "free") === "free" ? "selected" : ""}>Basic (Free)</option>
-              <option value="silver" ${u.membership_plan === "silver" ? "selected" : ""}>Silver</option>
-              <option value="gold" ${u.membership_plan === "gold" ? "selected" : ""}>Gold</option>
-            </select>
-            <select id="uZone-${u.id}" style="width:auto;padding:6px;"><option value="bashundhara">Bashundhara</option><option value="dhanmondi">Dhanmondi</option></select>
-            <button class="btn btn-primary btn-sm" onclick="changeUserRole(${u.id})">Save</button>
+      <div class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:12px;">Register new partner workshop</h3>
+        <form id="admAddShopForm">
+          <div class="form-grid-3">
+            <div class="field"><label>Workshop name</label><input type="text" name="shop_name" required placeholder="e.g. Uttara Auto Bay" /></div>
+            <div class="field"><label>Owner / manager name</label><input type="text" name="owner_name" required placeholder="Owner full name" /></div>
+            <div class="field"><label>Bangladesh mobile</label><input type="tel" name="phone" required placeholder="017XXXXXXXX" /></div>
           </div>
-        </td>
-      </tr>`
-    )
-    .join("");
-}
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Dhaka operating zone</label>
+              <select name="zone">
+                ${Object.entries(ZONE_LABELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>Login username</label><input type="text" name="username" placeholder="e.g. shop5" /></div>
+            <div class="field"><label>Initial password</label><input type="text" name="password" value="mech123" /></div>
+          </div>
+          <div class="field"><label>Full workshop address</label><input type="text" name="address" required placeholder="Street, block & road" /></div>
+          <button type="submit" class="btn btn-primary">Create workshop account</button>
+        </form>
+      </div>
 
-window.changeUserRole = async function (uid) {
-  const res = await authFetch(`/api/admin/users/${uid}/role`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      role: el(`uRole-${uid}`).value,
-      membership_plan: el(`uPlan-${uid}`).value,
-      zone: el(`uZone-${uid}`).value,
-    }),
-  });
-  if (res && res.ok) {
-    showToast("Updated user role & membership.");
-    fetchData(false);
-  }
-};
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        ${state.shops.map((sh) => {
+          const shCaps = sh.capabilities || [];
+          return `
+            <form class="card adm-shop-update-form" data-id="${sh.id}">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">${esc(sh.shop_name)} <span class="mono" style="font-size:13px;color:var(--muted);">(#${sh.id} · ${esc(sh.username || "")})</span></h3>
+                  <div class="card-sub">${esc(sh.owner_name)} · <span class="mono">${esc(sh.phone)}</span> · ${esc(sh.address)}</div>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <span class="badge ${sh.is_online ? "badge-green" : ""}">${sh.is_online ? "Online" : "Offline"}</span>
+                  ${statusBadge(sh.verification_status)}
+                </div>
+              </div>
 
-function renderVouchers() {
-  el("vouchersList").innerHTML = allVouchers
-    .map(
-      (v) => `
-      <div class="card-compact">
-        <div style="display:flex;justify-content:space-between;"><strong>${v.code}</strong><span class="badge badge-completed">${v.used_count}/${v.usage_limit || "∞"} used</span></div>
-        <div style="font-size:13px;margin:6px 0;">${v.discount_type === "percent" ? `${v.discount_value}% (cap ৳${v.max_discount})` : `৳${v.discount_value} flat`} • Min ৳${v.min_bill || 0}</div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Exp: ${v.expires_at || "None"} • ${v.description}</div>
-        <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteVoucher(${v.id})">Delete</button>
-      </div>`
-    )
-    .join("");
-}
+              <div class="form-grid-3">
+                <div class="field">
+                  <label>Verification status</label>
+                  <select name="verification_status">
+                    ${["UNVERIFIED", "PENDING_REVIEW", "VERIFIED", "REJECTED"].map((vs) => `<option value="${vs}" ${sh.verification_status === vs ? "selected" : ""}>${vs}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Operating zone</label>
+                  <select name="zone">
+                    ${Object.entries(ZONE_LABELS).map(([k, v]) => `<option value="${k}" ${sh.zone === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field" style="display:flex;gap:14px;align-items:center;padding-top:24px;">
+                  <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" name="supports_car" ${sh.supports_car ? "checked" : ""}/> Cars</label>
+                  <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" name="supports_bike" ${sh.supports_bike ? "checked" : ""}/> Bikes</label>
+                  <label style="display:inline-flex;gap:6px;align-items:center;color:var(--sos);"><input type="checkbox" name="is_suspended" ${sh.is_suspended ? "checked" : ""}/> Suspend</label>
+                </div>
+              </div>
 
-window.deleteVoucher = async function (id) {
-  const res = await authFetch(`/api/admin/vouchers/${id}`, { method: "DELETE" });
-  if (res && res.ok) {
-    showToast("Deleted voucher.");
-    fetchData();
-  }
-};
+              <div style="margin-bottom:12px;">
+                <div class="field-label">Declared repair capabilities (used for request filtering):</div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                  ${caps.map((c) => `
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--surface-muted);padding:4px 10px;border-radius:6px;">
+                      <input type="checkbox" class="shop-cap-chk" value="${esc(c)}" ${shCaps.includes(c) ? "checked" : ""} />
+                      <span>${esc(c.replace(/_/g, " "))}</span>
+                    </label>
+                  `).join("")}
+                </div>
+              </div>
 
-function renderAdsAndAudit() {
-  el("adsList").innerHTML = allAds
-    .map(
-      (ad) => `
-      <div class="card-compact">
-        <div style="display:flex;justify-content:space-between;"><span class="badge badge-confirmed">${ad.badge}</span><span class="badge ${ad.is_active ? "badge-completed" : "badge-cancelled"}">${ad.is_active ? "ACTIVE" : "PAUSED"}</span></div>
-        <h4 style="margin:8px 0 4px;">${ad.title}</h4>
-        <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">${ad.subtitle}</p>
-        <div style="display:flex;gap:6px;"><button class="btn btn-outline btn-sm" onclick="toggleAd(${ad.id},${ad.is_active})">${ad.is_active ? "Pause" : "Activate"}</button><button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="deleteAd(${ad.id})">Delete</button></div>
-      </div>`
-    )
-    .join("");
+              <button type="submit" class="btn btn-secondary btn-sm">Save workshop permissions &amp; capabilities</button>
+            </form>
+          `;
+        }).join("")}
+      </div>
+    `;
 
-  const logs = analytics.audit_logs || [];
-  el("auditLogsList").innerHTML = logs.length
-    ? logs
-        .map(
-          (l) => `<div style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
-            <strong>${l.action}</strong> on <code>${l.target_type}:${l.target_id}</code> by <strong>${l.actor_name}</strong> (${l.actor_role}) — ${l.details} <span style="color:var(--muted);">${l.created_at}</span>
-          </div>`
-        )
-        .join("")
-    : `<div style="color:var(--muted);">No audit logs yet.</div>`;
-}
-
-window.toggleAd = async function (id, curr) {
-  await authFetch(`/api/ads/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ is_active: !curr }) });
-  fetchData();
-};
-
-window.deleteAd = async function (id) {
-  await authFetch(`/api/ads/${id}`, { method: "DELETE" });
-  fetchData();
-};
-
-function switchView(view) {
-  activeView = view;
-  const views = ["queue", "shops", "techs", "payments", "disputes", "users", "config", "ads"];
-  views.forEach((v) => {
-    const cap = v.charAt(0).toUpperCase() + v.slice(1);
-    el(`view${cap}`).style.display = v === view ? "block" : "none";
-  });
-  document.querySelectorAll(".sidebar-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === view));
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll(".sidebar-btn").forEach((b) => {
-    b.onclick = () => switchView(b.getAttribute("data-view"));
-  });
-  el("closeModalBtn").onclick = () => {
-    selectedBookingCode = null;
-    el("manageModal").classList.remove("open");
-  };
-  document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
-    btn.onclick = () => {
-      activeModalTab = btn.getAttribute("data-mtab");
-      const b = allBookings.find((x) => x.booking_code === selectedBookingCode);
-      if (b) renderModalContent(b);
-    };
-  });
-  document.querySelectorAll("#statusFilterChips .chip").forEach((chip) => {
-    chip.onclick = () => {
-      statusFilter = chip.getAttribute("data-status");
-      document.querySelectorAll("#statusFilterChips .chip").forEach((c) => c.classList.remove("active"));
-      chip.classList.add("active");
-      renderQueue();
-    };
-  });
-  el("searchInput").oninput = renderQueue;
-  el("zoneFilter").onchange = () => fetchData(false);
-  el("refreshBtn").onclick = () => fetchData(false);
-
-  el("addShopForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/shops", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        shop_name: el("shopName").value.trim(),
-        owner_name: el("ownerName").value.trim(),
-        phone: el("shopPhone").value.trim(),
-        zone: el("shopZone").value,
-        address: el("shopAddress").value.trim(),
-        payout_account: el("shopPayoutAccount").value.trim(),
-        username: el("shopUsername").value.trim(),
-        password: el("shopPassword").value.trim(),
-        supports_car: el("supportsCar").checked,
-        supports_bike: el("supportsBike").checked,
-      }),
-    });
-    if (res && res.ok) {
-      el("addShopForm").reset();
-      showToast("Workshop added (UNVERIFIED until Admin verifies).");
-      fetchData();
-    } else if (res) showToast((await res.json()).error, true);
-  };
-
-  el("refundForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/admin/refunds", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        booking_code: el("rfCode").value.trim(),
-        amount: Number(el("rfAmount").value || 0),
-        reason: el("rfReason").value.trim(),
-      }),
-    });
-    if (res && res.ok) {
-      el("refundForm").reset();
-      showToast("Refund record created.");
-      fetchData();
-    }
-  };
-
-  el("visitFeesForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/admin/settings/visit-fees", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        roadside: { car: Number(el("vfSosCar").value), bike: Number(el("vfSosBike").value) },
-        home: { car: Number(el("vfHomeCar").value), bike: Number(el("vfHomeBike").value) },
-        in_workshop: { car: Number(el("vfWsCar").value), bike: Number(el("vfWsBike").value) },
-      }),
-    });
-    if (res && res.ok) {
-      showToast("Visit fees updated!");
-      fetchData();
-    }
-  };
-
-  el("catalogForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/admin/catalog", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: el("catId").value.trim(),
-        vehicle: el("catVeh").value,
-        title: el("catTitle").value.trim(),
-        description: el("catDesc").value.trim(),
-        price: Number(el("catPrice").value || 0),
-        warranty_days: Number(el("catWarranty").value || 3),
-      }),
-    });
-    if (res && res.ok) {
-      el("catalogForm").reset();
-      showToast("Saved service catalog item!");
-      fetchData();
-    }
-  };
-
-  el("addVoucherForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/admin/vouchers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code: el("vCode").value.trim(),
-        discount_type: el("vType").value,
-        discount_value: Number(el("vValue").value || 0),
-        max_discount: Number(el("vMax").value || 0),
-        min_bill: Number(el("vMinBill")?.value || 0),
-        per_user_limit: Number(el("vPerUser")?.value || 1),
-        usage_limit: Number(el("vLimit").value || 0),
-        expires_at: el("vExp").value,
-        description: el("vDesc").value.trim(),
-      }),
-    });
-    if (res && res.ok) {
-      el("addVoucherForm").reset();
-      showToast("Voucher created!");
-      fetchData();
-    } else if (res) showToast((await res.json()).error, true);
-  };
-
-  el("addAdForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await authFetch("/api/ads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        badge: el("adBadge").value.trim(),
-        title: el("adTitle").value.trim(),
-        subtitle: el("adSubtitle").value.trim(),
-        cta_text: el("adCta").value.trim(),
-        target_filter: el("adTarget").value,
-        bg_style: el("adBg").value,
-      }),
-    });
-    if (res && res.ok) {
-      el("addAdForm").reset();
-      showToast("Ad published!");
-      fetchData();
-    }
-  };
-
-  if (el("googleAuthForm")) {
-    el("googleAuthForm").onsubmit = async (e) => {
+    document.getElementById("admAddShopForm").onsubmit = async (e) => {
       e.preventDefault();
-      const res = await authFetch("/api/admin/settings/google-auth", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ google_client_id: el("googleClientIdInput").value.trim() }),
+      const f = e.target;
+      try {
+        await api("/api/shops", {
+          method: "POST",
+          body: JSON.stringify({
+            shop_name: f.elements.shop_name.value.trim(),
+            owner_name: f.elements.owner_name.value.trim(),
+            phone: f.elements.phone.value.trim(),
+            zone: f.elements.zone.value,
+            username: f.elements.username.value.trim(),
+            password: f.elements.password.value.trim(),
+            address: f.elements.address.value.trim(),
+          }),
+        });
+        await loadAllAdminData();
+        showToast("Partner workshop created.");
+        renderSidebar();
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".adm-shop-update-form").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const chosenCaps = Array.from(f.querySelectorAll(".shop-cap-chk:checked")).map((c) => c.value);
+        try {
+          await api(`/api/admin/shops/${f.dataset.id}/verify`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              verification_status: f.elements.verification_status.value,
+              zone: f.elements.zone.value,
+              supports_car: f.elements.supports_car.checked,
+              supports_bike: f.elements.supports_bike.checked,
+              is_suspended: f.elements.is_suspended.checked,
+              capabilities: chosenCaps,
+            }),
+          });
+          await loadAllAdminData();
+          showToast("Workshop permissions & capabilities updated.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 5. Customers & Users (Strictly 3 Roles: customer, workshop, admin) ───
+  function renderCustomers(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Accounts &amp; customers (${state.users.length})</h1>
+          <p class="portal-page-sub">Manage Customer, Workshop, and Admin accounts (no separate technician role).</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>ID &amp; Username</th><th>Name &amp; Contact</th><th>Role</th><th>Membership</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${state.users.map((u) => `
+              <tr>
+                <td class="mono">#${u.id} · ${esc(u.username)}</td>
+                <td>${esc(u.name)}<div class="mono" style="font-size:12px;color:var(--muted);">${esc(u.phone)} ${u.email ? "· " + esc(u.email) : ""}</div></td>
+                <td>
+                  <select class="adm-u-role" data-uid="${u.id}">
+                    ${["customer", "workshop", "admin"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
+                  </select>
+                </td>
+                <td>
+                  <select class="adm-u-plan" data-uid="${u.id}">
+                    ${["free", "silver", "gold"].map((p) => `<option value="${p}" ${(u.membership_plan || "free") === p ? "selected" : ""}>${p}</option>`).join("")}
+                  </select>
+                </td>
+                <td>
+                  <button type="button" class="btn btn-secondary btn-sm adm-save-user" data-uid="${u.id}" data-susp="${u.is_suspended ? "1" : "0"}">Save</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    main.querySelectorAll(".adm-save-user").forEach((btn) => {
+      btn.onclick = async () => {
+        const uid = btn.dataset.uid;
+        const role = main.querySelector(`.adm-u-role[data-uid="${uid}"]`).value;
+        const plan = main.querySelector(`.adm-u-plan[data-uid="${uid}"]`).value;
+        try {
+          await api(`/api/admin/users/${uid}/role`, {
+            method: "PATCH",
+            body: JSON.stringify({ role, membership_plan: plan }),
+          });
+          await loadAllAdminData();
+          showToast("User account updated.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 6. Dynamic Services & Problems Catalogue (With Image Upload!) ────────
+  function renderCatalog(main) {
+    const caps = state.allCapabilities || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Services &amp; vehicle problems (${state.catalog.length})</h1>
+          <p class="portal-page-sub">Add or edit Car and Motorcycle problems, Bangla titles, estimated prices, images, display order, and active status.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:12px;">Add / upsert vehicle problem</h3>
+        <form id="admAddCatalogForm">
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Vehicle type</label>
+              <select name="vehicle">
+                <option value="car">Car</option>
+                <option value="bike">Motorcycle</option>
+              </select>
+            </div>
+            <div class="field"><label>Problem title (English)</label><input type="text" name="title" required placeholder="e.g. Alternator Belt Replacement" /></div>
+            <div class="field"><label>Problem title (Bangla)</label><input type="text" name="title_bn" placeholder="বাংলা নাম" /></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="field"><label>Estimated price (BDT)</label><input type="number" name="price" min="0" value="500" required /></div>
+            <div class="field">
+              <label>Required workshop capability</label>
+              <select name="required_capability">
+                ${caps.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>Display order</label><input type="number" name="display_order" min="0" value="100" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field"><label>Description (English)</label><input type="text" name="description" required placeholder="Included inspection & repair scope" /></div>
+            <div class="field"><label>Service image (optional PNG/JPG/WEBP)</label><input type="file" name="image_file" accept="image/png,image/jpeg,image/webp" /></div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save catalog item</button>
+        </form>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Vehicle</th>
+              <th>Problem (EN / BN)</th>
+              <th>Capability</th>
+              <th class="num-col">Est. Price ৳</th>
+              <th>Active</th>
+              <th>Image &amp; Save</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.catalog.map((s) => `
+              <tr data-cid="${esc(s.id)}">
+                <td><input type="number" class="cat-ord" value="${Number(s.display_order || 100)}" style="width:74px;" /></td>
+                <td><span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${esc(s.vehicle)}</span></td>
+                <td>
+                  <input type="text" class="cat-title" value="${esc(s.title)}" style="margin-bottom:4px;" />
+                  <div class="bn-text" style="font-size:12px;color:var(--muted);">${esc(s.title_bn)}</div>
+                </td>
+                <td>
+                  <select class="cat-cap">
+                    ${caps.map((c) => `<option value="${esc(c)}" ${s.required_capability === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                  </select>
+                </td>
+                <td class="num-col"><input type="number" class="cat-price" min="0" value="${Number(s.price)}" style="width:100px;text-align:right;" /></td>
+                <td><input type="checkbox" class="cat-active" ${s.is_active ? "checked" : ""} /></td>
+                <td>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="file" class="cat-img" accept="image/png,image/jpeg,image/webp" style="max-width:140px;font-size:11px;padding:4px;" />
+                    <button type="button" class="btn btn-secondary btn-sm adm-save-cat-row" data-cid="${esc(s.id)}">Update</button>
+                  </div>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    document.getElementById("admAddCatalogForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      let imageData = "";
+      if (f.elements.image_file.files[0]) {
+        try {
+          imageData = await readFileAsDataUrl(f.elements.image_file.files[0]);
+        } catch (err) {
+          return showToast(err.message);
+        }
+      }
+      try {
+        await api("/api/admin/catalog", {
+          method: "POST",
+          body: JSON.stringify({
+            vehicle: f.elements.vehicle.value,
+            title: f.elements.title.value.trim(),
+            title_bn: f.elements.title_bn.value.trim(),
+            price: Number(f.elements.price.value || 0),
+            required_capability: f.elements.required_capability.value,
+            display_order: Number(f.elements.display_order.value || 100),
+            description: f.elements.description.value.trim(),
+            image_data: imageData,
+          }),
+        });
+        await loadAllAdminData();
+        showToast("Catalog problem saved.");
+        renderSidebar();
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".adm-save-cat-row").forEach((btn) => {
+      btn.onclick = async () => {
+        const cid = btn.dataset.cid;
+        const tr = main.querySelector(`tr[data-cid="${cid}"]`);
+        let imgData = "";
+        const fileInp = tr.querySelector(".cat-img");
+        if (fileInp && fileInp.files[0]) {
+          try {
+            imgData = await readFileAsDataUrl(fileInp.files[0]);
+          } catch (err) {
+            return showToast(err.message);
+          }
+        }
+        try {
+          await api(`/api/admin/catalog/${encodeURIComponent(cid)}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              display_order: Number(tr.querySelector(".cat-ord").value || 100),
+              title: tr.querySelector(".cat-title").value.trim(),
+              required_capability: tr.querySelector(".cat-cap").value,
+              price: Number(tr.querySelector(".cat-price").value || 0),
+              is_active: tr.querySelector(".cat-active").checked,
+              image_data: imgData,
+            }),
+          });
+          await loadAllAdminData();
+          showToast(`Updated ${cid}.`);
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 7. Diagnosis Pricing Configuration ───────────────────────────────────
+  function renderDiagnosisPricing(main) {
+    const cfg = state.diagnosisConfig || {};
+    const zAdj = cfg.zone_adjustments || {};
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Preliminary diagnosis pricing &amp; scope</h1>
+          <p class="portal-page-sub">Configure Visit Fee, Preliminary Inspection Fee, Included Minutes, and Inspection Scope by vehicle, mode, and zone.</p>
+        </div>
+      </div>
+
+      <form id="admDiagPricingForm">
+        ${["car", "bike"].map((veh) => `
+          <div class="card" style="margin-bottom:20px;">
+            <h3 class="card-title" style="margin-bottom:14px;">${veh === "car" ? "Car / SUV" : "Motorcycle / Scooter"} diagnosis rates</h3>
+            <div class="grid-3">
+              ${["roadside", "home", "in_workshop"].map((mode) => {
+                const blk = ((cfg[veh] || {})[mode]) || {};
+                return `
+                  <div class="card-muted">
+                    <strong style="display:block;margin-bottom:10px;">${esc(mode.toUpperCase())}</strong>
+                    <div class="field">
+                      <label>Visit fee ৳ ${mode === "in_workshop" ? "(Fixed 0)" : ""}</label>
+                      <input type="number" min="0" data-dp="${veh}.${mode}.visit_fee" value="${mode === "in_workshop" ? 0 : Number(blk.visit_fee || 0)}" ${mode === "in_workshop" ? "disabled" : ""} />
+                    </div>
+                    <div class="field">
+                      <label>Preliminary diagnosis fee ৳</label>
+                      <input type="number" min="0" data-dp="${veh}.${mode}.diagnosis_fee" value="${Number(blk.diagnosis_fee || 0)}" />
+                    </div>
+                    <div class="field">
+                      <label>Included inspection minutes</label>
+                      <input type="number" min="10" max="240" data-dp="${veh}.${mode}.included_minutes" value="${Number(blk.included_minutes || 30)}" />
+                    </div>
+                    <div class="field" style="margin-bottom:0;">
+                      <label>Inspection scope</label>
+                      <textarea data-dp="${veh}.${mode}.inspection_scope" style="min-height:68px;">${esc(blk.inspection_scope || "")}</textarea>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `).join("")}
+
+        <div class="card" style="margin-bottom:20px;">
+          <h3 class="card-title" style="margin-bottom:12px;">Zone visit adjustments (BDT)</h3>
+          <div class="grid-4">
+            ${Object.entries(ZONE_LABELS).map(([zk, zlbl]) => `
+              <div class="field" style="margin-bottom:0;">
+                <label>${esc(zlbl)}</label>
+                <input type="number" min="0" data-zadj="${zk}" value="${Number(zAdj[zk] || 0)}" />
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg">Save diagnosis pricing configuration</button>
+      </form>
+    `;
+
+    document.getElementById("admDiagPricingForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = { car: { roadside: {}, home: {}, in_workshop: {} }, bike: { roadside: {}, home: {}, in_workshop: {} }, zone_adjustments: {} };
+      main.querySelectorAll("[data-dp]").forEach((el) => {
+        const [v, m, k] = el.dataset.dp.split(".");
+        payload[v][m][k] = k === "inspection_scope" ? el.value.trim() : Number(el.value || 0);
       });
-      if (res && res.ok) {
-        showToast("Saved Google Sign-In Client ID.");
+      main.querySelectorAll("[data-zadj]").forEach((el) => {
+        payload.zone_adjustments[el.dataset.zadj] = Number(el.value || 0);
+      });
+      try {
+        await api("/api/admin/settings/diagnosis-pricing", { method: "PATCH", body: JSON.stringify(payload) });
+        await loadAllAdminData();
+        showToast("Diagnosis pricing & scopes saved.");
+      } catch (err) {
+        showToast(err.message);
       }
     };
   }
 
-  el("logoutBtn").onclick = async () => {
-    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-    window.location.href = "/login";
-  };
+  // ── 8. Quotations & Audited Billing Correction ───────────────────────────
+  function renderQuotations(main) {
+    const allQuotes = [];
+    state.bookings.forEach((b) => {
+      (b.quotation_versions || []).forEach((qv) => allQuotes.push({ b, qv }));
+    });
+    allQuotes.sort((x, y) => (y.qv.id || 0) - (x.qv.id || 0));
 
-  window.addEventListener("focus", () => fetchData(true));
-  fetchData(false);
-  setInterval(() => fetchData(true), 8000);
-});
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Quotations &amp; billing audit</h1>
+          <p class="portal-page-sub">Inspect every versioned workshop proposal and apply audited Admin billing corrections when resolving disputes.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:12px;">Audited Admin bill correction</h3>
+        <form id="admBillCorrForm">
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Booking code</label>
+              <select name="code" required>
+                ${state.bookings.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} (Approved: ${bdt(b.approved_total)})</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>Parts cost ৳</label><input type="number" name="parts_cost" min="0" value="0" required /></div>
+            <div class="field"><label>Labour cost ৳</label><input type="number" name="labor_cost" min="0" value="0" required /></div>
+          </div>
+          <div class="form-grid-3">
+            <div class="field"><label>Additional visit fee ৳</label><input type="number" name="additional_visit_fee" min="0" value="0" /></div>
+            <div class="field"><label>Platform commission ৳</label><input type="number" name="platform_commission" min="0" value="0" /></div>
+            <div class="field"><label>Mandatory audit reason</label><input type="text" name="reason" placeholder="Reason for Admin adjustment" required /></div>
+          </div>
+          <button type="submit" class="btn btn-primary">Apply audited correction</button>
+        </form>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Booking &amp; Version</th><th>Created By</th><th>Line Items &amp; Reason</th><th>Status</th><th class="num-col">Proposed Total</th></tr>
+          </thead>
+          <tbody>
+            ${allQuotes.map(({ b, qv }) => `
+              <tr>
+                <td class="mono"><strong>${esc(b.booking_code)}</strong> · V${qv.version_num}</td>
+                <td>${esc(qv.created_by_name)} (${esc(qv.created_by_role)})</td>
+                <td>
+                  <div>${esc(qv.reason)}</div>
+                  <div style="font-size:12px;color:var(--muted);">${(qv.items || []).map((i) => `${esc(i.description)}: ${bdt(i.amount)}`).join(" | ")}</div>
+                </td>
+                <td>${statusBadge(qv.status)}</td>
+                <td class="num-col">${bdt(qv.new_total)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const corrForm = document.getElementById("admBillCorrForm");
+    if (corrForm) {
+      corrForm.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api(`/api/admin/bookings/${corrForm.elements.code.value}/bill-correction`, {
+            method: "POST",
+            body: JSON.stringify({
+              parts_cost: Number(corrForm.elements.parts_cost.value || 0),
+              labor_cost: Number(corrForm.elements.labor_cost.value || 0),
+              additional_visit_fee: Number(corrForm.elements.additional_visit_fee.value || 0),
+              platform_commission: Number(corrForm.elements.platform_commission.value || 0),
+              reason: corrForm.elements.reason.value.trim(),
+            }),
+          });
+          await loadAllAdminData();
+          showToast("Audited billing correction applied.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+  }
+
+  // ── 9. Payments & Refunds ────────────────────────────────────────────────
+  function renderPayments(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Payments &amp; verification (${state.payments.length})</h1>
+          <p class="portal-page-sub">Verify bKash, Nagad, and Cash payments to transition Repair Completed bookings to Completed.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:24px;">
+        <table class="data-table">
+          <thead>
+            <tr><th>ID &amp; Invoice</th><th>Booking &amp; Customer</th><th>Method &amp; TX Ref</th><th class="num-col">Amount</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            ${state.payments.length === 0 ? `<tr><td colspan="6">No payment submissions yet.</td></tr>` : state.payments.map((p) => `
+              <tr>
+                <td class="mono">#${p.id} · ${esc(p.invoice_number)}</td>
+                <td><strong class="mono">${esc(p.booking_code)}</strong> · ${esc(p.customer_name)}</td>
+                <td>${esc(p.payment_method)} · <span class="mono">${esc(p.transaction_ref)}</span></td>
+                <td class="num-col"><strong>${bdt(p.amount)}</strong></td>
+                <td>${statusBadge(p.status)}</td>
+                <td>
+                  ${p.status === "PAYMENT_VERIFICATION_PENDING" ? `
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn btn-success btn-sm adm-pay-act" data-id="${p.id}" data-st="PAID">Verify PAID</button>
+                      <button type="button" class="btn btn-danger btn-sm adm-pay-act" data-id="${p.id}" data-st="REJECTED">Reject</button>
+                    </div>
+                  ` : `<span style="font-size:12px;color:var(--muted);">${esc((p.verified_at || "").slice(0, 10))}</span>`}
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    main.querySelectorAll(".adm-pay-act").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/payments/${btn.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: btn.dataset.st, verification_note: `Marked ${btn.dataset.st} by Admin` }),
+          });
+          await loadAllAdminData();
+          showToast(`Payment #${btn.dataset.id} marked ${btn.dataset.st}.`);
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 10. Workshop Settlements ─────────────────────────────────────────────
+  function renderSettlements(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Workshop settlements (${state.settlements.length})</h1>
+          <p class="portal-page-sub">Track gross verified revenue, MECH commission, and net workshop payout transfers.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Booking</th><th>Workshop &amp; Payout Account</th><th class="num-col">Gross</th><th class="num-col">Commission</th><th class="num-col">Net Payout</th><th>Status &amp; Action</th></tr>
+          </thead>
+          <tbody>
+            ${state.settlements.length === 0 ? `<tr><td colspan="6">Verified payments automatically generate settlement rows here.</td></tr>` : state.settlements.map((s) => `
+              <tr>
+                <td class="mono">${esc(s.booking_code)}</td>
+                <td>${esc(s.shop_name)}<div style="font-size:12px;color:var(--muted);">${esc(s.payout_account)}</div></td>
+                <td class="num-col">${bdt(s.gross_amount)}</td>
+                <td class="num-col">${bdt(s.platform_commission)}</td>
+                <td class="num-col"><strong>${bdt(s.net_shop_payout)}</strong></td>
+                <td>
+                  ${s.status === "PENDING" ? `
+                    <button type="button" class="btn btn-primary btn-sm adm-settle-btn" data-id="${s.id}">Mark Settled</button>
+                  ` : `${statusBadge(s.status)} <span class="mono" style="font-size:11.5px;">${esc(s.payout_reference || "")}</span>`}
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    main.querySelectorAll(".adm-settle-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const ref = window.prompt("Enter bKash / Bank payout reference:", "PAYOUT-" + Date.now().toString().slice(-5));
+        if (ref === null) return;
+        try {
+          await api(`/api/admin/settlements/${btn.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "SETTLED", payout_reference: ref }),
+          });
+          await loadAllAdminData();
+          showToast("Workshop settlement marked SETTLED.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 11. Complaints & Warranty Claims ─────────────────────────────────────
+  function renderComplaints(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Complaints, disputes &amp; warranty claims</h1>
+          <p class="portal-page-sub">Resolve customer tickets and review workmanship warranty claims.</p>
+        </div>
+      </div>
+
+      <h3 class="card-title" style="margin-bottom:12px;">Customer complaints (${state.complaints.length})</h3>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:28px;">
+        ${state.complaints.length === 0 ? `<div class="card"><p class="card-sub">No complaints filed.</p></div>` : state.complaints.map((c) => `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <strong class="mono">${esc(c.booking_code)}</strong> · ${esc(c.category)} · ${esc(c.customer_name)} (${esc(c.customer_phone)})
+                <p style="margin:6px 0 0;">${esc(c.description)}</p>
+              </div>
+              ${statusBadge(c.status)}
+            </div>
+            <form class="adm-comp-resolve" data-id="${c.id}" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" name="res" value="${esc(c.admin_resolution || "")}" placeholder="Enter Admin resolution note..." style="flex:1;" required />
+              <button type="submit" class="btn btn-primary btn-sm">Mark Resolved</button>
+            </form>
+          </div>
+        `).join("")}
+      </div>
+
+      <h3 class="card-title" style="margin-bottom:12px;">Warranty claims (${state.warrantyClaims.length})</h3>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${state.warrantyClaims.length === 0 ? `<div class="card"><p class="card-sub">No warranty claims filed.</p></div>` : state.warrantyClaims.map((w) => `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <strong class="mono">${esc(w.booking_code)}</strong> · Expires: ${esc(w.warranty_expires_at)}
+                <p style="margin:6px 0 0;">${esc(w.issue_description)}</p>
+              </div>
+              ${statusBadge(w.status)}
+            </div>
+            <form class="adm-wc-resolve" data-id="${w.id}" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select name="status"><option value="APPROVED">Approve Re-Inspection</option><option value="REJECTED">Reject</option></select>
+              <input type="text" name="note" value="${esc(w.admin_note || "")}" placeholder="Admin note" style="flex:1;" />
+              <button type="submit" class="btn btn-secondary btn-sm">Update claim</button>
+            </form>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    main.querySelectorAll(".adm-comp-resolve").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api(`/api/admin/complaints/${f.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "RESOLVED", admin_resolution: f.elements.res.value.trim() }),
+          });
+          await loadAllAdminData();
+          showToast("Complaint resolved.");
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-wc-resolve").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api(`/api/admin/warranty-claims/${f.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: f.elements.status.value, admin_note: f.elements.note.value.trim() }),
+          });
+          await loadAllAdminData();
+          showToast("Warranty claim updated.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 12. Memberships ──────────────────────────────────────────────────────
+  function renderMemberships(main) {
+    const subs = state.membershipSubs || [];
+    const plans = state.membershipPlans || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Membership subscriptions &amp; plan rules</h1>
+          <p class="portal-page-sub">Verify Silver &amp; Gold membership TX IDs and adjust monthly perks.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:24px;">
+        <table class="data-table">
+          <thead>
+            <tr><th>Customer</th><th>Plan &amp; Amount</th><th>Method &amp; TX</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            ${subs.length === 0 ? `<tr><td colspan="5">No subscription requests yet.</td></tr>` : subs.map((ms) => `
+              <tr>
+                <td>${esc(ms.customer_name)}<div class="mono" style="font-size:12px;color:var(--muted);">${esc(ms.customer_phone)}</div></td>
+                <td><strong>${esc(ms.plan_id.toUpperCase())}</strong> · ${bdt(ms.amount)}</td>
+                <td>${esc(ms.payment_method)} · <span class="mono">${esc(ms.transaction_ref)}</span></td>
+                <td>${statusBadge(ms.status)}</td>
+                <td>
+                  ${ms.status === "PENDING_VERIFICATION" ? `
+                    <button type="button" class="btn btn-success btn-sm adm-mem-act" data-id="${ms.id}" data-st="VERIFIED">Verify</button>
+                    <button type="button" class="btn btn-danger btn-sm adm-mem-act" data-id="${ms.id}" data-st="REJECTED">Reject</button>
+                  ` : esc(ms.reviewed_at || "")}
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <form id="admMemPlansForm" class="card">
+        <h3 class="card-title" style="margin-bottom:14px;">Configure membership plan pricing &amp; benefits</h3>
+        <div class="grid-3">
+          ${["free", "silver", "gold"].map((pid) => {
+            const p = plans[pid] || {};
+            return `
+              <div class="card-muted">
+                <strong style="display:block;margin-bottom:8px;">${esc(p.name || pid.toUpperCase())}</strong>
+                <div class="field"><label>Monthly price ৳</label><input type="number" min="0" data-mp="${pid}.price" value="${Number(p.price || 0)}" /></div>
+                <div class="field"><label>Labour discount %</label><input type="number" min="0" max="100" data-mp="${pid}.discount_pct" value="${Number(p.discount_pct || 0)}" /></div>
+                <div class="field"><label>Free visits / month</label><input type="number" min="0" data-mp="${pid}.free_visits" value="${Number(p.free_visits || 0)}" /></div>
+                <div class="field" style="margin-bottom:0;"><label>Warranty days</label><input type="number" min="0" data-mp="${pid}.warranty_days" value="${Number(p.warranty_days || 3)}" /></div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top:16px;">Save membership plans</button>
+      </form>
+    `;
+
+    main.querySelectorAll(".adm-mem-act").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/membership-subscriptions/${btn.dataset.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: btn.dataset.st }),
+          });
+          await loadAllAdminData();
+          showToast(`Subscription ${btn.dataset.st}.`);
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    document.getElementById("admMemPlansForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = { free: {}, silver: {}, gold: {} };
+      main.querySelectorAll("[data-mp]").forEach((el) => {
+        const [p, k] = el.dataset.mp.split(".");
+        payload[p][k] = Number(el.value || 0);
+      });
+      try {
+        await api("/api/admin/settings/membership", { method: "PATCH", body: JSON.stringify(payload) });
+        await loadAllAdminData();
+        showToast("Membership plans saved.");
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  // ── 13. Vouchers ─────────────────────────────────────────────────────────
+  function renderVouchers(main) {
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Promo vouchers (${state.vouchers.length})</h1>
+          <p class="portal-page-sub">Create flat or percentage promo codes with minimum bill and per-user caps.</p>
+        </div>
+      </div>
+
+      <form id="admNewVoucherForm" class="card" style="margin-bottom:20px;">
+        <div class="form-grid-3">
+          <div class="field"><label>Code</label><input type="text" name="code" placeholder="SAVE100" required /></div>
+          <div class="field"><label>Type</label><select name="discount_type"><option value="flat">Flat BDT</option><option value="percent">Percent %</option></select></div>
+          <div class="field"><label>Discount value</label><input type="number" name="discount_value" min="1" value="50" required /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label>Minimum bill ৳</label><input type="number" name="min_bill" min="0" value="200" /></div>
+          <div class="field"><label>Max discount ৳ (for %)</label><input type="number" name="max_discount" min="0" value="200" /></div>
+          <div class="field"><label>Description</label><input type="text" name="description" placeholder="Promo description" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Create voucher</button>
+      </form>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Code</th><th>Discount</th><th>Min Bill</th><th>Used</th><th>Action</th></tr></thead>
+          <tbody>
+            ${state.vouchers.map((v) => `
+              <tr>
+                <td class="mono"><strong>${esc(v.code)}</strong></td>
+                <td>${v.discount_type === "percent" ? `${v.discount_value}% (max ${bdt(v.max_discount)})` : bdt(v.discount_value)}</td>
+                <td class="num-col">${bdt(v.min_bill)}</td>
+                <td class="mono">${v.used_count}</td>
+                <td><button type="button" class="btn btn-danger btn-sm adm-del-voucher" data-id="${v.id}">Delete</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    document.getElementById("admNewVoucherForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        await api("/api/admin/vouchers", {
+          method: "POST",
+          body: JSON.stringify({
+            code: f.elements.code.value.trim(),
+            discount_type: f.elements.discount_type.value,
+            discount_value: Number(f.elements.discount_value.value || 0),
+            min_bill: Number(f.elements.min_bill.value || 0),
+            max_discount: Number(f.elements.max_discount.value || 0),
+            description: f.elements.description.value.trim(),
+          }),
+        });
+        await loadAllAdminData();
+        showToast("Voucher created.");
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".adm-del-voucher").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/vouchers/${btn.dataset.id}`, { method: "DELETE" });
+          await loadAllAdminData();
+          showToast("Voucher deleted.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 14. Homepage Content & Reviews Moderation ────────────────────────────
+  function renderHomepageContent(main) {
+    const rated = state.bookings.filter((b) => b.rating_score != null);
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Homepage announcements &amp; review moderation</h1>
+          <p class="portal-page-sub">Manage top operations banners and public review visibility.</p>
+        </div>
+      </div>
+
+      <form id="admNewAdForm" class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:12px;">Add announcement strip</h3>
+        <div class="form-grid-3">
+          <div class="field"><label>Badge</label><input type="text" name="badge" value="DHAKA OPS" required /></div>
+          <div class="field"><label>Headline</label><input type="text" name="title" required placeholder="Announcement text" /></div>
+          <div class="field"><label>Subtitle</label><input type="text" name="subtitle" required placeholder="Details" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Publish announcement</button>
+      </form>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px;">
+        ${state.ads.map((a) => `
+          <div class="card-muted" style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong>${esc(a.badge)}:</strong> ${esc(a.title)}</div>
+            <button type="button" class="btn btn-danger btn-sm adm-del-ad" data-id="${a.id}">Delete</button>
+          </div>
+        `).join("")}
+      </div>
+
+      <h3 class="card-title" style="margin-bottom:12px;">Customer reviews (${rated.length})</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Booking</th><th>Customer</th><th>Rating &amp; Comment</th><th>Visibility</th></tr></thead>
+          <tbody>
+            ${rated.length === 0 ? `<tr><td colspan="4">No rated bookings yet.</td></tr>` : rated.map((b) => `
+              <tr>
+                <td class="mono">${esc(b.booking_code)}</td>
+                <td>${esc(b.customer_name)}</td>
+                <td><strong>${b.rating_score}/5</strong> — ${esc(b.rating_comment || "")}</td>
+                <td>
+                  <button type="button" class="btn btn-secondary btn-sm adm-toggle-rev" data-code="${esc(b.booking_code)}" data-pub="${b.is_review_public ? "1" : "0"}">
+                    ${b.is_review_public ? "Public (Hide)" : "Hidden (Show)"}
+                  </button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    document.getElementById("admNewAdForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        await api("/api/ads", {
+          method: "POST",
+          body: JSON.stringify({
+            badge: f.elements.badge.value.trim(),
+            title: f.elements.title.value.trim(),
+            subtitle: f.elements.subtitle.value.trim(),
+          }),
+        });
+        await loadAllAdminData();
+        showToast("Announcement published.");
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".adm-del-ad").forEach((btn) => {
+      btn.onclick = async () => {
+        await api(`/api/ads/${btn.dataset.id}`, { method: "DELETE" });
+        await loadAllAdminData();
+        renderMain();
+      };
+    });
+
+    main.querySelectorAll(".adm-toggle-rev").forEach((btn) => {
+      btn.onclick = async () => {
+        const nextPub = btn.dataset.pub !== "1";
+        await api(`/api/admin/reviews/${btn.dataset.code}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_review_public: nextPub }),
+        });
+        await loadAllAdminData();
+        showToast("Review visibility updated.");
+        renderMain();
+      };
+    });
+  }
+
+  // ── 15. Operational Reports ──────────────────────────────────────────────
+  function renderReports(main) {
+    const byZone = {};
+    const byMode = {};
+    let diagCnt = 0;
+    let specCnt = 0;
+    state.bookings.forEach((b) => {
+      byZone[b.zone] = (byZone[b.zone] || 0) + 1;
+      byMode[b.service_mode] = (byMode[b.service_mode] || 0) + 1;
+      if (b.booking_type === "diagnosis") diagCnt++;
+      else specCnt++;
+    });
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Operational reports</h1>
+          <p class="portal-page-sub">Demand breakdown across Dhaka zones, service modes, and diagnosis vs direct repair.</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Bookings by Dhaka zone</h3>
+          ${Object.entries(ZONE_LABELS).map(([zk, zlbl]) => `
+            <div class="ledger-row"><span>${esc(zlbl)}</span><span class="num">${byZone[zk] || 0}</span></div>
+          `).join("")}
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Bookings by service mode</h3>
+          <div class="ledger-row"><span>SOS / Roadside</span><span class="num">${byMode.roadside || 0}</span></div>
+          <div class="ledger-row"><span>In-Home Service</span><span class="num">${byMode.home || 0}</span></div>
+          <div class="ledger-row"><span>In-Workshop Bay</span><span class="num">${byMode.in_workshop || 0}</span></div>
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Booking type split</h3>
+          <div class="ledger-row"><span>Specific Multi-Issue Bookings</span><span class="num">${specCnt}</span></div>
+          <div class="ledger-row"><span>Preliminary Diagnosis Bookings</span><span class="num">${diagCnt}</span></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ── 16. Platform Settings ────────────────────────────────────────────────
+  function renderSettings(main) {
+    const vf = state.visitFees || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Platform settings &amp; visit fees</h1>
+          <p class="portal-page-sub">Standard single-charge visit fees, Google OAuth configuration, and full SQLite + Uploads backup.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <form id="admVisitFeesForm" class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Standard initial visit fees (charged once per booking)</h3>
+          <div class="form-grid-2">
+            <div class="field"><label>Home — Car ৳</label><input type="number" min="0" data-vf="home.car" value="${Number((vf.home || {}).car || 400)}" /></div>
+            <div class="field"><label>Home — Motorcycle ৳</label><input type="number" min="0" data-vf="home.bike" value="${Number((vf.home || {}).bike || 250)}" /></div>
+            <div class="field"><label>SOS Roadside — Car ৳</label><input type="number" min="0" data-vf="roadside.car" value="${Number((vf.roadside || {}).car || 600)}" /></div>
+            <div class="field"><label>SOS Roadside — Motorcycle ৳</label><input type="number" min="0" data-vf="roadside.bike" value="${Number((vf.roadside || {}).bike || 350)}" /></div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save visit fees</button>
+        </form>
+
+        <form id="admGoogleForm" class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Google Sign-In Client ID (optional, free)</h3>
+          <div class="field">
+            <label>OAuth 2.0 Web Client ID</label>
+            <input type="text" id="admGcidInput" value="${esc(state.googleClientId || "")}" placeholder="xxxx.apps.googleusercontent.com" />
+          </div>
+          <button type="submit" class="btn btn-secondary">Save Google Auth setting</button>
+
+          <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+            <h4 class="card-title" style="font-size:14px;margin-bottom:8px;">Database &amp; photo archive backup</h4>
+            <a href="/api/admin/backup" class="btn btn-charcoal btn-sm">Download full ZIP backup</a>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.getElementById("admVisitFeesForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = { home: {}, roadside: {}, in_workshop: { car: 0, bike: 0 } };
+      main.querySelectorAll("[data-vf]").forEach((el) => {
+        const [m, v] = el.dataset.vf.split(".");
+        payload[m][v] = Number(el.value || 0);
+      });
+      try {
+        await api("/api/admin/settings/visit-fees", { method: "PATCH", body: JSON.stringify(payload) });
+        await loadAllAdminData();
+        showToast("Visit fees updated.");
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    document.getElementById("admGoogleForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/admin/settings/google-auth", {
+          method: "PATCH",
+          body: JSON.stringify({ google_client_id: document.getElementById("admGcidInput").value.trim() }),
+        });
+        await loadAllAdminData();
+        showToast("Google OAuth Client ID updated.");
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  // ── Load All Admin Data ──────────────────────────────────────────────────
+  async function loadAllAdminData() {
+    const [meRes, anRes, bRes, shRes, uRes, catRes, payRes, setRes, compRes, wcRes, vRes, adRes] = await Promise.all([
+      api("/api/me"),
+      api("/api/admin/analytics"),
+      api("/api/bookings"),
+      api("/api/shops"),
+      api("/api/admin/users"),
+      api("/api/admin/catalog"),
+      api("/api/admin/payments"),
+      api("/api/admin/settlements"),
+      api("/api/admin/complaints"),
+      api("/api/admin/warranty-claims"),
+      api("/api/admin/vouchers"),
+      api("/api/ads?all=1"),
+    ]);
+
+    state.csrfToken = meRes.csrf_token || state.csrfToken;
+    state.membershipPlans = meRes.membership_plans || {};
+    state.analytics = anRes;
+    state.bookings = bRes.bookings || [];
+    state.shops = shRes.shops || [];
+    state.allCapabilities = shRes.all_capabilities || catRes.workshop_capabilities || [];
+    state.users = uRes.users || [];
+    state.catalog = catRes.services || [];
+    state.visitFees = catRes.visit_fees || {};
+    state.diagnosisConfig = catRes.diagnosis_config || {};
+    state.payments = payRes.payments || [];
+    state.refunds = payRes.refunds || [];
+    state.membershipSubs = payRes.membership_subscriptions || [];
+    state.googleClientId = payRes.google_client_id || "";
+    state.settlements = setRes.settlements || [];
+    state.complaints = compRes.complaints || [];
+    state.warrantyClaims = wcRes.claims || [];
+    state.vouchers = vRes.vouchers || [];
+    state.ads = adRes.ads || [];
+  }
+
+  async function init() {
+    document.getElementById("admMenuBtn")?.addEventListener("click", () => {
+      document.getElementById("admSidebar")?.classList.toggle("open");
+      document.getElementById("admBackdrop")?.classList.toggle("open");
+    });
+    document.getElementById("admBackdrop")?.addEventListener("click", closeSidebar);
+
+    document.getElementById("admRefreshBtn")?.addEventListener("click", async () => {
+      await loadAllAdminData();
+      renderSidebar();
+      renderMain();
+      showToast("Admin data refreshed.");
+    });
+
+    document.getElementById("admLogoutBtn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/logout", { method: "POST", body: "{}" });
+      } catch (_) {}
+      window.location.href = "/login";
+    });
+
+    try {
+      await loadAllAdminData();
+      renderSidebar();
+      renderMain();
+    } catch (err) {
+      document.getElementById("admMain").innerHTML = `<div class="alert alert-red">${esc(err.message)}</div>`;
+    }
+  }
+
+  init();
+})();

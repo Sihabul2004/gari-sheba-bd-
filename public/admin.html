@@ -3,314 +3,55 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Control Center — Mech</title>
+  <title>Admin Operations — MECH</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261207" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+
   <header class="navbar">
-    <div class="container nav-inner" style="max-width: 100%; padding: 0 20px;">
-      <a href="/" class="brand">
-        <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
-        <span>Mech Admin</span>
-      </a>
+    <div class="container nav-inner" style="max-width:1600px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" class="mobile-menu-btn" id="admMenuBtn" aria-label="Toggle admin sidebar">
+          <svg class="icon icon-18" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <a href="/admin" class="brand">
+          <img src="/logo.jpg" alt="MECH" class="brand-logo" />
+          <div>
+            <span>MECH Admin</span>
+            <span class="brand-sub">Operations, Pricing &amp; Dispatch Control</span>
+          </div>
+        </a>
+      </div>
+
       <div class="nav-actions">
-        <a href="/api/admin/backup" class="btn btn-outline btn-sm" download>⬇ Download Backup ZIP</a>
-        <button id="refreshBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
-        <a href="/" class="btn btn-dark btn-sm">Customer Site</a>
-        <button id="logoutBtn" class="btn btn-sm" style="background:rgba(239,68,68,0.15);color:#dc2626;border:1px solid rgba(239,68,68,0.3);" type="button">⏻ Logout</button>
+        <a href="/api/admin/backup" class="btn btn-secondary btn-sm">Download DB Backup</a>
+        <button type="button" class="btn btn-secondary btn-sm" id="admRefreshBtn">Refresh</button>
+        <button type="button" class="btn btn-outline btn-sm" id="admLogoutBtn">Sign out</button>
       </div>
     </div>
   </header>
 
-  <div class="admin-shell">
-    <aside class="admin-sidebar">
-      <button type="button" class="sidebar-btn active" data-view="queue" id="navQueue"><span>📋 Dispatch &amp; Queue</span><span class="badge badge-pending" id="navPendingCount">0</span></button>
-      <button type="button" class="sidebar-btn" data-view="shops" id="navShops"><span>🔧 Workshops &amp; Verify</span><span class="badge badge-confirmed" id="navShopCount">0</span></button>
-      <button type="button" class="sidebar-btn" data-view="techs" id="navTechs"><span>👷 Technicians</span></button>
-      <button type="button" class="sidebar-btn" data-view="payments" id="navPayments"><span>💳 Payments &amp; Refunds</span></button>
-      <button type="button" class="sidebar-btn" data-view="disputes" id="navDisputes"><span>⚖️ Disputes &amp; Warranty</span><span class="badge badge-cancelled" id="navDisputeCount">0</span></button>
-      <button type="button" class="sidebar-btn" data-view="users" id="navUsers"><span>👥 Users &amp; Roles</span></button>
-      <button type="button" class="sidebar-btn" data-view="config" id="navConfig"><span>⚙️ Fees, Catalog &amp; Vouchers</span></button>
-      <button type="button" class="sidebar-btn" data-view="ads" id="navAds"><span>📢 Ads &amp; Audit Logs</span></button>
+  <div class="sidebar-backdrop" id="admBackdrop"></div>
+
+  <div class="portal-shell">
+    <aside class="portal-sidebar" id="admSidebar">
+      <div class="sidebar-group-label">MECH administration</div>
+      <nav class="sidebar-nav" id="admSidebarNav">
+        <!-- 16 sections populated by admin.js -->
+      </nav>
     </aside>
 
-    <main class="admin-main">
-      <div id="ephemeralBanner" class="notice-box notice-warn" style="display:none;">
-        <strong>⚠️ Ephemeral Cloud Storage Notice:</strong> Render Free hosting resets local SQLite and uploaded images when restarting or redeploying. Download backups regularly via <strong>Download Backup ZIP</strong> above!
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card"><div class="stat-label">Total Bookings</div><div class="stat-value" id="statTotal">0</div></div>
-        <div class="stat-card"><div class="stat-label">Completed Jobs</div><div class="stat-value" id="statCompleted">0</div></div>
-        <div class="stat-card"><div class="stat-label">Verified Revenue</div><div class="stat-value" id="statRevenue">৳0</div></div>
-        <div class="stat-card"><div class="stat-label">Pending Payments / Open Disputes</div><div class="stat-value" id="statAlerts">0 / 0</div></div>
-      </div>
-
-      <div id="toastBox" class="notice-box notice-success" style="display: none;"></div>
-
-      <!-- 1. Dispatch Queue -->
-      <section id="viewQueue">
-        <div class="toolbar">
-          <div class="chip-grid" id="statusFilterChips">
-            <button type="button" class="chip active" data-status="">All</button>
-            <button type="button" class="chip" data-status="SEARCHING_WORKSHOP">Searching</button>
-            <button type="button" class="chip" data-status="QUOTE_PENDING_CUSTOMER">Quote Pending</button>
-            <button type="button" class="chip" data-status="REPAIR_IN_PROGRESS">Repairing</button>
-            <button type="button" class="chip" data-status="COMPLETED">Completed</button>
-            <button type="button" class="chip" data-status="DISPUTED">Disputed</button>
-          </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <input type="text" id="searchInput" placeholder="Search MECH-1001 or phone..." style="width: 210px; padding: 8px 12px;" />
-            <select id="zoneFilter" style="width: auto; padding: 8px 12px;">
-              <option value="">All Zones</option>
-              <option value="bashundhara">Bashundhara &amp; 300ft</option>
-              <option value="dhanmondi">Dhanmondi</option>
-            </select>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr><th>Booking</th><th>Customer</th><th>Zone &amp; Mode</th><th>Issue &amp; Vehicle</th><th>Shop / Tech</th><th>Quote / Pay</th><th>Status</th><th>Action</th></tr>
-            </thead>
-            <tbody id="bookingsTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 2. Workshops & Verification -->
-      <section id="viewShops" style="display:none;">
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 6px;">Add Partner Workshop (Starts UNVERIFIED)</h3>
-          <form id="addShopForm">
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Workshop Name</label><input type="text" id="shopName" required /></div>
-              <div class="form-group"><label class="form-label">Owner Name</label><input type="text" id="ownerName" required /></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Phone</label><input type="tel" id="shopPhone" required /></div>
-              <div class="form-group"><label class="form-label">Zone</label><select id="shopZone"><option value="bashundhara">Bashundhara &amp; 300ft</option><option value="dhanmondi">Dhanmondi</option></select></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Address</label><input type="text" id="shopAddress" required /></div>
-              <div class="form-group"><label class="form-label">Payout Account</label><input type="text" id="shopPayoutAccount" placeholder="bKash / Bank" /></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Portal Username</label><input type="text" id="shopUsername" placeholder="e.g., shop5" /></div>
-              <div class="form-group"><label class="form-label">Password (min 6 chars)</label><input type="text" id="shopPassword" placeholder="mech123" /></div>
-            </div>
-            <div style="display:flex; gap:16px; margin-bottom:12px;">
-              <label><input type="checkbox" id="supportsCar" checked /> Cars</label>
-              <label><input type="checkbox" id="supportsBike" checked /> Bikes</label>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">+ Create Workshop</button>
-          </form>
-        </div>
-        <div class="shop-grid" id="shopsList"></div>
-      </section>
-
-      <!-- 3. Technicians Verification -->
-      <section id="viewTechs" style="display:none;">
-        <div class="card">
-          <h3 style="margin:0 0 12px;">Technician Roster &amp; Verification</h3>
-          <div class="shop-grid" id="adminTechsList"></div>
-        </div>
-      </section>
-
-      <!-- 4. Payments, Settlements & Refunds -->
-      <section id="viewPayments" style="display:none;">
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 10px;">Manual &amp; Cash Payment Verification</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>ID</th><th>Booking / Invoice</th><th>Customer</th><th>Method &amp; TX Ref</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody id="paymentsBody"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 10px;">Membership Subscription Verification (Silver &amp; Gold)</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>ID</th><th>Customer</th><th>Plan &amp; Fee</th><th>Method &amp; TX Ref</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody id="membershipSubsBody"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 10px;">Workshop Settlements</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>Booking</th><th>Shop</th><th>Total</th><th>Commission</th><th>Net Payout</th><th>Payment</th><th>Payout Status</th><th>Action</th></tr></thead>
-              <tbody id="settlementsBody"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card">
-          <h3 style="margin:0 0 10px;">Refund Records</h3>
-          <form id="refundForm" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <input type="text" id="rfCode" placeholder="MECH-1001" style="width:140px;" required />
-            <input type="number" id="rfAmount" placeholder="Amount (৳)" style="width:130px;" required />
-            <input type="text" id="rfReason" placeholder="Refund reason" style="flex:1; min-width:180px;" required />
-            <button type="submit" class="btn btn-dark btn-sm">Initiate Refund</button>
-          </form>
-          <div id="refundsList"></div>
-        </div>
-      </section>
-
-      <!-- 5. Complaints & Warranty Claims -->
-      <section id="viewDisputes" style="display:none;">
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 10px;">Customer Complaints &amp; Billing Disputes</h3>
-          <div id="complaintsList" style="display:grid; gap:10px;"></div>
-        </div>
-        <div class="card">
-          <h3 style="margin:0 0 10px;">Warranty Claims</h3>
-          <div id="claimsList" style="display:grid; gap:10px;"></div>
-        </div>
-      </section>
-
-      <!-- 6. Users & Roles -->
-      <section id="viewUsers" style="display:none;">
-        <div class="card">
-          <h3 style="margin:0 0 10px;">Registered Users &amp; Role Management</h3>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>User, Phone &amp; Gmail</th><th>Username</th><th>Membership</th><th>Role</th><th>Update Role, Plan &amp; Zone</th></tr></thead>
-              <tbody id="usersTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 7. Fees, Catalog, Membership & Vouchers -->
-      <section id="viewConfig" style="display:none;">
-        <div class="form-row" style="margin-bottom:20px;">
-          <div class="card">
-            <h3 style="margin:0 0 10px;">Configurable Visit Fees (৳)</h3>
-            <form id="visitFeesForm">
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">SOS Car</label><input type="number" id="vfSosCar" min="0" /></div>
-                <div class="form-group"><label class="form-label">SOS Bike</label><input type="number" id="vfSosBike" min="0" /></div>
-              </div>
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">Home Car</label><input type="number" id="vfHomeCar" min="0" /></div>
-                <div class="form-group"><label class="form-label">Home Bike</label><input type="number" id="vfHomeBike" min="0" /></div>
-              </div>
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">In-Workshop Car</label><input type="number" id="vfWsCar" min="0" /></div>
-                <div class="form-group"><label class="form-label">In-Workshop Bike</label><input type="number" id="vfWsBike" min="0" /></div>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm">Save Visit Fees</button>
-            </form>
-          </div>
-          <div class="card">
-            <h3 style="margin:0 0 10px;">Add / Update Service &amp; Warranty</h3>
-            <form id="catalogForm">
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">Service ID</label><input type="text" id="catId" placeholder="e.g., car-wiper" required /></div>
-                <div class="form-group"><label class="form-label">Vehicle</label><select id="catVeh"><option value="car">Car</option><option value="bike">Bike</option></select></div>
-              </div>
-              <div class="form-group"><label class="form-label">Title</label><input type="text" id="catTitle" required /></div>
-              <div class="form-group"><label class="form-label">Description</label><input type="text" id="catDesc" required /></div>
-              <div class="form-row">
-                <div class="form-group"><label class="form-label">Base Price (৳)</label><input type="number" id="catPrice" min="0" required /></div>
-                <div class="form-group"><label class="form-label">Warranty Days</label><input type="number" id="catWarranty" min="0" value="3" /></div>
-              </div>
-              <button type="submit" class="btn btn-dark btn-sm">Save Service Item</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 6px;">Google Sign-In Configuration (Free OAuth Client ID)</h3>
-          <p style="margin:0 0 12px; font-size:13px; color:var(--ink-secondary);">Paste a free Google Cloud Web OAuth Client ID (<code>*.apps.googleusercontent.com</code>) to enable one-click Google popup login alongside Gmail/password sign-in.</p>
-          <form id="googleAuthForm" style="display:flex; gap:10px; flex-wrap:wrap;">
-            <input type="text" id="googleClientIdInput" placeholder="e.g. 1234567890-abcdefg.apps.googleusercontent.com" style="flex:1; min-width:260px;" />
-            <button type="submit" class="btn btn-primary btn-sm">Save Google Client ID</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <h3 style="margin:0 0 10px;">Vouchers (Limits, Min Bill &amp; Expiry)</h3>
-          <form id="addVoucherForm" style="margin-bottom:14px;">
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Code</label><input type="text" id="vCode" required style="text-transform:uppercase;" /></div>
-              <div class="form-group"><label class="form-label">Type</label><select id="vType"><option value="flat">Flat (৳)</option><option value="percent">Percent (%)</option></select></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Value</label><input type="number" id="vValue" required min="1" /></div>
-              <div class="form-group"><label class="form-label">Max Cap (৳)</label><input type="number" id="vMax" value="300" /></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Min Bill Required (৳)</label><input type="number" id="vMinBill" value="200" min="0" /></div>
-              <div class="form-group"><label class="form-label">Per-User Limit</label><input type="number" id="vPerUser" value="1" min="1" /></div>
-            </div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Global Usage Limit (0=∞)</label><input type="number" id="vLimit" value="100" /></div>
-              <div class="form-group"><label class="form-label">Expires (YYYY-MM-DD)</label><input type="date" id="vExp" /></div>
-            </div>
-            <div class="form-group"><label class="form-label">Description</label><input type="text" id="vDesc" /></div>
-            <button type="submit" class="btn btn-primary btn-sm">+ Create Voucher</button>
-          </form>
-          <div class="shop-grid" id="vouchersList"></div>
-        </div>
-      </section>
-
-      <!-- 8. Ads & Audit Logs -->
-      <section id="viewAds" style="display:none;">
-        <div class="card" style="margin-bottom:20px;">
-          <h3 style="margin:0 0 10px;">Home Page Ads Manager</h3>
-          <form id="addAdForm" style="margin-bottom:14px;">
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">Badge</label><input type="text" id="adBadge" required /></div>
-              <div class="form-group"><label class="form-label">Headline</label><input type="text" id="adTitle" required /></div>
-            </div>
-            <div class="form-group"><label class="form-label">Subtitle</label><input type="text" id="adSubtitle" required /></div>
-            <div class="form-row">
-              <div class="form-group"><label class="form-label">CTA Text</label><input type="text" id="adCta" value="Book Now" /></div>
-              <div class="form-group"><label class="form-label">Target</label><select id="adTarget"><option value="all">All</option><option value="bike">Bike</option><option value="car">Car</option></select></div>
-              <div class="form-group"><label class="form-label">Theme</label><select id="adBg"><option value="orange">Orange</option><option value="slate">Slate</option><option value="blue">Blue</option><option value="light">Light</option></select></div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">+ Publish Ad</button>
-          </form>
-          <div class="shop-grid" id="adsList"></div>
-        </div>
-
-        <div class="card">
-          <h3 style="margin:0 0 10px;">System Audit Log (Latest 40 Events)</h3>
-          <div id="auditLogsList" style="display:grid; gap:6px; font-size:12.5px;"></div>
-        </div>
-      </section>
+    <main class="portal-main" id="admMain">
+      <div class="card"><p class="card-sub">Loading MECH Admin operations...</p></div>
     </main>
   </div>
 
-  <!-- Booking Management Modal -->
-  <div class="modal-backdrop" id="manageModal">
-    <div class="modal-panel">
-      <div class="modal-header">
-        <div>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <h2 style="margin:0; font-size:20px;" id="modalTitle">MECH-1001</h2>
-            <span class="badge badge-confirmed" id="modalBadge">REQUESTED</span>
-          </div>
-          <div style="font-size:13px; color:var(--muted); margin-top:4px;" id="modalSubtitle"></div>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" id="closeModalBtn">✕ Close</button>
-      </div>
-      <div class="modal-tabs">
-        <button type="button" class="btn btn-primary btn-sm modal-tab-btn" data-mtab="dispatch">1. Dispatch, Photos &amp; History</button>
-        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="quote">2. Audited Bill Correction &amp; Versions</button>
-        <button type="button" class="btn btn-outline btn-sm modal-tab-btn" data-mtab="complete">3. Payout &amp; OTP Reset</button>
-      </div>
-      <div id="modalBody"></div>
-    </div>
-  </div>
+  <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
 
-  <script src="/admin.js?v=20261207"></script>
+  <script src="/admin.js"></script>
 </body>
 </html>

@@ -1,2035 +1,2795 @@
-const I18N = {
-  en: {
-    top_hours: "Open daily 8:00 AM – 11:00 PM • 25 km workshop dispatch",
-    top_zones: "Bashundhara R/A, 300 Feet & Dhanmondi",
-    brand_name: "Mech",
-    nav_services: "Services",
-    nav_book: "Book",
-    nav_track: "Track",
-    nav_reviews: "Reviews",
-    nav_membership: "Membership",
-    nav_login: "Sign in",
-    nav_book_cta: "Book mechanic",
-    hero_eyebrow: "Managed vehicle repair • Dhaka pilot zones",
-    hero_title: "Verified mechanics dispatched to your spot or workshop bay",
-    hero_sub: "Upfront starting estimates for bikes and cars. Any revised parts or labor quote after inspection requires your explicit consent before repair begins.",
-    hero_cta_primary: "Book a mechanic",
-    hero_cta_secondary: "Track active order",
-    feat_heading: "Common repair requests",
-    feat_sub: "Starting service estimates for frequent roadside and workshop jobs",
-    catalog_heading: "Service catalog & starting estimates",
-    catalog_sub: "Choose an issue to load it into your request. Extra parts or labor require your consent after inspection.",
-    filter_all: "All issues",
-    filter_bike: "Bike service",
-    filter_car: "Car service",
-    book_heading: "Request a mechanic",
-    book_sub: "Fill in your vehicle and location details below. Sign in is required when confirming your request.",
-    step_1_lbl: "Service & vehicle",
-    step_2_lbl: "Location & photo",
-    step_3_lbl: "Contact & confirm",
-    lbl_mode: "Service mode",
-    mode_roadside: "Roadside SOS",
-    mode_roadside_sub: "Spot dispatch in Bashundhara, 300ft & Dhanmondi",
-    mode_home: "Home service",
-    mode_home_sub: "Scheduled visit at home or office parking",
-    mode_workshop: "In-workshop bay",
-    mode_workshop_sub: "Visit partner workshop directly (৳0 visit fee)",
-    lbl_zone: "Service area",
-    lbl_model: "Vehicle brand & model",
-    lbl_vehicle: "Vehicle type",
-    veh_car: "Car service",
-    veh_car_sub: "Sedan, SUV, hatchback, microbus",
-    veh_bike: "Bike service",
-    veh_bike_sub: "Commuter, sports, scooter",
-    lbl_issue: "Specific issue (starting estimate)",
-    lbl_date: "Preferred date",
-    lbl_slot: "Time window (8:00 AM – 11:00 PM)",
-    lbl_address: "Road, house & exact location *",
-    btn_gps: "Detect GPS pin",
-    btn_demo_pin: "Use zone pin",
-    lbl_photo: "Issue photo (optional)",
-    photo_hint_title: "Attach a photo of the issue",
-    photo_hint_sub: "Stored privately with your booking record",
-    lbl_notes: "Notes for technician (optional)",
-    lbl_name: "Full name",
-    lbl_phone: "Mobile number",
-    lbl_voucher: "Promo voucher (optional — MECH50 or MECH10)",
-    lbl_payment: "Preferred payment method (settled after completion & OTP)",
-    bill_policy_heading: "Billing & consent policy *",
-    bill_policy_text: "I understand this is an initial starting estimate and final repair charges may change after inspection. Any revised amount requires my explicit consent before work begins.",
-    btn_next: "Continue",
-    btn_back: "Back",
-    btn_submit: "Confirm & request mechanic",
-    summary_title: "Starting estimate summary",
-    sum_mode: "Service mode",
-    sum_zone: "Area",
-    sum_vehicle: "Vehicle",
-    sum_issue: "Issue",
-    sum_issue_bill: "Est. service charge",
-    fee_label: "Visit / callout fee",
-    sum_est_total: "Estimated total",
-    fee_note: "Final payable bill is locked only after inspection & quotation consent",
-    track_title: "Order tracker, consent & payment",
-    track_sub: "Approve revised quotations, view 4-digit OTP, inspect before/after photos, and leave reviews",
-    btn_track: "Track",
-    track_empty: "Sign in or enter your booking code to manage live quotations, photos, OTP, and invoices",
-    rev_heading: "Verified service reviews",
-    rev_sub: "Ratings published directly by customers after OTP-verified repair completion",
-    mem_heading: "Membership plans",
-    mem_sub: "Monthly free callout allowances, automatic labor discounts, and extended workmanship warranty",
-    price_heading: "Service modes & callout fees",
-    price_sub: "Standard callout charges across Bashundhara, 300 Feet & Dhanmondi (8:00 AM – 11:00 PM)",
-    pt_service: "Service mode",
-    pt_car: "Car callout",
-    pt_bike: "Bike callout",
-    pt_includes: "Coverage",
-    footer_note: "Daily 8:00 AM – 11:00 PM • Bashundhara, 300ft & Dhanmondi",
-  },
-  bn: {
-    top_hours: "প্রতিদিন সকাল ৮:০০ – রাত ১১:০০ • ২৫ কিমি ওয়ার্কশপ ডিসপ্যাচ",
-    top_zones: "বসুন্ধরা আবাসিক, ৩০০ ফিট ও ধানমন্ডি",
-    brand_name: "মেক (Mech)",
-    nav_services: "সার্ভিসসমূহ",
-    nav_book: "বুকিং",
-    nav_track: "ট্র্যাক",
-    nav_reviews: "রিভিউ",
-    nav_membership: "মেম্বারশিপ",
-    nav_login: "লগইন",
-    nav_book_cta: "মেকানিক ডাকুন",
-    hero_eyebrow: "নিয়ন্ত্রিত ভেহিক্যাল রিপেয়ার • ঢাকা পাইলট জোন",
-    hero_title: "যাচাইকৃত মেকানিক আপনার লোকেশনে অথবা পার্টনার ওয়ার্কশপে",
-    hero_sub: "বাইক ও কারের স্বচ্ছ প্রাথমিক আনুমানিক খরচ। পরিদর্শনের পর অতিরিক্ত পার্টস বা লেবার বিলের জন্য আগে আপনার সম্মতি নেওয়া হয়।",
-    hero_cta_primary: "মেকানিক বুক করুন",
-    hero_cta_secondary: "অর্ডার ট্র্যাক করুন",
-    feat_heading: "জনপ্রিয় রিপেয়ার সার্ভিস",
-    feat_sub: "জরুরি রোডসাইড ও ওয়ার্কশপ সার্ভিসের প্রাথমিক খরচ",
-    catalog_heading: "সার্ভিস ক্যাটালগ ও আনুমানিক মূল্য",
-    catalog_sub: "সমস্যা নির্বাচন করুন। পরিদর্শনের পর অতিরিক্ত খরচে আপনার অনুমোদন আবশ্যক।",
-    filter_all: "সব সমস্যা",
-    filter_bike: "বাইক সার্ভিস",
-    filter_car: "কার সার্ভিস",
-    book_heading: "মেকানিক রিকোয়েস্ট করুন",
-    book_sub: "গাড়ি ও ঠিকানার তথ্য পূরণ করুন। রিকোয়েস্ট নিশ্চিত করার সময় লগইন আবশ্যক।",
-    step_1_lbl: "সেবা ও গাড়ি",
-    step_2_lbl: "লোকেশন ও ছবি",
-    step_3_lbl: "যোগাযোগ ও নিশ্চিত",
-    lbl_mode: "সেবার ধরন",
-    mode_roadside: "রোডসাইড SOS",
-    mode_roadside_sub: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডিতে স্পট ডিসপ্যাচ",
-    mode_home: "হোম সার্ভিস",
-    mode_home_sub: "বাসা বা অফিস পার্কিংয়ে নির্ধারিত ভিজিট",
-    mode_workshop: "ইন-ওয়ার্কশপ বে",
-    mode_workshop_sub: "পার্টনার ওয়ার্কশপে সরাসরি সেবা (৳০ ভিজিট ফি)",
-    lbl_zone: "সার্ভিস এলাকা",
-    lbl_model: "গাড়ির ব্র্যান্ড ও মডেল",
-    lbl_vehicle: "যানবাহনের ধরন",
-    veh_car: "কার সার্ভিস",
-    veh_car_sub: "সেডান, এসইউভি, হ্যাচব্যাক, মাইক্রোবাস",
-    veh_bike: "বাইক সার্ভিস",
-    veh_bike_sub: "কমিউটার, স্পোর্টস, স্কুটার",
-    lbl_issue: "সুনির্দিষ্ট সমস্যা (প্রাথমিক খরচ)",
-    lbl_date: "পছন্দের তারিখ",
-    lbl_slot: "সময়সীমা (সকাল ৮:০০ – রাত ১১:০০)",
-    lbl_address: "রোড, বাসা ও সুনির্দিষ্ট লোকেশন *",
-    btn_gps: "GPS পিন নিন",
-    btn_demo_pin: "জোন পিন দিন",
-    lbl_photo: "সমস্যার ছবি (ঐচ্ছিক)",
-    photo_hint_title: "সমস্যার একটি ছবি যুক্ত করুন",
-    photo_hint_sub: "আপনার বুকিং রেকর্ডের সাথে গোপন থাকবে",
-    lbl_notes: "টেকনিশিয়ানের জন্য নোট (ঐচ্ছিক)",
-    lbl_name: "পুরো নাম",
-    lbl_phone: "মোবাইল নম্বর",
-    lbl_voucher: "প্রোমো ভাউচার (ঐচ্ছিক — MECH50 বা MECH10)",
-    lbl_payment: "পছন্দের পেমেন্ট মাধ্যম (কাজ ও OTP শেষে)",
-    bill_policy_heading: "বিলিং ও সম্মতি নীতিমালা *",
-    bill_policy_text: "আমি বুঝেছি এটি প্রাথমিক আনুমানিক খরচ এবং পরিদর্শনের পর চূড়ান্ত বিল পরিবর্তিত হতে পারে। অতিরিক্ত কাজের আগে আমার সম্মতি আবশ্যক।",
-    btn_next: "পরবর্তী",
-    btn_back: "পেছনে",
-    btn_submit: "নিশ্চিত করুন ও মেকানিক ডাকুন",
-    summary_title: "প্রাথমিক আনুমানিক হিসাব",
-    sum_mode: "সেবার ধরন",
-    sum_zone: "এলাকা",
-    sum_vehicle: "যানবাহন",
-    sum_issue: "সমস্যা",
-    sum_issue_bill: "আনুমানিক সার্ভিস চার্জ",
-    fee_label: "ভিজিট / কলআউট ফি",
-    sum_est_total: "আনুমানিক মোট",
-    fee_note: "পরিদর্শন ও কোটেশন অনুমোদনের পর চূড়ান্ত বিল নির্ধারিত হয়",
-    track_title: "অর্ডার ট্র্যাকার, সম্মতি ও পেমেন্ট",
-    track_sub: "সংশোধিত বিল অনুমোদন, ৪-ডিজিট OTP, ছবি যাচাই ও রিভিউ দিন",
-    btn_track: "ট্র্যাক",
-    track_empty: "লগইন করুন অথবা বুকিং কোড দিয়ে কোটেশন, ছবি, OTP ও ইনভয়েস দেখুন",
-    rev_heading: "যাচাইকৃত কাস্টমার রিভিউ",
-    rev_sub: "OTP যাচাইকৃত সার্ভিস সম্পন্ন হওয়ার পর কাস্টমারদের প্রকৃত মতামত",
-    mem_heading: "মেম্বারশিপ প্ল্যান",
-    mem_sub: "মাসিক ফ্রি ভিজিট সুবিধা, লেবার ডিসকাউন্ট ও বর্ধিত ওয়ারেন্টি",
-    price_heading: "সেবার ধরন ও কলআউট চার্জ",
-    price_sub: "বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডিতে নির্ধারিত কলআউট ফি (সকাল ৮টা – রাত ১১টা)",
-    pt_service: "সেবার ধরন",
-    pt_car: "কার কলআউট",
-    pt_bike: "বাইক কলআউট",
-    pt_includes: "অন্তর্ভুক্ত সুবিধা",
-    footer_note: "প্রতিদিন সকাল ৮:০০ – রাত ১১:০০ • বসুন্ধরা, ৩০০ ফিট ও ধানমন্ডি",
-  },
-};
+/* MECH Customer Homepage & 11-Section Customer Portal (app.js) */
+(function () {
+  "use strict";
 
-const state = {
-  lang: "en",
-  step: 1,
-  mode: "roadside",
-  vehicle: "car",
-  selectedVehicleProfileId: null, // null = manual entry, integer = saved garage vehicle
-  catalog: [],
-  visitFees: { home: { car: 400, bike: 250 }, roadside: { car: 600, bike: 350 }, in_workshop: { car: 0, bike: 0 } },
-  ads: [],
-  adIndex: 0,
-  catalogFilter: "all",
-  searchQuery: "",
-  selectedIssueId: "",
-  selectedIssueTitle: "",
-  selectedIssuePrice: 0,
-  voucherCode: "",
-  voucherDiscount: 0,
-  lat: null,
-  lng: null,
-  photoData: "",
-  activeBookingCode: null,
-  me: null,
-  membershipPlans: {},
-  activeCustomerBooking: null,
-  lastTrackerSig: "",
-  custTab: "garage",
-  pendingBookingAfterAuth: false,
-  pendingPlanAfterAuth: null,
-  googleClientId: "",
-  googleInitialized: false,
-  reviewsData: { reviews: [], total_reviews: 0, average_rating: 0, distribution: {} },
-  reviewFilter: "all",
-  modalStarScore: 5,
-};
+  const CUSTOMER_SECTIONS = [
+    { id: "dashboard", label: "Dashboard" },
+    { id: "book", label: "Book a service" },
+    { id: "vehicles", label: "My vehicles" },
+    { id: "active", label: "Active bookings" },
+    { id: "history", label: "Service history" },
+    { id: "invoices", label: "Invoices" },
+    { id: "warranty", label: "Warranty" },
+    { id: "membership", label: "Membership" },
+    { id: "vouchers", label: "Vouchers" },
+    { id: "complaints", label: "Complaints" },
+    { id: "settings", label: "Settings" },
+  ];
 
-const el = (id) => document.getElementById(id);
-
-function escHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function badgeClass(status) {
-  return `badge badge-${status || "pending"}`;
-}
-
-function getCsrf() {
-  const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
-  if (m) return decodeURIComponent(m[1]);
-  return state.me?.csrf_token || "";
-}
-
-function getSecret(code) {
-  if (!code) return "";
-  const k = `mech_sec_${code.toUpperCase()}`;
-  try {
-    return localStorage.getItem(k) || sessionStorage.getItem(k) || "";
-  } catch {
-    return "";
-  }
-}
-
-function saveSecret(code, secret) {
-  if (!code || !secret) return;
-  const k = `mech_sec_${code.toUpperCase()}`;
-  try {
-    localStorage.setItem(k, secret);
-    sessionStorage.setItem(k, secret);
-  } catch {}
-}
-
-async function apiFetch(url, opts = {}) {
-  const headers = { ...(opts.headers || {}) };
-  if (opts.method && opts.method !== "GET") {
-    const csrf = getCsrf();
-    if (csrf) headers["X-CSRF-Token"] = csrf;
-  }
-  return fetch(url, { credentials: "same-origin", ...opts, headers });
-}
-
-function openDrawer() {
-  el("sideDrawer").classList.add("open");
-  el("drawerBackdrop").classList.add("open");
-}
-
-function closeDrawer() {
-  el("sideDrawer").classList.remove("open");
-  el("drawerBackdrop").classList.remove("open");
-}
-window.closeDrawer = closeDrawer;
-
-// Single-stroke 18px mechanical line icons (no emoji decoration)
-function iconSvg(kind) {
-  const svgs = {
-    tire: `<svg class="icon icon-18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg>`,
-    battery: `<svg class="icon icon-18" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="11" rx="2"/><path d="M22 11v3M6 7V5M16 7V5M11 10l-2 3h3l-1 3"/></svg>`,
-    chain: `<svg class="icon icon-18" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
-    clutch: `<svg class="icon icon-18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/></svg>`,
-    brake: `<svg class="icon icon-18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M17.5 6.5A8 8 0 0 1 20 12"/></svg>`,
-    oil: `<svg class="icon icon-18" viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
-    engine: `<svg class="icon icon-18" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="10" rx="2"/><path d="M8 5h8M12 5v3M2 13h2M20 13h2"/></svg>`,
-    coolant: `<svg class="icon icon-18" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>`,
-    ac: `<svg class="icon icon-18" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>`,
-    wrench: `<svg class="icon icon-18" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+  const ZONE_LABELS = {
+    bashundhara: "Bashundhara R/A",
+    "300ft": "300 Feet Corridor",
+    "100ft": "100 Feet Corridor",
+    dhanmondi: "Dhanmondi",
   };
-  return svgs[kind] || svgs.wrench;
-}
 
-function renderStarsHtml(score) {
-  const n = Math.max(0, Math.min(5, Number(score || 0)));
-  let html = `<span class="star-row" aria-label="${n} out of 5 stars">`;
-  for (let i = 1; i <= 5; i++) {
-    html += `<span class="${i <= n ? "" : "star-muted"}">★</span>`;
+  const MODE_LABELS = {
+    roadside: "SOS / Roadside Assistance",
+    home: "In-Home Service",
+    in_workshop: "In-Workshop Service",
+  };
+
+  const TIMELINE_STEPS = [
+    { key: "SEARCHING_WORKSHOP", label: "Requested" },
+    { key: "ACCEPTED", label: "Workshop accepted" },
+    { key: "ARRIVED", label: "Mechanic arrived" },
+    { key: "INSPECTION_IN_PROGRESS", label: "Inspection" },
+    { key: "QUOTE_PENDING", label: "Quote review" },
+    { key: "QUOTE_APPROVED", label: "Quote approved" },
+    { key: "REPAIR_IN_PROGRESS", label: "Repair in progress" },
+    { key: "REPAIR_COMPLETED", label: "Repair completed" },
+    { key: "PAYMENT_PENDING", label: "Payment" },
+    { key: "COMPLETED", label: "Completed" },
+  ];
+
+  const state = {
+    catalog: [],
+    visitFees: { home: { car: 400, bike: 250 }, roadside: { car: 600, bike: 350 }, in_workshop: { car: 0, bike: 0 } },
+    diagnosisConfig: {},
+    diagnosisSymptoms: [],
+    membershipPlans: {},
+    ads: [],
+    adIndex: 0,
+    adTimer: null,
+    reviewsData: { reviews: [], total_reviews: 0, average_rating: 0 },
+    publicVehFilter: "all",
+
+    me: { authenticated: false, role: null, user: null, vehicles: [], history: [], active_booking: null, membership_status: null, csrf_token: "" },
+    viewMode: "public", // 'public' | 'portal'
+    activeTab: "dashboard",
+    lastPollDigest: "",
+
+    // 5-Step Booking Wizard State (Zero preselected problems!)
+    wizard: {
+      step: 1,
+      vehicleType: "", // '' until customer chooses 'car' or 'bike'
+      vehicleProfileId: "",
+      vehicleModel: "",
+      vehiclePlate: "",
+      odometerKm: "",
+      saveToGarage: false,
+
+      bookingType: "specific_issues", // 'specific_issues' | 'diagnosis'
+      selectedProblems: {}, // { [problemId]: { description: '', customTitle: '' } } — EMPTY by default!
+      selectedSymptoms: [], // optional symptom IDs for diagnosis
+      generalNotes: "",
+
+      serviceMode: "home",
+      zone: "bashundhara",
+      addressText: "",
+      landmark: "",
+      customerName: "",
+      customerPhone: "",
+      lat: null,
+      lng: null,
+      photoData: "",
+      photoName: "",
+
+      paymentMethod: "bKash_Manual",
+      voucherCode: "",
+      appliedVoucher: null,
+      voucherDiscount: 0,
+      policyAccepted: false,
+      clientRequestId: "",
+    },
+  };
+
+  function esc(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
-  html += `</span>`;
-  return html;
-}
 
-// ── Inline Auth Modal & Google OAuth ─────────────────────────────────────────
-window.openAuthModal = function (tab = "login", subtitle = "") {
-  el("modalAuthErr").style.display = "none";
-  el("authModalSub").textContent = subtitle || "Sign in with Google, Gmail, or mobile to continue";
-  switchAuthModalTab(tab);
-  el("authModal").classList.add("open");
-  tryInitGoogleButton();
-};
-
-function closeAuthModal() {
-  el("authModal").classList.remove("open");
-}
-
-function switchAuthModalTab(tab) {
-  const isLogin = tab === "login";
-  el("modalTabLoginBtn").className = `btn btn-sm ${isLogin ? "btn-dark" : "btn-ghost"}`;
-  el("modalTabRegBtn").className = `btn btn-sm ${!isLogin ? "btn-dark" : "btn-ghost"}`;
-  el("modalLoginForm").style.display = isLogin ? "block" : "none";
-  el("modalRegForm").style.display = !isLogin ? "block" : "none";
-  el("authModalTitle").textContent = isLogin ? "Sign in to Mech" : "Create customer account";
-  el("modalAuthErr").style.display = "none";
-
-  // Pre-fill registration fields if user already typed name/phone in Step 3
-  if (!isLogin) {
-    if (!el("mRegName").value && el("customerName").value.trim()) el("mRegName").value = el("customerName").value.trim();
-    if (!el("mRegPhone").value && el("customerPhone").value.trim()) el("mRegPhone").value = el("customerPhone").value.trim();
+  function bdt(n) {
+    const val = Math.max(0, Math.round(Number(n) || 0));
+    return "৳" + val.toLocaleString("en-IN");
   }
-}
 
-function tryInitGoogleButton() {
-  if (!state.googleClientId || !window.google?.accounts?.id) return;
-  el("fallbackGoogleBtn").style.display = "none";
-  if (!state.googleInitialized) {
-    state.googleInitialized = true;
-    window.google.accounts.id.initialize({
-      client_id: state.googleClientId,
-      callback: async (resp) => {
-        el("modalAuthErr").style.display = "none";
-        const r = await fetch("/api/auth/google", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ credential: resp.credential }),
-          credentials: "same-origin",
-        });
-        const d = await r.json();
-        if (!r.ok) {
-          el("modalAuthErr").textContent = d.error || "Google sign-in failed";
-          el("modalAuthErr").style.display = "block";
-          return;
-        }
-        await handlePostAuthSuccess(d);
-      },
-    });
-    window.google.accounts.id.renderButton(el("googleGsiRender"), {
-      theme: "outline",
-      size: "large",
-      width: 390,
-      text: "continue_with",
-    });
+  function newClientRequestId() {
+    return "req_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
   }
-}
 
-async function handlePostAuthSuccess(authResp) {
-  closeAuthModal();
-  if (authResp.role && authResp.role !== "customer" && authResp.redirect && authResp.redirect !== "/") {
-    window.location.href = authResp.redirect;
-    return;
+  function getCsrf() {
+    if (state.me && state.me.csrf_token) return state.me.csrf_token;
+    const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
   }
-  await loadMe();
-  if (state.pendingPlanAfterAuth) {
-    const planToOpen = state.pendingPlanAfterAuth;
-    state.pendingPlanAfterAuth = null;
-    openMembershipModal(planToOpen);
-    return;
+
+  async function api(url, opts = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    const csrf = getCsrf();
+    if (csrf && opts.method && opts.method !== "GET") {
+      headers["X-CSRF-Token"] = csrf;
+    }
+    const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.payload = data;
+      throw err;
+    }
+    return data;
   }
-  if (state.pendingBookingAfterAuth) {
-    state.pendingBookingAfterAuth = false;
-    await executeBookingSubmission();
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toastBox");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
   }
-}
 
-// ── Auth & Customer Workspace ────────────────────────────────────────────────
-async function loadMe() {
-  try {
-    const res = await fetch("/api/me", { credentials: "same-origin" });
-    if (!res.ok) return;
-    const data = await res.json();
-    state.me = data;
-    if (data.membership_plans) state.membershipPlans = data.membership_plans;
-    if (data.google_client_id) state.googleClientId = data.google_client_id;
+  function normalizeBdPhone(raw) {
+    if (!raw) return "";
+    const bnMap = { "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4", "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9" };
+    let s = String(raw).trim().replace(/[০-৯]/g, (d) => bnMap[d]);
+    if (!/^[+\d\s\-()]+$/.test(s)) return "";
+    s = s.replace(/[\s\-()]/g, "");
+    if (s.startsWith("+880")) s = "0" + s.slice(4);
+    else if (s.startsWith("880") && s.length === 13) s = "0" + s.slice(3);
+    else if (s.startsWith("+")) return "";
+    return /^01[3-9]\d{8}$/.test(s) ? s : "";
+  }
 
-    const isCust = data.authenticated && data.role === "customer";
-    el("loginGateNotice").style.display = isCust ? "none" : "block";
-
-    if (data.authenticated) {
-      el("headerLoginBtn").style.display = "none";
-      el("headerUserBox").style.display = "flex";
-      const btn = el("headerAccountBtn");
-
-      if (data.role === "admin") {
-        el("customerPanelSection").style.display = "none";
-        el("bookingGarageBlock").style.display = "none";
-        btn.textContent = "Admin panel";
-        btn.onclick = () => (window.location.href = "/admin");
-        el("drawerPortalLink").href = "/admin";
-        el("drawerPortalLink").textContent = "Admin control center";
-        el("drawerUserSummary").innerHTML = `<strong>Admin (${escHtml(data.username)})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Operations &amp; audit control</div><a href="/admin" class="btn btn-primary btn-sm" style="width:100%;">Open Admin panel</a>`;
-      } else if (data.role === "workshop") {
-        el("customerPanelSection").style.display = "none";
-        el("bookingGarageBlock").style.display = "none";
-        btn.textContent = `Workshop (${data.username})`;
-        btn.onclick = () => (window.location.href = "/workshop");
-        el("drawerPortalLink").href = "/workshop";
-        el("drawerPortalLink").textContent = "Workshop portal";
-        el("drawerUserSummary").innerHTML = `<strong>Workshop (${escHtml(data.username)})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">25 km radar &amp; quotations</div><a href="/workshop" class="btn btn-primary btn-sm" style="width:100%;">Open Workshop portal</a>`;
-      } else if (data.role === "technician") {
-        el("customerPanelSection").style.display = "none";
-        el("bookingGarageBlock").style.display = "none";
-        btn.textContent = `Technician (${data.username})`;
-        btn.onclick = () => (window.location.href = "/technician");
-        el("drawerPortalLink").href = "/technician";
-        el("drawerPortalLink").textContent = "Technician panel";
-        el("drawerUserSummary").innerHTML = `<strong>Technician (${escHtml(data.username)})</strong><div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Assigned field jobs</div><a href="/technician" class="btn btn-primary btn-sm" style="width:100%;">Open Technician panel</a>`;
-      } else {
-        const u = data.user || {};
-        btn.textContent = `${u.name?.split(" ")[0] || "Account"} (${data.services_taken || 0})`;
-        btn.onclick = () => el("customerPanelSection").scrollIntoView({ behavior: "smooth" });
-        el("drawerPortalLink").href = "#customerPanelSection";
-        el("drawerPortalLink").textContent = `My workspace (${data.services_taken || 0} orders)`;
-        el("drawerUserSummary").innerHTML = `
-          <strong>${escHtml(u.name || data.username)}</strong>
-          <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Orders: <strong class="mono">${data.services_taken || 0}</strong> • Plan: <strong>${escHtml(data.membership_status?.plan_name || "Basic")}</strong></div>
-          <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="logoutUser()">Sign out</button>
-        `;
-        renderCustomerPanel(data);
-        autofillBookingFromProfile(u, data.vehicles || []);
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve("");
+      if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+        return reject(new Error("Only PNG, JPG, or WEBP images are allowed."));
       }
+      if (file.size > 4 * 1024 * 1024) {
+        return reject(new Error("Image must be under 4 MB."));
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function statusBadge(status) {
+    const s = String(status || "");
+    const map = {
+      COMPLETED: ["badge-green", "Completed"],
+      PAID: ["badge-green", "Paid"],
+      VERIFIED: ["badge-green", "Verified"],
+      APPROVED: ["badge-green", "Approved"],
+      QUOTE_APPROVED: ["badge-green", "Quote approved"],
+      REPAIR_COMPLETED: ["badge-steel", "Repair completed"],
+      AWAITING_CUSTOMER_APPROVAL: ["badge-copper", "Awaiting your approval"],
+      PENDING_CUSTOMER: ["badge-copper", "Pending your approval"],
+      QUOTE_PENDING: ["badge-copper", "Quote pending"],
+      SECOND_VISIT_APPROVAL_PENDING: ["badge-copper", "Second visit pending approval"],
+      SECOND_VISIT_SCHEDULED: ["badge-steel", "Second visit scheduled"],
+      PAYMENT_PENDING: ["badge-amber", "Payment pending"],
+      PAYMENT_VERIFICATION_PENDING: ["badge-amber", "Verifying payment"],
+      IN_PROGRESS: ["badge-steel", "In progress"],
+      REPAIR_IN_PROGRESS: ["badge-steel", "Repair in progress"],
+      INSPECTION_IN_PROGRESS: ["badge-steel", "Inspection in progress"],
+      WAITING_FOR_PARTS: ["badge-amber", "Waiting for parts"],
+      ARRIVED: ["badge-steel", "Mechanic arrived"],
+      ACCEPTED: ["badge-steel", "Workshop accepted"],
+      SEARCHING_WORKSHOP: ["badge-amber", "Searching workshop"],
+      REQUESTED: ["badge-amber", "Requested"],
+      CLOSED_WITHOUT_REPAIR: ["badge", "Closed without repair"],
+      CANCELLED: ["badge-red", "Cancelled"],
+      REJECTED: ["badge-red", "Rejected"],
+      DISPUTED: ["badge-red", "Disputed"],
+    };
+    const [cls, lbl] = map[s] || ["badge", s.replace(/_/g, " ").toLowerCase()];
+    return `<span class="badge ${cls}">${esc(lbl)}</span>`;
+  }
+
+  // ── Pricing Helpers for Wizard Preview ───────────────────────────────────
+  function getDiagnosisPricingClient(vType, sMode, zone) {
+    const vt = vType === "car" ? "car" : "bike";
+    const sm = ["roadside", "home", "in_workshop"].includes(sMode) ? sMode : "home";
+    const cfgVeh = (state.diagnosisConfig && state.diagnosisConfig[vt]) || {};
+    const blk = cfgVeh[sm] || {};
+    const zAdjMap = (state.diagnosisConfig && state.diagnosisConfig.zone_adjustments) || {};
+    const zAdj = Math.max(0, Number(zAdjMap[zone] || 0));
+    const rawVisit = blk.visit_fee != null ? Number(blk.visit_fee) : Number((state.visitFees[sm] || {})[vt] || 0);
+    const visitFee = sm === "in_workshop" ? 0 : (rawVisit > 0 ? rawVisit + zAdj : 0);
+    const diagnosisFee = Math.max(0, Number(blk.diagnosis_fee || (vt === "car" ? 300 : 150)));
+    const mins = Math.max(15, Number(blk.included_minutes || 30));
+    const scope = blk.inspection_scope || "Preliminary mechanical & electrical fault inspection";
+    return { visitFee, diagnosisFee, includedMinutes: mins, inspectionScope: scope };
+  }
+
+  function computeWizardEstimate() {
+    const w = state.wizard;
+    const vt = w.vehicleType || "car";
+    const sm = w.serviceMode || "home";
+    let baseVisit = 0;
+    let diagnosisFee = 0;
+    let laborSum = 0;
+    const lineRows = [];
+
+    if (w.bookingType === "diagnosis") {
+      const dp = getDiagnosisPricingClient(vt, sm, w.zone);
+      baseVisit = dp.visitFee;
+      diagnosisFee = dp.diagnosisFee;
+      lineRows.push({ label: `Preliminary Diagnosis (${dp.includedMinutes} mins)`, amount: diagnosisFee });
     } else {
-      el("headerLoginBtn").style.display = "inline-flex";
-      el("headerUserBox").style.display = "none";
-      el("customerPanelSection").style.display = "none";
-      el("bookingGarageBlock").style.display = "none";
-      el("manualVehicleFields").style.display = "block";
-      el("profileAutofillHint").style.display = "none";
-      state.selectedVehicleProfileId = null;
+      baseVisit = Number((state.visitFees[sm] || {})[vt] || 0);
+      for (const pid of Object.keys(w.selectedProblems)) {
+        if (pid === "other") {
+          const entry = w.selectedProblems[pid];
+          lineRows.push({ label: entry.customTitle || "Other / Unlisted Issue (quoted after inspection)", amount: 0 });
+        } else {
+          const svc = state.catalog.find((s) => s.id === pid);
+          if (svc) {
+            const p = Number(svc.price || 0);
+            laborSum += p;
+            lineRows.push({ label: svc.title, amount: p });
+          }
+        }
+      }
     }
-    renderMembershipPlans();
-    updateSummary();
-  } catch (err) {
-    console.error(err);
-  }
-}
 
-function autofillBookingFromProfile(u, vehicles) {
-  if (!u) return;
-  let filledAny = false;
-  if (u.name && !el("customerName").value.trim()) {
-    el("customerName").value = u.name;
-    filledAny = true;
-  }
-  if (u.phone && !el("customerPhone").value.trim()) {
-    el("customerPhone").value = u.phone;
-    filledAny = true;
-  }
-  if (u.default_zone && !el("zoneSelect").dataset.userTouched) {
-    el("zoneSelect").value = u.default_zone;
-  }
-  if (u.default_address && !el("addressText").value.trim()) {
-    el("addressText").value = u.default_address;
-    filledAny = true;
-  }
-  if (u.default_landmark && !el("landmarkInput").value.trim()) {
-    el("landmarkInput").value = u.default_landmark;
-  }
-  if (filledAny || u.name || u.default_address) {
-    el("profileAutofillHint").style.display = "block";
-    el("profileAutofillHint").textContent = "Contact and address details were loaded from your profile. Edit any field if requesting from a different spot.";
-  }
-
-  // Populate profile edit tab (skip if user is currently editing profile inputs)
-  const profForm = el("profileForm");
-  const editingProfile = profForm && document.activeElement && profForm.contains(document.activeElement);
-  if (!editingProfile) {
-    el("profName").value = u.name || "";
-    el("profPhone").value = u.phone || "";
-    el("profEmail").value = u.email || "";
-    el("profZone").value = u.default_zone || "bashundhara";
-    el("profAddress").value = u.default_address || "";
-    el("profLandmark").value = u.default_landmark || "";
-  }
-
-  renderBookingGarageSelector(vehicles);
-}
-
-function renderBookingGarageSelector(vehicles) {
-  if (!vehicles || !vehicles.length) {
-    el("bookingGarageBlock").style.display = "none";
-    el("manualVehicleFields").style.display = "block";
-    state.selectedVehicleProfileId = null;
-    return;
-  }
-
-  el("bookingGarageBlock").style.display = "block";
-
-  // Auto-select first saved vehicle on initial load if none chosen yet and manual model wasn't typed
-  if (state.selectedVehicleProfileId === null && !el("vehicleModel").dataset.userTyped) {
-    pickBookingVehicle(vehicles[0].id, vehicles);
-    return;
-  }
-
-  const cardsHtml = vehicles
-    .map((v) => {
-      const isSel = Number(state.selectedVehicleProfileId) === Number(v.id);
-      return `
-        <button type="button" class="garage-veh-card ${isSel ? "selected" : ""}" onclick="pickBookingVehicle(${v.id})">
-          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:8px;">
-            <strong style="font-size:13.5px; font-weight:500;">${escHtml(v.brand_model)}</strong>
-            <span class="service-meta-tag">${escHtml(v.vehicle_type)}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:6px;">
-            ${v.plate_number ? `<span class="plate-tag">${escHtml(v.plate_number)}</span>` : `<span style="font-size:12px; color:var(--muted);">Saved vehicle</span>`}
-            ${v.year ? `<span class="mono" style="font-size:11.5px; color:var(--muted);">${escHtml(v.year)}</span>` : ""}
-          </div>
-        </button>`;
-    })
-    .join("");
-
-  const isManual = state.selectedVehicleProfileId === "manual" || state.selectedVehicleProfileId === null;
-  const manualCard = `
-    <button type="button" class="garage-veh-card ${isManual ? "selected" : ""}" onclick="pickManualVehicle()">
-      <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-        <strong style="font-size:13.5px; font-weight:500;">Other vehicle</strong>
-        <span class="service-meta-tag">Manual</span>
-      </div>
-      <div style="font-size:12px; color:var(--ink-secondary);">Enter a car or bike not in your garage</div>
-    </button>`;
-
-  el("bookingGarageCards").innerHTML = cardsHtml + manualCard;
-  el("manualVehicleFields").style.display = isManual ? "block" : "none";
-}
-
-window.pickBookingVehicle = function (vid, providedList = null) {
-  const list = providedList || state.me?.vehicles || [];
-  const v = list.find((x) => Number(x.id) === Number(vid));
-  if (!v) return;
-  state.selectedVehicleProfileId = v.id;
-  el("vehicleModel").value = v.brand_model || "";
-  el("vehiclePlate").value = v.plate_number || "";
-  selectCategory(v.vehicle_type, false);
-  renderBookingGarageSelector(list);
-  updateSummary();
-};
-
-window.pickManualVehicle = function () {
-  state.selectedVehicleProfileId = "manual";
-  el("vehicleModel").dataset.userTyped = "1";
-  el("vehicleModel").value = "";
-  el("vehiclePlate").value = "";
-  renderBookingGarageSelector(state.me?.vehicles || []);
-  el("vehicleModel").focus();
-  updateSummary();
-};
-
-window.openGarageTab = function () {
-  switchCustTab("garage");
-  el("customerPanelSection").scrollIntoView({ behavior: "smooth" });
-};
-
-window.deleteSavedVehicle = async function (vid) {
-  const res = await apiFetch(`/api/customer/vehicles/${vid}`, { method: "DELETE" });
-  if (res.ok) {
-    if (Number(state.selectedVehicleProfileId) === Number(vid)) {
-      state.selectedVehicleProfileId = null;
+    const memStatus = state.me.membership_status || {};
+    let finalVisit = baseVisit;
+    let freeVisitApplied = false;
+    if (finalVisit > 0 && Number(memStatus.free_visits_remaining || 0) > 0) {
+      finalVisit = 0;
+      freeVisitApplied = true;
     }
-    await loadMe();
+    const discPct = Number(memStatus.discount_pct || 0);
+    const memDisc = discPct > 0 ? Math.round(laborSum * (discPct / 100)) : 0;
+    const subtotal = finalVisit + diagnosisFee + laborSum;
+    const afterMem = Math.max(0, subtotal - memDisc);
+    const vouDisc = Math.min(afterMem, Math.max(0, Number(w.voucherDiscount || 0)));
+    const total = Math.max(0, subtotal - memDisc - vouDisc);
+
+    return {
+      baseVisit,
+      finalVisit,
+      freeVisitApplied,
+      diagnosisFee,
+      laborSum,
+      lineRows,
+      memDisc,
+      vouDisc,
+      subtotal,
+      total,
+    };
   }
-};
 
-window.logoutUser = async function () {
-  await apiFetch("/api/logout", { method: "POST" });
-  window.location.reload();
-};
+  // ── Navigation & Shell Switching ─────────────────────────────────────────
+  function prefillWizardFromUser() {
+    const u = state.me.user;
+    if (!u) return;
+    if (!state.wizard.customerName) state.wizard.customerName = u.name || "";
+    if (!state.wizard.customerPhone) state.wizard.customerPhone = u.phone || "";
+    if (u.default_zone && ZONE_LABELS[u.default_zone]) state.wizard.zone = u.default_zone;
+    if (!state.wizard.addressText && u.default_address) state.wizard.addressText = u.default_address;
+    if (!state.wizard.landmark && u.default_landmark) state.wizard.landmark = u.default_landmark;
+  }
 
-function switchCustTab(tab) {
-  state.custTab = tab;
-  el("custTabGarage").style.display = tab === "garage" ? "block" : "none";
-  el("custTabProfile").style.display = tab === "profile" ? "block" : "none";
-  el("custTabHistory").style.display = tab === "history" ? "block" : "none";
-  document.querySelectorAll("#custTabs .account-tab-btn").forEach((b) => {
-    b.classList.toggle("active", b.getAttribute("data-ctab") === tab);
-  });
-}
+  function openPortal(tabId = "dashboard") {
+    state.viewMode = "portal";
+    state.activeTab = tabId;
+    document.getElementById("publicHomeWrap").style.display = "none";
+    document.getElementById("customerPortalWrap").style.display = "block";
+    document.getElementById("publicNavLinks").style.display = "none";
+    document.getElementById("mobileSidebarToggle").style.display = "";
+    closeMobileSidebar();
+    renderNavActions();
+    renderCustomerSidebar();
+    renderCustomerMain();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-function renderCustomerPanel(data) {
-  const u = data.user || {};
-  const history = data.history || [];
-  const vehicles = data.vehicles || [];
-  const ms = data.membership_status || {};
-  const unrated = data.unrated_completed || [];
-  state.activeCustomerBooking = data.active_booking || null;
+  function openPublicHome() {
+    state.viewMode = "public";
+    document.getElementById("customerPortalWrap").style.display = "none";
+    document.getElementById("publicHomeWrap").style.display = "block";
+    document.getElementById("publicNavLinks").style.display = "";
+    document.getElementById("mobileSidebarToggle").style.display = "none";
+    closeMobileSidebar();
+    renderNavActions();
+  }
 
-  el("customerPanelSection").style.display = "block";
-  el("custWelcomeName").textContent = u.name || data.username;
-  el("custMetaLine").textContent = `${u.phone || "No mobile saved"}${u.email ? ` • ${u.email}` : ""} • Completed repairs: ${data.completed_count || 0}`;
-  el("custTotalCount").textContent = String(data.services_taken || 0);
-  el("custPlanBadge").textContent = ms.plan_name || "Basic (Free)";
-  el("custFreeVisitsLeft").textContent = `${ms.free_visits_remaining ?? 0} / ${ms.free_visits_total ?? 0}`;
-  el("garageCountBadge").textContent = String(vehicles.length);
+  function startBookingFlow({ bookingType = "specific_issues", vehicleType = "", problemId = "", serviceMode = "" } = {}) {
+    prefillWizardFromUser();
+    if (!state.wizard.clientRequestId) {
+      state.wizard.clientRequestId = newClientRequestId();
+    }
+    state.wizard.bookingType = bookingType;
+    if (serviceMode && MODE_LABELS[serviceMode]) {
+      state.wizard.serviceMode = serviceMode;
+    }
+    if (vehicleType && (vehicleType === "car" || vehicleType === "bike")) {
+      if (state.wizard.vehicleType && state.wizard.vehicleType !== vehicleType) {
+        state.wizard.selectedProblems = {};
+        state.wizard.vehicleProfileId = "";
+        state.wizard.vehicleModel = "";
+        state.wizard.vehiclePlate = "";
+      }
+      state.wizard.vehicleType = vehicleType;
+    }
+    if (problemId && bookingType === "specific_issues") {
+      const svc = state.catalog.find((x) => x.id === problemId);
+      if (svc) {
+        if (state.wizard.vehicleType !== svc.vehicle) {
+          state.wizard.selectedProblems = {};
+        }
+        state.wizard.vehicleType = svc.vehicle;
+        state.wizard.selectedProblems[problemId] = state.wizard.selectedProblems[problemId] || { description: "", customTitle: "" };
+        state.wizard.step = 2;
+      }
+    } else if (bookingType === "diagnosis") {
+      state.wizard.selectedProblems = {};
+      state.wizard.step = state.wizard.vehicleType ? 2 : 1;
+    }
+    openPortal("book");
+  }
 
-  // Garage vehicles list
-  if (vehicles.length) {
-    el("custVehiclesList").innerHTML = vehicles
+  function closeMobileSidebar() {
+    document.getElementById("customerSidebar")?.classList.remove("open");
+    document.getElementById("portalBackdrop")?.classList.remove("open");
+  }
+
+  function renderNavActions() {
+    const slot = document.getElementById("navActionsSlot");
+    if (!slot) return;
+    if (!state.me.authenticated) {
+      slot.innerHTML = `
+        <a href="/login" class="btn btn-secondary btn-sm">Sign in</a>
+        <button type="button" class="btn btn-primary btn-sm" id="navStartBookBtn">Book a service</button>
+      `;
+      document.getElementById("navStartBookBtn").onclick = () => startBookingFlow({ bookingType: "specific_issues" });
+      return;
+    }
+
+    if (state.me.role === "workshop" || state.me.role === "admin") {
+      const dest = state.me.role === "admin" ? "/admin" : "/workshop";
+      slot.innerHTML = `
+        <a href="${dest}" class="btn btn-primary btn-sm">Open ${esc(state.me.role)} portal</a>
+        <button type="button" class="btn btn-secondary btn-sm" id="navLogoutBtn">Sign out</button>
+      `;
+      document.getElementById("navLogoutBtn").onclick = doLogout;
+      return;
+    }
+
+    const uName = (state.me.user && state.me.user.name) ? state.me.user.name.split(" ")[0] : state.me.username;
+    slot.innerHTML = `
+      ${state.viewMode === "public"
+        ? `<button type="button" class="btn btn-charcoal btn-sm" id="navOpenPortalBtn">My portal (${esc(uName)})</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" id="navQuickBookBtn">Book a service</button>`
+      }
+      <button type="button" class="btn btn-secondary btn-sm" id="navLogoutBtn">Sign out</button>
+    `;
+    const openBtn = document.getElementById("navOpenPortalBtn");
+    if (openBtn) openBtn.onclick = () => openPortal(state.me.active_booking ? "active" : "dashboard");
+    const qbBtn = document.getElementById("navQuickBookBtn");
+    if (qbBtn) qbBtn.onclick = () => openPortal("book");
+    document.getElementById("navLogoutBtn").onclick = doLogout;
+  }
+
+  async function doLogout() {
+    try {
+      await api("/api/logout", { method: "POST", body: "{}" });
+    } catch (_) {}
+    window.location.href = "/login";
+  }
+
+  // ── Hero Live Ads Panel ──────────────────────────────────────────────────
+  function renderHeroAdsPanel() {
+    const panel = document.getElementById("heroAdsPanel");
+    if (!panel) return;
+    const list = state.ads && state.ads.length ? state.ads : [{
+      badge: "MECH DHAKA",
+      title: "Car & Motorcycle Repair Across Bashundhara R/A, 300ft, 100ft & Dhanmondi",
+      subtitle: "Verified partner workshops, upfront diagnosis & itemized quotation approval before any repair starts.",
+      cta_text: "Book a Service",
+      target_filter: "all",
+      bg_style: "slate",
+    }];
+    if (state.adIndex >= list.length) state.adIndex = 0;
+    if (state.adIndex < 0) state.adIndex = list.length - 1;
+    const ad = list[state.adIndex];
+
+    panel.className = "hero-ads-panel" + (ad.bg_style === "orange" ? " style-orange" : "");
+    const badgeEl = document.getElementById("heroAdBadge");
+    const counterEl = document.getElementById("heroAdCounter");
+    const titleEl = document.getElementById("heroAdTitle");
+    const subEl = document.getElementById("heroAdSubtitle");
+    const ctaBtn = document.getElementById("heroAdCtaBtn");
+    const dotsEl = document.getElementById("heroAdDots");
+
+    if (badgeEl) badgeEl.textContent = ad.badge || "OFFER";
+    if (counterEl) counterEl.textContent = `${state.adIndex + 1} / ${list.length}`;
+    if (titleEl) titleEl.textContent = ad.title || "";
+    if (subEl) subEl.textContent = ad.subtitle || "";
+    if (ctaBtn) {
+      ctaBtn.textContent = ad.cta_text || "Book Now";
+      ctaBtn.onclick = () => {
+        const tf = String(ad.target_filter || "all").toLowerCase();
+        if (tf === "diagnosis") startBookingFlow({ bookingType: "diagnosis" });
+        else if (tf === "car" || tf === "bike") startBookingFlow({ bookingType: "specific_issues", vehicleType: tf });
+        else startBookingFlow({ bookingType: "specific_issues" });
+      };
+    }
+    if (dotsEl) {
+      dotsEl.innerHTML = list.map((_, i) => `<button type="button" class="ads-dot ${i === state.adIndex ? "active" : ""}" data-ad-idx="${i}" aria-label="Show slide ${i + 1}"></button>`).join("");
+      dotsEl.querySelectorAll(".ads-dot").forEach((d) => {
+        d.onclick = () => {
+          state.adIndex = Number(d.dataset.adIdx);
+          renderHeroAdsPanel();
+        };
+      });
+    }
+    const prevBtn = document.getElementById("heroAdPrevBtn");
+    const nextBtn = document.getElementById("heroAdNextBtn");
+    if (prevBtn) prevBtn.onclick = () => { state.adIndex = (state.adIndex - 1 + list.length) % list.length; renderHeroAdsPanel(); };
+    if (nextBtn) nextBtn.onclick = () => { state.adIndex = (state.adIndex + 1) % list.length; renderHeroAdsPanel(); };
+  }
+
+  function startHeroAdsRotation() {
+    if (state.adTimer) clearInterval(state.adTimer);
+    if (!state.ads || state.ads.length <= 1) return;
+    state.adTimer = setInterval(() => {
+      if (state.viewMode !== "public") return;
+      state.adIndex = (state.adIndex + 1) % state.ads.length;
+      renderHeroAdsPanel();
+    }, 6000);
+  }
+
+  // ── Public Homepage Rendering ────────────────────────────────────────────
+  function renderPublicCatalog() {
+    const grid = document.getElementById("publicCatalogGrid");
+    if (!grid) return;
+    const filtered = state.catalog.filter((s) => state.publicVehFilter === "all" || s.vehicle === state.publicVehFilter);
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="card"><p class="card-sub">No active services in this category.</p></div>`;
+      return;
+    }
+    grid.innerHTML = filtered
       .map(
-        (v) => `<div style="padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--bg); display:flex; justify-content:space-between; align-items:center; gap:10px;">
-          <div>
-            <div style="font-weight:500; font-size:13.5px;">${escHtml(v.brand_model)} ${v.year ? `<span class="mono" style="color:var(--muted); font-size:12px;">(${escHtml(v.year)})</span>` : ""}</div>
-            <div style="margin-top:4px; display:flex; gap:6px; align-items:center;">
-              <span class="service-meta-tag">${escHtml(v.vehicle_type)}</span>
-              ${v.plate_number ? `<span class="plate-tag">${escHtml(v.plate_number)}</span>` : ""}
-            </div>
+        (s) => `
+      <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${s.vehicle === "car" ? "Car" : "Motorcycle"}</span>
+            <span class="mono" style="font-size:15px;font-weight:600;color:var(--ink);">Est. ${bdt(s.price)}</span>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="pickBookingVehicle(${v.id}); el('book').scrollIntoView({behavior:'smooth'});">Use</button>
-            <button type="button" class="btn btn-ghost btn-sm" style="color:#dc2626;" onclick="deleteSavedVehicle(${v.id})">Remove</button>
-          </div>
-        </div>`
+          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(s.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid var(--border);" />` : ""}
+          <h3 class="card-title" style="font-size:15.5px;">${esc(s.title)}</h3>
+          <div class="bn-text" style="font-size:13px;color:var(--mech-steel);margin-top:2px;">${esc(s.title_bn || "")}</div>
+          <p class="card-sub" style="margin-top:8px;">${esc(s.description)}</p>
+        </div>
+        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-size:12px;color:var(--muted);">${Number(s.warranty_days || 3)}-day warranty</span>
+          <button type="button" class="btn btn-secondary btn-sm pub-select-svc" data-id="${esc(s.id)}">Select for booking</button>
+        </div>
+      </article>
+    `
       )
       .join("");
-  } else {
-    el("custVehiclesList").innerHTML = `<div style="font-size:13px; color:var(--muted); grid-column:1/-1;">No vehicles saved yet. Add your car or motorcycle above for one-click booking.</div>`;
-  }
 
-  // Active order & consent alert
-  if (state.activeCustomerBooking) {
-    const ab = state.activeCustomerBooking;
-    const pq = ab.pending_quotation;
-    el("custActiveNotice").style.display = "block";
-    if (pq) {
-      el("custActiveNotice").style.background = "rgba(194, 65, 12, 0.25)";
-      el("custActiveNotice").style.borderColor = "#fb923c";
-      el("custActiveNotice").innerHTML = `
-        <strong>Action required — Updated billing consent (${escHtml(ab.booking_code)}):</strong>
-        Workshop submitted Quotation V${pq.version_num} for <strong class="mono">৳${pq.new_total}</strong> (Current approved bill: <span class="mono">৳${ab.approved_total}</span> • Reason: ${escHtml(pq.reason)}).
-        <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Review &amp; consent</button>
-      `;
-    } else {
-      el("custActiveNotice").style.background = "rgba(255,255,255,0.06)";
-      el("custActiveNotice").style.borderColor = "rgba(255,255,255,0.14)";
-      el("custActiveNotice").innerHTML = `
-        Active request: <strong class="mono">${escHtml(ab.booking_code)}</strong> (${escHtml(ab.status)} — Approved bill: <span class="mono">৳${ab.total_bill}</span>). Settle this request before opening a new one.
-        <button type="button" class="btn btn-outline btn-sm" style="margin-left:8px; background:#232325; color:#ededed; border-color:rgba(255,255,255,0.18);" onclick="jumpToOrder('${ab.booking_code}')">Open tracker</button>
-      `;
-    }
-    el("activeOrderLockBanner").style.display = "block";
-    el("activeOrderLockBanner").innerHTML = pq
-      ? `<strong>Updated billing consent pending:</strong> Workshop proposed <strong class="mono">৳${pq.new_total}</strong> on <strong class="mono">${escHtml(ab.booking_code)}</strong>. <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Review consent</button>`
-      : `<strong>Active request in progress:</strong> Booking <strong class="mono">${escHtml(ab.booking_code)}</strong> is currently ${escHtml(ab.status)} (Payment: ${escHtml(ab.payment_status)}). <button type="button" class="btn btn-dark btn-sm" style="margin-left:8px;" onclick="jumpToOrder('${ab.booking_code}')">Open ${escHtml(ab.booking_code)}</button>`;
-
-    if (!state.activeBookingCode || state.activeBookingCode === ab.booking_code) {
-      if (!el("trackInput").value) el("trackInput").value = ab.booking_code;
-      state.activeBookingCode = ab.booking_code;
-      renderTracker(ab, true);
-    }
-  } else {
-    el("custActiveNotice").style.display = "none";
-    el("activeOrderLockBanner").style.display = "none";
-  }
-
-  // Unrated completed service review prompt
-  if (unrated.length > 0) {
-    const firstU = unrated[0];
-    el("custUnratedBanner").style.display = "block";
-    el("custUnratedBanner").innerHTML = `
-      <strong>Completed service awaiting your review:</strong> <span class="mono">${escHtml(firstU.booking_code)}</span> (${escHtml(firstU.issue_category)}). Share your rating to help other vehicle owners.
-      <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="openReviewModal('${firstU.booking_code}', '${escHtml(firstU.issue_category)}')">Write review</button>
-    `;
-  } else {
-    el("custUnratedBanner").style.display = "none";
-  }
-
-  // History & reviews list
-  if (!history.length) {
-    el("custHistoryList").innerHTML = `<div style="font-size:13px; color:var(--muted);">No service requests yet.</div>`;
-    return;
-  }
-
-  el("custHistoryList").innerHTML = `
-    <div style="display:grid; gap:8px;">
-      ${history
-        .map(
-          (b) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:12px 14px; border:1px solid ${b.pending_quotation ? "var(--primary)" : "var(--border)"}; border-radius:8px; background:${b.pending_quotation ? "var(--primary-soft)" : "var(--bg)"};">
-            <div>
-              <span class="mono" style="font-weight:500;">${escHtml(b.booking_code)}</span> • <span>${escHtml(b.issue_category)}</span>
-              <div style="font-size:12px; color:var(--muted); margin-top:2px;">
-                ${escHtml(b.service_mode)} • <span class="${badgeClass(b.status)}">${escHtml(b.status)}</span> • Approved: <strong class="mono">৳${b.total_bill}</strong>
-                ${b.pending_quotation ? ` • <strong style="color:var(--primary);">Pending V${b.pending_quotation.version_num}: ৳${b.pending_quotation.new_total}</strong>` : ""}
-                ${b.rating_score ? ` • <span class="mono">${b.rating_score}/5★</span>` : ""}
-              </div>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${
-                b.status === "COMPLETED" && !b.rating_score
-                  ? `<button type="button" class="btn btn-primary btn-sm" onclick="openReviewModal('${b.booking_code}', '${escHtml(b.issue_category)}')">Write review</button>`
-                  : ""
-              }
-              <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">Invoice</button>
-              <button type="button" class="btn ${b.pending_quotation ? "btn-primary" : "btn-dark"} btn-sm" onclick="jumpToOrder('${b.booking_code}')">${b.pending_quotation ? "Consent" : "Track"}</button>
-            </div>
-          </div>`
-        )
-        .join("")}
-    </div>`;
-}
-
-window.jumpToOrder = function (code) {
-  el("trackInput").value = code;
-  state.lastTrackerSig = "";
-  loadTracking(code);
-  el("trackerCard").scrollIntoView({ behavior: "smooth", block: "center" });
-};
-
-// ── Public Verified Reviews & Review Submission ──────────────────────────────
-async function loadPublicReviews() {
-  try {
-    const res = await fetch("/api/reviews");
-    if (!res.ok) return;
-    state.reviewsData = await res.json();
-    renderPublicReviews();
-  } catch (err) {
-    console.error(err);
-  }
-}
-
-function renderPublicReviews() {
-  const d = state.reviewsData || { reviews: [], total_reviews: 0, average_rating: 0, distribution: {} };
-  const total = Number(d.total_reviews || 0);
-  el("revAvgNumber").textContent = total > 0 ? Number(d.average_rating).toFixed(1) : "—";
-  el("revCountLabel").textContent = total === 1 ? "1 verified service review" : `${total} verified service reviews`;
-
-  const dist = d.distribution || {};
-  el("revDistributionBars").innerHTML = [5, 4, 3, 2, 1]
-    .map((star) => {
-      const cnt = Number(dist[String(star)] || 0);
-      const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
-      return `
-        <div class="rating-bar-row">
-          <span>${star}★</span>
-          <div class="rating-bar-track"><div class="rating-bar-fill ${star === 5 ? "lead" : ""}" style="width:${pct}%;"></div></div>
-          <span style="text-align:right;">${cnt}</span>
-        </div>`;
-    })
-    .join("");
-
-  const filtered = (d.reviews || []).filter((r) => state.reviewFilter === "all" || r.vehicle_type === state.reviewFilter);
-  if (!filtered.length) {
-    el("publicReviewsGrid").innerHTML = `
-      <div class="card-compact" style="grid-column:1/-1; color:var(--ink-secondary); font-size:13.5px;">
-        ${
-          total === 0
-            ? "No completed service reviews have been published yet. Every review here comes strictly from a customer who completed an OTP-verified repair."
-            : "No reviews match this vehicle filter yet."
-        }
-      </div>`;
-    return;
-  }
-
-  el("publicReviewsGrid").innerHTML = filtered
-    .map(
-      (r) => `
-      <article class="review-card">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            ${renderStarsHtml(r.rating_score)}
-            <span class="mono" style="font-size:11.5px; color:var(--muted);">${escHtml(r.rated_at)}</span>
-          </div>
-          <p style="margin:0 0 12px; font-size:14px; color:var(--ink); line-height:1.5;">${
-            r.rating_comment ? escHtml(r.rating_comment) : "Completed repair and verified quotation."
-          }</p>
-        </div>
-        <div style="padding-top:10px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--muted);">
-          <div><strong style="color:var(--ink); font-weight:500;">${escHtml(r.customer_name)}</strong> • ${escHtml(r.issue_category)}</div>
-          <span class="service-meta-tag">${escHtml(r.vehicle_type.toUpperCase())}${r.vehicle_model ? ` • ${escHtml(r.vehicle_model)}` : ""}</span>
-        </div>
-      </article>`
-    )
-    .join("");
-}
-
-window.openReviewModal = function (code, issueTitle = "") {
-  el("revBookingCode").value = code;
-  el("revModalTitle").textContent = `Rate service ${code}`;
-  el("revModalSub").textContent = issueTitle || "Completed repair feedback";
-  el("revModalComment").value = "";
-  setModalStarScore(5);
-  el("reviewModal").classList.add("open");
-};
-
-function setModalStarScore(score) {
-  state.modalStarScore = score;
-  document.querySelectorAll("#modalStarPicker .star-pick-btn").forEach((b) => {
-    b.classList.toggle("active", Number(b.getAttribute("data-score")) === score);
-  });
-}
-
-// ── Membership Plans & Verified Checkout Modal ───────────────────────────────
-function renderMembershipPlans() {
-  const plans = Object.values(state.membershipPlans || {});
-  if (!plans.length) return;
-  const isCust = state.me?.authenticated && state.me?.role === "customer";
-  const ms = state.me?.membership_status || {};
-  const activePlan = isCust ? ms.effective_plan || "free" : "free";
-  const pendingSub = isCust ? ms.pending_subscription : null;
-
-  el("membershipGrid").innerHTML = plans
-    .map((p) => {
-      const isCurrent = isCust && activePlan === p.id;
-      const isPendingThis = pendingSub && pendingSub.plan_id === p.id;
-      let actionHtml = "";
-      if (!isCust) {
-        actionHtml = `<button type="button" class="btn btn-outline" onclick="state.pendingPlanAfterAuth='${p.id}'; openAuthModal('login', 'Sign in to manage your Mech membership plan')">Sign in to select</button>`;
-      } else if (isCurrent) {
-        actionHtml = `<button type="button" class="btn btn-outline" disabled>Current plan${ms.expires_at ? ` (until ${ms.expires_at})` : ""}</button>`;
-      } else if (isPendingThis) {
-        actionHtml = `<button type="button" class="btn btn-outline" disabled>Pending Admin verification (TX: ${escHtml(pendingSub.transaction_ref)})</button>`;
-      } else if (p.id === "free" || Number(p.price) <= 0) {
-        actionHtml = `<button type="button" class="btn btn-outline" onclick="switchFreePlan()">Switch to Basic</button>`;
-      } else {
-        actionHtml = `<button type="button" class="btn btn-primary" onclick="openMembershipModal('${p.id}')">Subscribe to ${escHtml(p.name)}</button>`;
-      }
-
-      return `
-      <div class="plan-card ${isCurrent ? "active-plan" : ""}">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong style="font-size:17px; font-weight:500;">${escHtml(p.name)}</strong>
-            ${isCurrent ? `<span class="badge badge-completed">Active</span>` : isPendingThis ? `<span class="badge badge-pending">Verifying</span>` : ""}
-          </div>
-          <div class="plan-price">৳${p.price} <span style="font-size:13px; font-weight:400; color:var(--muted); font-family:var(--font-sans);">/ ${escHtml(p.period)}</span></div>
-          <ul class="plan-perks">${(p.perks || []).map((pk) => `<li><span>–</span><span>${escHtml(pk)}</span></li>`).join("")}</ul>
-        </div>
-        ${actionHtml}
-      </div>`;
-    })
-    .join("");
-}
-
-window.openMembershipModal = function (planId) {
-  const plan = state.membershipPlans[planId];
-  if (!plan) return;
-  el("memModalErr").style.display = "none";
-  el("memPlanInput").value = planId;
-  el("memModalTitle").textContent = `Subscribe to ${plan.name} (৳${plan.price}/${plan.period})`;
-  el("memSenderPhone").value = state.me?.user?.phone || "";
-  el("memTxRef").value = "";
-  el("memPayMethod").value = "bKash_Manual";
-  el("memTxFields").style.display = "grid";
-  el("membershipModal").classList.add("open");
-};
-
-window.switchFreePlan = async function () {
-  const res = await apiFetch("/api/customer/membership", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan: "free" }),
-  });
-  if (res.ok) {
-    el("membershipToast").textContent = "Switched to Basic (Free) membership";
-    el("membershipToast").style.display = "block";
-    setTimeout(() => (el("membershipToast").style.display = "none"), 4000);
-    await loadMe();
-  }
-};
-
-function renderVisitFeesTable() {
-  const vf = state.visitFees;
-  el("visitFeesTbody").innerHTML = `
-    <tr><td>In-workshop bay</td><td class="mono">৳${vf.in_workshop?.car ?? 0}</td><td class="mono">৳${vf.in_workshop?.bike ?? 0}</td><td>Direct bay inspection at partner workshop</td></tr>
-    <tr><td>Home service</td><td class="mono">৳${vf.home?.car ?? 400}</td><td class="mono">৳${vf.home?.bike ?? 250}</td><td>Scheduled technician dispatch to home or office parking</td></tr>
-    <tr><td>Roadside SOS</td><td class="mono">৳${vf.roadside?.car ?? 600}</td><td class="mono">৳${vf.roadside?.bike ?? 350}</td><td>Urgent spot dispatch within 25 km radius</td></tr>
-  `;
-}
-
-// ── Announcements & Service Catalog ──────────────────────────────────────────
-function renderAds() {
-  const container = el("adCarousel");
-  const dots = el("adDots");
-  if (!state.ads.length) {
-    container.innerHTML = `<div class="ad-slide active"><div><span class="ad-badge">Dhaka pilot</span><h2>Transparent bike &amp; car repair</h2><p>Versioned repair quotations and 4-digit OTP completion safety.</p></div></div>`;
-    dots.innerHTML = "";
-    return;
-  }
-  container.innerHTML = state.ads
-    .map(
-      (ad, idx) => `
-      <div class="ad-slide ${idx === state.adIndex ? "active" : ""}">
-        <div>
-          <span class="ad-badge">${escHtml(ad.badge)}</span>
-          <h2>${escHtml(ad.title)}</h2>
-          <p>${escHtml(ad.subtitle)}</p>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" onclick="handleAdCta('${escHtml(ad.target_filter || "all")}')">${escHtml(ad.cta_text || "View services")}</button>
-      </div>`
-    )
-    .join("");
-  dots.innerHTML = state.ads.map((_, idx) => `<button type="button" class="ad-dot ${idx === state.adIndex ? "active" : ""}" onclick="setAdSlide(${idx})" aria-label="Slide ${idx + 1}"></button>`).join("");
-}
-
-window.setAdSlide = function (idx) {
-  if (!state.ads.length) return;
-  state.adIndex = (idx + state.ads.length) % state.ads.length;
-  renderAds();
-};
-
-window.handleAdCta = function (filter) {
-  if (filter === "bike" || filter === "car") {
-    selectCategory(filter);
-    el("issue-catalog").scrollIntoView({ behavior: "smooth" });
-  } else {
-    el("book").scrollIntoView({ behavior: "smooth" });
-  }
-};
-
-function buildServiceCard(item) {
-  const isSelected = state.selectedIssueId === item.id;
-  const title = state.lang === "bn" ? item.title_bn : item.title;
-  const desc = state.lang === "bn" ? item.description_bn : item.description;
-  const catLbl = state.lang === "bn" ? (item.vehicle === "bike" ? "বাইক" : "কার") : item.vehicle === "bike" ? "Bike" : "Car";
-  return `
-    <div class="service-card ${isSelected ? "selected-issue" : ""}">
-      <div>
-        <div class="service-card-top">
-          <div class="service-icon-box">${iconSvg(item.icon)}</div>
-          <span class="service-meta-tag">${catLbl} • ${item.warranty_days}d warranty</span>
-        </div>
-        <h4 class="service-card-title">${escHtml(title)}</h4>
-        <p class="service-card-desc">${escHtml(desc)}</p>
-      </div>
-      <div class="service-card-footer">
-        <div>
-          <div class="service-card-price">৳${item.price.toLocaleString()}</div>
-          <div style="font-size:11px; color:var(--muted);">starting est.</div>
-        </div>
-        <button type="button" class="btn ${isSelected ? "btn-dark" : "btn-outline"} btn-sm" onclick="pickIssueFromCatalog('${item.id}')">${isSelected ? "Selected" : "Select"}</button>
-      </div>
-    </div>`;
-}
-
-function renderCatalogViews() {
-  el("featuredGrid").innerHTML = state.catalog.filter((s) => s.featured).map(buildServiceCard).join("");
-  const q = state.searchQuery.trim().toLowerCase();
-  const filtered = state.catalog.filter((s) => {
-    const matchVeh = state.catalogFilter === "all" || s.vehicle === state.catalogFilter;
-    const matchSearch = !q || s.title.toLowerCase().includes(q) || s.title_bn.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
-    return matchVeh && matchSearch;
-  });
-  el("catalogGrid").innerHTML = filtered.length ? filtered.map(buildServiceCard).join("") : `<div class="notice-box notice-info" style="grid-column:1/-1;">No matching services found</div>`;
-  el("catBikeCount").textContent = String(state.catalog.filter((s) => s.vehicle === "bike").length);
-  el("catCarCount").textContent = String(state.catalog.filter((s) => s.vehicle === "car").length);
-  document.querySelectorAll("#catalogFilterChips .chip").forEach((c) => c.classList.toggle("active", c.getAttribute("data-vfilter") === state.catalogFilter));
-}
-
-function selectCategory(vehicle, clearGarageSelectionIfMismatch = true) {
-  state.catalogFilter = vehicle;
-  if (vehicle === "bike" || vehicle === "car") {
-    state.vehicle = vehicle;
-    if (clearGarageSelectionIfMismatch && state.selectedVehicleProfileId && state.selectedVehicleProfileId !== "manual") {
-      const sv = (state.me?.vehicles || []).find((x) => Number(x.id) === Number(state.selectedVehicleProfileId));
-      if (sv && sv.vehicle_type !== vehicle) {
-        const matchingSaved = (state.me?.vehicles || []).find((x) => x.vehicle_type === vehicle);
-        if (matchingSaved) {
-          state.selectedVehicleProfileId = matchingSaved.id;
-          el("vehicleModel").value = matchingSaved.brand_model || "";
-          el("vehiclePlate").value = matchingSaved.plate_number || "";
-        } else {
-          state.selectedVehicleProfileId = "manual";
-          el("vehicleModel").value = "";
-          el("vehiclePlate").value = "";
-        }
-        renderBookingGarageSelector(state.me?.vehicles || []);
-      }
-    }
-    const firstMatch = state.catalog.find((s) => s.vehicle === vehicle);
-    if (firstMatch && (!state.selectedIssueId || !state.selectedIssueId.startsWith(vehicle))) {
-      state.selectedIssueId = firstMatch.id;
-      state.selectedIssueTitle = firstMatch.title;
-      state.selectedIssuePrice = firstMatch.price;
-    }
-  }
-  renderCatalogViews();
-  renderIssueChips();
-  updateSummary();
-}
-
-window.pickIssueFromCatalog = function (issueId) {
-  const item = state.catalog.find((x) => x.id === issueId);
-  if (!item) return;
-  selectCategory(item.vehicle, true);
-  state.selectedIssueId = item.id;
-  state.selectedIssueTitle = item.title;
-  state.selectedIssuePrice = item.price;
-  renderCatalogViews();
-  renderIssueChips();
-  updateSummary();
-  goToStep(1);
-  el("book").scrollIntoView({ behavior: "smooth" });
-};
-
-function renderIssueChips() {
-  const container = el("issueChips");
-  const list = state.catalog.filter((s) => s.vehicle === state.vehicle);
-  container.innerHTML = "";
-  list.forEach((item) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "chip" + (state.selectedIssueId === item.id ? " active" : "");
-    btn.innerHTML = `<span>${escHtml(state.lang === "bn" ? item.title_bn : item.title)}</span><span class="mono">৳${item.price}</span>`;
-    btn.onclick = () => {
-      state.selectedIssueId = item.id;
-      state.selectedIssueTitle = item.title;
-      state.selectedIssuePrice = item.price;
-      renderIssueChips();
-      renderCatalogViews();
-      updateSummary();
-    };
-    container.appendChild(btn);
-  });
-}
-
-function goToStep(stepNum) {
-  state.step = stepNum;
-  [1, 2, 3].forEach((n) => el(`step${n}`).classList.toggle("active", n === stepNum));
-  document.querySelectorAll("#wizardStepper .step-pill").forEach((pill) => {
-    const n = Number(pill.getAttribute("data-step"));
-    pill.classList.toggle("active", n === stepNum);
-    pill.classList.toggle("completed", n < stepNum);
-  });
-}
-
-function updateSummary() {
-  el("cardModeRoadside").className = "choice-card" + (state.mode === "roadside" ? " selected-sos" : "");
-  el("cardModeHome").className = "choice-card" + (state.mode === "home" ? " selected" : "");
-  el("cardModeWorkshop").className = "choice-card" + (state.mode === "in_workshop" ? " selected" : "");
-  el("homeScheduleRow").style.display = state.mode === "roadside" ? "none" : "grid";
-  el("cardVehCar").className = "choice-card" + (state.vehicle === "car" ? " selected" : "");
-  el("cardVehBike").className = "choice-card" + (state.vehicle === "bike" ? " selected" : "");
-
-  let visitFee = Number(state.visitFees?.[state.mode]?.[state.vehicle] ?? 0);
-  const issuePrice = Number(state.selectedIssuePrice || 0);
-  let memberDiscount = 0;
-
-  // Use exact backend-computed membership_status so exhausted free-visit quotas never show ৳0 falsely
-  const ms = state.me?.authenticated && state.me?.role === "customer" ? state.me.membership_status : null;
-  if (ms && ms.effective_plan && ms.effective_plan !== "free") {
-    if (Number(ms.free_visits_remaining || 0) > 0 && visitFee > 0) {
-      visitFee = 0;
-    }
-    if (Number(ms.discount_pct || 0) > 0) {
-      memberDiscount = Math.round(issuePrice * (Number(ms.discount_pct) / 100));
-    }
-  }
-
-  const total = Math.max(0, visitFee + issuePrice - memberDiscount - state.voucherDiscount);
-
-  el("visitFeeDisplay").textContent = `৳${visitFee}`;
-  el("sumIssuePrice").textContent = `৳${issuePrice}`;
-  el("sumMembershipRow").style.display = memberDiscount > 0 ? "flex" : "none";
-  el("sumMembershipDisc").textContent = `-৳${memberDiscount}`;
-  el("sumVoucherRow").style.display = state.voucherDiscount > 0 ? "flex" : "none";
-  el("sumVoucherDisc").textContent = `-৳${state.voucherDiscount}`;
-  el("estimatedTotalDisplay").textContent = `৳${total.toLocaleString()}`;
-
-  const modeLabels = { roadside: "Roadside SOS", home: "Home service", in_workshop: "In-workshop bay" };
-  el("sumMode").textContent = modeLabels[state.mode];
-  el("sumZone").textContent = el("zoneSelect").value === "bashundhara" ? "Bashundhara / 300ft" : "Dhanmondi";
-
-  let vehLabel = state.vehicle === "car" ? "Car service" : "Bike service";
-  if (state.selectedVehicleProfileId && state.selectedVehicleProfileId !== "manual") {
-    const sv = (state.me?.vehicles || []).find((x) => Number(x.id) === Number(state.selectedVehicleProfileId));
-    if (sv) vehLabel = `${sv.brand_model}${sv.plate_number ? ` (${sv.plate_number})` : ""}`;
-  }
-  el("sumVehicle").textContent = vehLabel;
-
-  const matched = state.catalog.find((x) => x.id === state.selectedIssueId);
-  el("sumIssue").textContent = matched ? (state.lang === "bn" ? matched.title_bn : matched.title) : state.selectedIssueTitle;
-}
-
-function applyLanguage() {
-  const dict = I18N[state.lang];
-  document.querySelectorAll("[data-i18n]").forEach((node) => {
-    const key = node.getAttribute("data-i18n");
-    if (dict[key]) node.textContent = dict[key];
-  });
-  el("langToggle").textContent = state.lang === "en" ? "বাংলা" : "English";
-  renderCatalogViews();
-  renderIssueChips();
-  updateSummary();
-  if (state.activeBookingCode) loadTracking(state.activeBookingCode, true);
-}
-
-function setSamplePin() {
-  const zone = el("zoneSelect").value;
-  if (zone === "bashundhara") {
-    state.lat = 23.8223;
-    state.lng = 90.4257;
-    if (!el("addressText").value.trim()) el("addressText").value = "300 Feet Expressway, near Bashundhara Gate";
-  } else {
-    state.lat = 23.7461;
-    state.lng = 90.3742;
-    if (!el("addressText").value.trim()) el("addressText").value = "Road 27 / Satmasjid Road Junction, Dhanmondi";
-  }
-  el("gpsStatus").textContent = `${state.lat.toFixed(4)}, ${state.lng.toFixed(4)}`;
-}
-
-function detectGPS() {
-  if (!navigator.geolocation) return (el("gpsStatus").textContent = "GPS unavailable — click Use zone pin");
-  el("gpsStatus").textContent = "Detecting GPS...";
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      state.lat = Number(pos.coords.latitude.toFixed(6));
-      state.lng = Number(pos.coords.longitude.toFixed(6));
-      el("gpsStatus").textContent = `${state.lat}, ${state.lng}`;
-    },
-    () => (el("gpsStatus").textContent = "Location blocked — click Use zone pin"),
-    { timeout: 6000 }
-  );
-}
-
-function handlePhotoUpload(event) {
-  const file = event.target.files?.[0];
-  if (!file) {
-    state.photoData = "";
-    el("photoPreview").style.display = "none";
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      const sc = Math.min(1, 900 / img.width);
-      c.width = Math.round(img.width * sc);
-      c.height = Math.round(img.height * sc);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      state.photoData = c.toDataURL("image/jpeg", 0.78);
-      el("photoPreview").src = state.photoData;
-      el("photoPreview").style.display = "block";
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
-}
-
-async function applyBookingVoucher() {
-  const code = el("voucherInput").value.trim().toUpperCase();
-  if (!code) {
-    state.voucherCode = "";
-    state.voucherDiscount = 0;
-    el("voucherStatus").textContent = "";
-    return updateSummary();
-  }
-  const vf = Number(state.visitFees?.[state.mode]?.[state.vehicle] ?? 0);
-  const subtotal = vf + Number(state.selectedIssuePrice || 0);
-  const res = await apiFetch("/api/vouchers/validate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, subtotal, phone: el("customerPhone").value.trim() }),
-  });
-  const d = await res.json();
-  if (!res.ok) {
-    state.voucherCode = "";
-    state.voucherDiscount = 0;
-    el("voucherStatus").innerHTML = `<span style="color:#dc2626;">${escHtml(d.error)}</span>`;
-    return updateSummary();
-  }
-  state.voucherCode = d.voucher.code;
-  state.voucherDiscount = d.discount;
-  el("voucherStatus").innerHTML = `<span style="color:var(--teal); font-weight:500;">${escHtml(d.voucher.code)} applied (-৳${d.discount})</span>`;
-  updateSummary();
-}
-
-// ── Booking Submission (Login Mandatory Before Confirm) ──────────────────────
-async function submitBooking(e) {
-  e.preventDefault();
-  el("formError").style.display = "none";
-
-  const address = el("addressText").value.trim();
-  if (!address) {
-    goToStep(2);
-    return el("addressText").focus();
-  }
-  if (!el("billConditionRadio").checked) {
-    el("formError").textContent = "Please accept the billing and consent policy before confirming.";
-    return (el("formError").style.display = "block");
-  }
-
-  // Enforce Customer Sign-In before confirming mechanic request while preserving all form inputs!
-  if (!state.me?.authenticated) {
-    state.pendingBookingAfterAuth = true;
-    openAuthModal("login", "Sign in or create your customer account to dispatch your mechanic. All entered details are saved.");
-    return;
-  }
-  if (state.me.role !== "customer") {
-    el("formError").textContent = `This browser is signed in as ${state.me.role} (${state.me.username}). Please sign out and sign in with a Customer account to book.`;
-    el("formError").style.display = "block";
-    return;
-  }
-
-  await executeBookingSubmission();
-}
-
-async function executeBookingSubmission() {
-  el("formError").style.display = "none";
-  const name = el("customerName").value.trim() || state.me?.user?.name || "";
-  const phone = el("customerPhone").value.trim() || state.me?.user?.phone || "";
-  const address = el("addressText").value.trim() || state.me?.user?.default_address || "";
-
-  if (!name || !phone) {
-    goToStep(3);
-    el("formError").textContent = "Please enter your full name and mobile number.";
-    el("formError").style.display = "block";
-    return;
-  }
-  if (!address) {
-    goToStep(2);
-    el("addressText").focus();
-    return;
-  }
-
-  const vpId =
-    state.selectedVehicleProfileId && state.selectedVehicleProfileId !== "manual"
-      ? Number(state.selectedVehicleProfileId)
-      : null;
-
-  el("submitBtn").disabled = true;
-  try {
-    const res = await apiFetch("/api/bookings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        customer_name: name,
-        customer_phone: phone,
-        zone: el("zoneSelect").value,
-        service_mode: state.mode,
-        vehicle_type: state.vehicle,
-        vehicle_model: el("vehicleModel").value.trim(),
-        vehicle_plate: el("vehiclePlate").value.trim(),
-        vehicle_profile_id: vpId,
-        save_vehicle_to_garage: !vpId && Boolean(el("saveVehicleToGarageChk")?.checked),
-        service_id: state.selectedIssueId,
-        issue_category: state.selectedIssueTitle,
-        issue_notes: el("issueNotes").value.trim(),
-        address_text: address,
-        landmark: el("landmarkInput").value.trim(),
-        scheduled_date: el("scheduledDate").value,
-        scheduled_slot: el("scheduledSlot").value,
-        payment_method: el("paymentMethod").value,
-        voucher_code: state.voucherCode,
-        bill_condition_accepted: true,
-        lat: state.lat,
-        lng: state.lng,
-        photo_data: state.photoData,
-      }),
+    grid.querySelectorAll(".pub-select-svc").forEach((btn) => {
+      btn.onclick = () => startBookingFlow({ bookingType: "specific_issues", problemId: btn.dataset.id });
     });
-    const data = await res.json();
-    if (!res.ok) {
-      if (data.login_required) {
-        state.pendingBookingAfterAuth = true;
-        openAuthModal("login", data.error);
-        return;
-      }
-      if (data.active_booking_code) {
-        state.lastTrackerSig = "";
-        loadTracking(data.active_booking_code);
-      }
-      throw new Error(data.error || "Booking failed.");
-    }
-    saveSecret(data.booking.booking_code, data.tracking_secret);
-    state.activeBookingCode = data.booking.booking_code;
-    state.voucherCode = "";
-    state.voucherDiscount = 0;
-    el("voucherInput").value = "";
-    el("voucherStatus").textContent = "";
-    el("trackInput").value = data.booking.booking_code;
-    state.lastTrackerSig = "";
-    renderTracker(data.booking, false);
-    el("issueNotes").value = "";
-    el("photoInput").value = "";
-    el("photoPreview").style.display = "none";
-    state.photoData = "";
-    goToStep(1);
-    await loadMe();
-    el("trackerCard").scrollIntoView({ behavior: "smooth", block: "center" });
-  } catch (err) {
-    el("formError").textContent = err.message;
-    el("formError").style.display = "block";
-  } finally {
-    el("submitBtn").disabled = false;
   }
-}
 
-// ── Live Order Tracking, Consent & Actions ───────────────────────────────────
-window.openInvoiceModal = async function (code) {
-  const sec = getSecret(code);
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/invoice${sec ? `?secret=${encodeURIComponent(sec)}` : ""}`);
-  if (!res.ok) return alert((await res.json()).error || "Cannot load invoice.");
-  const b = (await res.json()).invoice;
-  const pq = b.pending_quotation;
-  el("invModalTitle").textContent = `Invoice ${b.invoice_number || b.booking_code}`;
-  el("invModalSub").textContent = `Customer: ${b.customer_name} • Date: ${b.created_at.slice(0, 10)} • Status: ${b.status}`;
-  el("invoiceBody").innerHTML = `
-    ${pq ? `<div class="notice-box notice-warn"><strong>Pending updated quotation V${pq.version_num}: ৳${pq.new_total}</strong> (${escHtml(pq.reason)}) — Awaiting customer consent before updating active invoice total.</div>` : ""}
-    <div class="card-compact" style="background:var(--bg); margin-bottom:12px;">
-      <div class="summary-row"><span>Service &amp; vehicle</span><strong>${escHtml(b.issue_category)} (${escHtml(b.vehicle_type.toUpperCase())})</strong></div>
-      <div class="summary-row"><span>Workshop</span><strong>${escHtml(b.assigned_shop?.shop_name || "Pending assignment")}</strong></div>
-      <div class="summary-row"><span>Visit charge</span><span class="mono">৳${b.visit_fee}</span></div>
-      <div class="summary-row"><span>Inspection charge</span><span class="mono">৳${b.inspection_charge || 0}</span></div>
-      <div class="summary-row"><span>Parts cost</span><span class="mono">৳${b.parts_cost}</span></div>
-      <div class="summary-row"><span>Repair labor</span><span class="mono">৳${b.labor_cost}</span></div>
-      <div class="summary-row"><span>Other charges</span><span class="mono">৳${b.other_charges || 0}</span></div>
-      ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership discount</span><span class="mono">-৳${b.membership_discount}</span></div>` : ""}
-      ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${escHtml(b.voucher_code)})</span><span class="mono">-৳${b.voucher_discount}</span></div>` : ""}
-      <div class="summary-row" style="font-size:16px;"><strong>Approved payable total</strong><strong class="mono" style="color:var(--primary);">৳${b.total_bill}</strong></div>
-      <div class="summary-row"><span>Payment status</span><strong>${escHtml(b.payment_status)} (${escHtml(b.payment_method)})</strong></div>
-    </div>
-    <div class="card-compact" style="margin-bottom:12px;">
-      <div style="font-weight:500; font-size:13px; margin-bottom:6px;">Warranty coverage</div>
-      <div style="font-size:13px;"><strong>${b.warranty_days || 3} days</strong> ${b.warranty_expires_at ? `(Valid until ${escHtml(b.warranty_expires_at)})` : "(Starts upon completion)"}</div>
-      <div style="font-size:12px; color:var(--muted);">${escHtml(b.warranty_terms || "Covers approved workmanship items performed by Mech partner workshops.")}</div>
-    </div>
-    <div style="font-weight:500; font-size:13px; margin-bottom:6px;">Quotation version audit history</div>
-    ${(b.quotation_versions || [])
+  function renderPublicReviews() {
+    const grid = document.getElementById("publicReviewsGrid");
+    const statsEl = document.getElementById("publicReviewStats");
+    if (!grid) return;
+    const rd = state.reviewsData || { reviews: [], total_reviews: 0, average_rating: 0 };
+    if (statsEl) {
+      statsEl.textContent = rd.total_reviews > 0 ? `${rd.average_rating} / 5.0 average (${rd.total_reviews} verified reviews)` : "Verified reviews appear here after completed jobs";
+    }
+    if (!rd.reviews || rd.reviews.length === 0) {
+      grid.innerHTML = `
+        <div class="card" style="grid-column: 1 / -1;">
+          <div style="font-weight:500;color:var(--ink);">No public customer reviews submitted yet</div>
+          <p class="card-sub">Reviews are unlocked strictly after OTP-verified repair completion and verified payment so every review is genuine.</p>
+        </div>
+      `;
+      return;
+    }
+    grid.innerHTML = rd.reviews
+      .slice(0, 6)
       .map(
-        (q) => `<div style="font-size:12.5px; padding:6px 0; border-bottom:1px solid var(--border);">
-          <strong class="mono">V${q.version_num}</strong> • <span class="mono">৳${q.new_total}</span> (${escHtml(q.status)}) — ${escHtml(q.reason)} (${escHtml(q.created_by_role)}, ${escHtml(q.created_at.slice(0, 16))})
-        </div>`
-      )
-      .join("")}
-  `;
-  el("invoiceModal").classList.add("open");
-};
-
-async function loadTracking(query, silentPoll = false) {
-  const val = (query || el("trackInput").value).trim();
-  if (!val) return;
-  const isCode = val.toUpperCase().startsWith("MECH-") || val.toUpperCase().startsWith("GC-");
-  const sec = isCode ? getSecret(val) : "";
-  const param = (isCode ? `code=${encodeURIComponent(val)}` : `phone=${encodeURIComponent(val)}`) + (sec ? `&secret=${encodeURIComponent(sec)}` : "");
-  try {
-    const res = await fetch(`/api/bookings/track?${param}`, { credentials: "same-origin" });
-    const data = await res.json();
-    if (!res.ok) {
-      if (!silentPoll) {
-        el("trackerResult").innerHTML = `<div class="notice-box notice-warn" style="margin-bottom:0;">${escHtml(data.error)}</div>`;
-      }
-      return;
-    }
-    if (data.booking.tracking_secret) saveSecret(data.booking.booking_code, data.booking.tracking_secret);
-    state.activeBookingCode = data.booking.booking_code;
-    renderTracker(data.booking, silentPoll);
-  } catch (err) {
-    if (!silentPoll) console.error(err);
-  }
-}
-window.loadTracking = loadTracking;
-
-window.respondQuoteAction = async function (code, action) {
-  const errEl = el(`quoteConsentErr-${code}`);
-  if (errEl) errEl.style.display = "none";
-
-  let updatedConsent = false;
-  if (action === "approve") {
-    const chk = el(`quoteConsentChk-${code}`);
-    if (!chk || !chk.checked) {
-      if (errEl) {
-        errEl.textContent = "Please tick the consent confirmation checkbox above to approve the updated billing amount.";
-        errEl.style.display = "block";
-      } else {
-        alert("Please confirm your consent to the updated billing amount first.");
-      }
-      return;
-    }
-    updatedConsent = true;
-  }
-
-  let note = "";
-  if (action === "clarify") {
-    const q = prompt("Write your clarification question for the workshop:", "");
-    if (q === null) return;
-    note = q.trim();
-    if (!note) return alert("Please enter a question so the workshop can clarify.");
-  } else if (action === "reject") {
-    const r = prompt("Reason for rejecting the updated bill (optional):", "");
-    if (r === null) return;
-    note = r.trim();
-  }
-
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/quote-response`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      action,
-      note,
-      updated_consent_accepted: updatedConsent,
-      dispute: action === "reject",
-      tracking_secret: getSecret(code),
-    }),
-  });
-  const d = await res.json();
-  if (!res.ok) {
-    if (errEl) {
-      errEl.textContent = d.error || "Action failed.";
-      errEl.style.display = "block";
-    } else {
-      alert(d.error || "Action failed.");
-    }
-    return;
-  }
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-  await loadMe();
-};
-
-window.applyTrackerVoucher = async function (code) {
-  const vCode = (el(`trackVoucher-${code}`)?.value || "").trim().toUpperCase();
-  if (!vCode) return;
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/apply-voucher`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ voucher_code: vCode, tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Voucher invalid");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-  await loadMe();
-};
-
-window.submitPayment = async function (code) {
-  const method = el(`trackPayMethod-${code}`)?.value || "Cash";
-  const tx = el(`trackPayRef-${code}`)?.value.trim() || "";
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/submit-payment`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ payment_method: method, transaction_ref: tx, tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Payment submission failed");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-  await loadMe();
-};
-
-window.cancelMyBooking = async function (code) {
-  const reason = prompt("Reason for cancellation:", "Changed plans");
-  if (reason === null) return;
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/cancel`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reason: reason.trim() || "Cancelled", tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Cannot cancel");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-  await loadMe();
-};
-
-window.submitRating = async function (code) {
-  const score = Number(el(`rateScore-${code}`)?.value || 5);
-  const comment = (el(`rateComment-${code}`)?.value || "").trim();
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/rate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rating: score, comment, tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Rating failed");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-  await Promise.all([loadMe(), loadPublicReviews()]);
-};
-
-window.submitComplaint = async function (code) {
-  const desc = prompt("Describe your complaint or billing dispute:");
-  if (!desc) return;
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/complaints`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ category: "BILLING_DISPUTE", description: desc, tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Failed");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-};
-
-window.submitWarrantyClaim = async function (code) {
-  const desc = prompt("Describe the recurring problem under warranty:");
-  if (!desc) return;
-  const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/warranty-claim`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ issue_description: desc, tracking_secret: getSecret(code) }),
-  });
-  const d = await res.json();
-  if (!res.ok) return alert(d.error || "Failed");
-  state.lastTrackerSig = "";
-  renderTracker(d.booking, false);
-};
-
-function renderTracker(b, fromPoll = false) {
-  const pq = b.pending_quotation;
-  const sig = JSON.stringify([
-    b.booking_code,
-    b.status,
-    b.quote_status,
-    b.current_quote_version,
-    b.total_bill,
-    b.proposed_total,
-    pq?.status,
-    pq?.new_total,
-    pq?.customer_note,
-    b.payment_status,
-    b.otp_verified,
-    b.before_photo_path,
-    b.after_photo_path,
-    b.rating_score,
-    b.assigned_shop_id,
-    b.assigned_technician_id,
-    state.me?.role,
-    state.me?.username,
-  ]);
-
-  const trackerWrap = el("trackerResult");
-  const hasFocusInside = trackerWrap && document.activeElement && trackerWrap.contains(document.activeElement);
-  if (fromPoll && sig === state.lastTrackerSig) return;
-  if (fromPoll && hasFocusInside && !pq) return;
-  state.lastTrackerSig = sig;
-
-  const sec = getSecret(b.booking_code);
-  const secQ = sec ? `?secret=${encodeURIComponent(sec)}` : "";
-
-  const nonCustSession =
-    state.me?.authenticated && ["workshop", "technician", "admin"].includes(state.me.role)
-      ? `<div class="notice-box notice-warn" style="margin-bottom:10px;">
-          <strong>Role session notice:</strong> This browser is signed in as <strong>${escHtml(state.me.role)} (${escHtml(state.me.username)})</strong>.
-          To confirm customer consent or submit payment as the Customer, <a href="/login" style="text-decoration:underline;font-weight:500;">sign in as Customer</a> or use an Incognito window.
-        </div>`
-      : "";
-
-  const shopHtml = b.assigned_shop
-    ? `<div class="notice-box notice-info">
-        <strong style="font-weight:500;">${escHtml(b.assigned_shop.shop_name)}</strong> <span class="${badgeClass(b.assigned_shop.verification_status)}">${escHtml(b.assigned_shop.verification_status)}</span><br/>
-        <span style="color:var(--ink-secondary);">Phone: ${escHtml(b.assigned_shop.phone)}${b.assigned_technician ? ` • Tech: ${escHtml(b.assigned_technician.name)} (${escHtml(b.assigned_technician.verification_status)})` : b.assigned_mechanic_name ? ` • Tech: ${escHtml(b.assigned_mechanic_name)}` : ""}</span>
-      </div>`
-    : `<div class="notice-box notice-warn">Searching nearby workshops within 25 km</div>`;
-
-  const otpHtml = b.completion_code
-    ? `<div class="otp-card">
-        <div>
-          <div style="font-size:12px;color:#ededed;font-weight:500;">Private 4-digit completion OTP</div>
-          <div style="font-size:11.5px;color:#a1a1aa;">Share with technician only after inspecting finished work</div>
+        (r) => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:14px;">${esc(r.customer_name)}</strong>
+          <span class="mono badge badge-copper">${Number(r.rating_score)} / 5</span>
         </div>
-        <div class="otp-digits">${escHtml(b.completion_code)}</div>
-      </div>`
-    : "";
-
-  const quoteActionHtml = pq
-    ? `<div class="consent-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-          <strong style="color:var(--primary); font-size:13.5px; font-weight:500;">Updated billing proposal (Quotation V${pq.version_num})</strong>
-          <span class="${badgeClass(pq.status)}">${escHtml(pq.status)}</span>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">
+          ${esc(r.vehicle_model || r.vehicle_type.toUpperCase())} · ${esc(r.issue_category)} · ${esc(r.zone_label || r.zone)}
         </div>
-        <div style="font-size:12.5px; color:var(--ink-secondary); margin-bottom:8px;">
-          Reason: <strong style="color:var(--ink); font-weight:500;">"${escHtml(pq.reason || "Updated after inspection")}"</strong>
-          ${pq.customer_note ? `<div style="margin-top:4px; color:var(--blue);">Your clarification note: "${escHtml(pq.customer_note)}"</div>` : ""}
-        </div>
-        <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:12.5px;">
-          <div class="summary-row" style="padding:5px 0;"><span>Previous approved bill</span><span class="mono">৳${pq.previous_total}</span></div>
-          <div class="summary-row" style="padding:5px 0;"><span>Visit charge</span><span class="mono">৳${pq.visit_fee}</span></div>
-          <div class="summary-row" style="padding:5px 0;"><span>Inspection charge</span><span class="mono">৳${pq.inspection_charge || 0}</span></div>
-          <div class="summary-row" style="padding:5px 0;"><span>Spare parts cost</span><strong class="mono">৳${pq.parts_cost}</strong></div>
-          <div class="summary-row" style="padding:5px 0;"><span>Repair labor cost</span><strong class="mono">৳${pq.labor_cost}</strong></div>
-          <div class="summary-row" style="padding:5px 0;"><span>Other charges</span><span class="mono">৳${pq.other_charges || 0}</span></div>
-          ${pq.membership_discount > 0 ? `<div class="summary-row" style="padding:5px 0; color:var(--teal);"><span>Membership discount</span><span class="mono">-৳${pq.membership_discount}</span></div>` : ""}
-          ${pq.voucher_discount > 0 ? `<div class="summary-row" style="padding:5px 0; color:var(--teal);"><span>Voucher discount</span><span class="mono">-৳${pq.voucher_discount}</span></div>` : ""}
-          <div class="summary-row" style="padding:6px 0 2px; font-size:14px;"><strong>Proposed updated total</strong><strong class="mono" style="color:var(--primary);">৳${pq.new_total}</strong></div>
-        </div>
-
-        <label class="consent-check-label">
-          <input type="checkbox" id="quoteConsentChk-${b.booking_code}" />
-          <span>I have reviewed the updated quotation breakdown (V${pq.version_num}: <strong class="mono">৳${pq.new_total}</strong>) and confirm my consent to this revised bill before repair proceeds.</span>
-        </label>
-        <div id="quoteConsentErr-${b.booking_code}" style="display:none; color:#dc2626; font-size:12px; font-weight:500; margin:4px 0 8px;"></div>
-
-        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="respondQuoteAction('${b.booking_code}','approve')">Confirm consent &amp; approve ৳${pq.new_total}</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="respondQuoteAction('${b.booking_code}','clarify')">Ask clarification</button>
-          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="respondQuoteAction('${b.booking_code}','reject')">Reject updated bill</button>
-        </div>
-      </div>`
-    : b.quote_status === "REJECTED"
-      ? `<div class="notice-box notice-warn" style="margin-top:8px; margin-bottom:0;">
-          You rejected Quotation V${b.current_quote_version}. Your active bill remains at the previously approved <strong class="mono">৳${b.total_bill}</strong>.
-        </div>`
-      : `<div style="font-size:12px; font-weight:500; color:var(--teal); margin-top:6px;">Active quote status: ${escHtml(b.quote_status)} (V${b.current_quote_version})</div>`;
-
-  const payBoxHtml =
-    b.payment_status === "VERIFIED"
-      ? `<div class="notice-box notice-success" style="margin-bottom:10px;">Payment verified (${escHtml(b.payment_method)}) • Invoice ${escHtml(b.invoice_number)}</div>`
-      : b.payment_status === "PENDING_VERIFICATION"
-        ? `<div class="notice-box notice-info" style="margin-bottom:10px;">Payment submitted (${escHtml(b.payment_method)}) — Pending Admin verification</div>`
-        : b.otp_verified && !["PENDING_CUSTOMER", "REJECTED", "CLARIFICATION_REQUESTED"].includes(b.quote_status)
-          ? `<div class="notice-box notice-success" style="margin-bottom:10px;">
-              <strong>Work completed &amp; OTP verified — Submit payment (<span class="mono">৳${b.total_bill}</span>):</strong>
-              <div style="display:grid; gap:6px; margin-top:8px;">
-                <select id="trackPayMethod-${b.booking_code}" style="padding:8px;">
-                  <option value="bKash_Manual">bKash (manual verification)</option>
-                  <option value="Nagad_Manual">Nagad (manual verification)</option>
-                  <option value="Cash">Cash paid at spot</option>
-                </select>
-                <input type="text" id="trackPayRef-${b.booking_code}" placeholder="bKash/Nagad TX ID (if digital)" style="padding:8px;" />
-                <button type="button" class="btn btn-primary btn-sm" onclick="submitPayment('${b.booking_code}')">Submit payment record</button>
-              </div>
-            </div>`
-          : `<div class="notice-box notice-info" style="margin-bottom:10px;">Payment unlocks after quotation consent, repair completion &amp; 4-digit OTP verification</div>`;
-
-  const beforeImg = b.before_photo_path ? `${b.before_photo_path}${secQ}` : "";
-  const afterImg = b.after_photo_path ? `${b.after_photo_path}${secQ}` : "";
-  const photosHtml =
-    beforeImg || afterImg
-      ? `<div class="photo-compare-grid" style="margin-bottom:10px;">
-          ${beforeImg ? `<div class="photo-compare-card"><div class="mono" style="font-size:11px;">Before</div><img src="${beforeImg}" alt="Before service" /></div>` : ""}
-          ${afterImg ? `<div class="photo-compare-card"><div class="mono" style="font-size:11px;color:var(--teal);">After</div><img src="${afterImg}" alt="After service" /></div>` : ""}
-        </div>`
-      : "";
-
-  const ratingHtml =
-    b.status === "COMPLETED" && !b.rating_score
-      ? `<div class="card-compact" style="background:var(--bg); margin-top:10px; padding:12px;">
-          <div style="font-size:13px; font-weight:500; margin-bottom:8px;">Rate your completed service</div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <select id="rateScore-${b.booking_code}" style="width:auto; padding:6px 10px;"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option></select>
-            <input type="text" id="rateComment-${b.booking_code}" placeholder="How was the repair & billing?" style="flex:1; padding:6px 10px;" />
-            <button type="button" class="btn btn-primary btn-sm" onclick="submitRating('${b.booking_code}')">Publish review</button>
-          </div>
-        </div>`
-      : b.rating_score
-        ? `<div style="font-size:12.5px; margin-top:8px;">Your review: <strong class="mono">${b.rating_score}/5★</strong> ${b.rating_comment ? `— "${escHtml(b.rating_comment)}"` : ""}</div>`
-        : "";
-
-  el("trackerResult").innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-      <div>
-        <strong class="mono" style="font-size:16px; font-weight:500;">${escHtml(b.booking_code)}</strong>
-        <div style="font-size:12px;color:var(--muted);">${escHtml(b.service_mode)} • ${escHtml(b.issue_category)}</div>
+        <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);">${esc(r.rating_comment || "Smooth, transparent service.")}</p>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted);">Workshop: ${esc(r.shop_name)} · ${esc(r.rated_at)}</div>
       </div>
-      <span class="${badgeClass(b.status)}">${escHtml(b.status)}</span>
-    </div>
-
-    ${nonCustSession}
-    ${otpHtml}
-    ${shopHtml}
-
-    <div class="card-compact" style="background:var(--bg); padding:14px; margin-bottom:10px;">
-      <div style="font-weight:500; font-size:13px; margin-bottom:6px;">Current approved bill</div>
-      <div class="summary-row"><span>Visit charge</span><span class="mono">৳${b.visit_fee}</span></div>
-      <div class="summary-row"><span>Inspection</span><span class="mono">৳${b.inspection_charge || 0}</span></div>
-      <div class="summary-row"><span>Parts cost</span><span class="mono">৳${b.parts_cost}</span></div>
-      <div class="summary-row"><span>Labor cost</span><span class="mono">৳${b.labor_cost}</span></div>
-      <div class="summary-row"><span>Other charges</span><span class="mono">৳${b.other_charges || 0}</span></div>
-      ${b.membership_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Membership</span><span class="mono">-৳${b.membership_discount}</span></div>` : ""}
-      ${b.voucher_discount > 0 ? `<div class="summary-row" style="color:var(--teal);"><span>Voucher (${escHtml(b.voucher_code)})</span><span class="mono">-৳${b.voucher_discount}</span></div>` : ""}
-      <div class="summary-row"><strong>Approved total</strong><strong class="mono" style="color:var(--primary); font-size:16px;">৳${b.total_bill}</strong></div>
-      ${quoteActionHtml}
-      ${
-        !["PENDING_VERIFICATION", "VERIFIED"].includes(b.payment_status)
-          ? `<div style="display:flex; gap:6px; margin-top:10px;"><input type="text" id="trackVoucher-${b.booking_code}" placeholder="Voucher code" style="padding:6px 10px; font-size:12.5px; text-transform:uppercase;" /><button type="button" class="btn btn-outline btn-sm" onclick="applyTrackerVoucher('${b.booking_code}')">Apply</button></div>`
-          : ""
-      }
-    </div>
-
-    ${payBoxHtml}
-    ${photosHtml}
-
-    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-      <button type="button" class="btn btn-outline btn-sm" onclick="state.lastTrackerSig=''; loadTracking('${b.booking_code}')">Refresh</button>
-      <button type="button" class="btn btn-outline btn-sm" onclick="openInvoiceModal('${b.booking_code}')">Invoice</button>
-      ${!["REPAIR_IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(b.status) ? `<button type="button" class="btn btn-outline btn-sm" onclick="cancelMyBooking('${b.booking_code}')">Cancel</button>` : ""}
-      <button type="button" class="btn btn-outline btn-sm" onclick="submitComplaint('${b.booking_code}')">Report issue</button>
-      ${b.status === "COMPLETED" ? `<button type="button" class="btn btn-outline btn-sm" onclick="submitWarrantyClaim('${b.booking_code}')">Warranty claim</button>` : ""}
-    </div>
-    ${ratingHtml}
-  `;
-}
-
-// ── Initialization & Event Bindings ──────────────────────────────────────────
-async function initData() {
-  try {
-    const [catRes, adsRes] = await Promise.all([fetch("/api/catalog"), fetch("/api/ads")]);
-    if (catRes.ok) {
-      const catData = await catRes.json();
-      state.catalog = catData.services || [];
-      if (catData.visit_fees) state.visitFees = catData.visit_fees;
-      if (catData.membership_plans) state.membershipPlans = catData.membership_plans;
-    }
-    if (adsRes.ok) state.ads = (await adsRes.json()).ads || [];
-  } catch (err) {
-    console.error(err);
+    `
+      )
+      .join("");
   }
-  const firstCar = state.catalog.find((x) => x.vehicle === "car");
-  if (firstCar) {
-    state.selectedIssueId = firstCar.id;
-    state.selectedIssueTitle = firstCar.title;
-    state.selectedIssuePrice = firstCar.price;
-  }
-  renderAds();
-  renderVisitFeesTable();
-  renderCatalogViews();
-  renderIssueChips();
-  await Promise.all([loadMe(), loadPublicReviews()]);
-  updateSummary();
-}
 
-document.addEventListener("DOMContentLoaded", () => {
-  el("scheduledDate").value = new Date().toISOString().split("T")[0];
-  el("openDrawerBtn").onclick = openDrawer;
-  el("closeDrawerBtn").onclick = closeDrawer;
-  el("drawerBackdrop").onclick = closeDrawer;
-  document.querySelectorAll(".drawer-anchor").forEach((a) => (a.onclick = closeDrawer));
-  document.querySelectorAll("[data-drawer-cat]").forEach((btn) => {
-    btn.onclick = () => {
-      closeDrawer();
-      selectCategory(btn.getAttribute("data-drawer-cat"));
-      el("issue-catalog").scrollIntoView({ behavior: "smooth" });
+  // ── Customer Portal Sidebar & Section Router ─────────────────────────────
+  function renderCustomerSidebar() {
+    const nav = document.getElementById("customerSidebarNav");
+    if (!nav) return;
+    const hist = state.me.history || [];
+    const activeCnt = hist.filter((b) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(b.status) || !["PAID", "REFUNDED"].includes(b.payment_status)).length;
+    const vehCnt = (state.me.vehicles || []).length;
+    const counts = {
+      vehicles: vehCnt || "",
+      active: activeCnt || "",
+      history: hist.length || "",
+      invoices: hist.length || "",
     };
-  });
 
-  // Header sign-in opens inline Auth Modal so draft state is never lost
-  el("headerLoginBtn").onclick = () => {
-    state.pendingBookingAfterAuth = false;
-    state.pendingPlanAfterAuth = null;
-    openAuthModal("login");
-  };
-  el("closeAuthModalBtn").onclick = closeAuthModal;
-  el("modalTabLoginBtn").onclick = () => switchAuthModalTab("login");
-  el("modalTabRegBtn").onclick = () => switchAuthModalTab("register");
-  el("fallbackGoogleBtn").onclick = () => {
-    switchAuthModalTab("register");
-    el("mRegEmail").focus();
-    el("modalAuthErr").textContent = "Enter your Gmail address below to create your account immediately (or switch to Sign in if you already registered with Gmail).";
-    el("modalAuthErr").style.display = "block";
-  };
+    nav.innerHTML = CUSTOMER_SECTIONS.map(
+      (sec) => `
+      <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
+        <span class="sidebar-link-left">${esc(sec.label)}</span>
+        ${counts[sec.id] !== undefined && counts[sec.id] !== "" ? `<span class="sidebar-count">${counts[sec.id]}</span>` : ""}
+      </button>
+    `
+    ).join("");
 
-  el("modalLoginForm").onsubmit = async (e) => {
-    e.preventDefault();
-    el("modalAuthErr").style.display = "none";
-    const username = el("mLoginIdentifier").value.trim();
-    const password = el("mLoginPassword").value;
-    if (!username || !password) {
-      el("modalAuthErr").textContent = "Enter your Gmail/username and password.";
-      el("modalAuthErr").style.display = "block";
-      return;
-    }
-    el("mLoginSubmitBtn").disabled = true;
-    try {
-      const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-        credentials: "same-origin",
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        el("modalAuthErr").textContent = d.error || "Sign-in failed.";
-        el("modalAuthErr").style.display = "block";
-        return;
-      }
-      await handlePostAuthSuccess(d);
-    } finally {
-      el("mLoginSubmitBtn").disabled = false;
-    }
-  };
-
-  el("modalRegForm").onsubmit = async (e) => {
-    e.preventDefault();
-    el("modalAuthErr").style.display = "none";
-    const name = el("mRegName").value.trim();
-    const phone = el("mRegPhone").value.trim();
-    const email = el("mRegEmail").value.trim();
-    const password = el("mRegPassword").value;
-    if (!name || !phone || password.length < 6) {
-      el("modalAuthErr").textContent = "Full name, mobile number, and a 6+ character password are required.";
-      el("modalAuthErr").style.display = "block";
-      return;
-    }
-    el("mRegSubmitBtn").disabled = true;
-    try {
-      const res = await fetch("/api/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          phone,
-          email,
-          password,
-          default_zone: el("zoneSelect").value,
-          default_address: el("addressText").value.trim(),
-        }),
-        credentials: "same-origin",
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        el("modalAuthErr").textContent = d.error || "Registration failed.";
-        el("modalAuthErr").style.display = "block";
-        return;
-      }
-      await handlePostAuthSuccess(d);
-    } finally {
-      el("mRegSubmitBtn").disabled = false;
-    }
-  };
-
-  // Account sub-tabs
-  document.querySelectorAll("#custTabs .account-tab-btn").forEach((b) => {
-    b.onclick = () => switchCustTab(b.getAttribute("data-ctab"));
-  });
-
-  // Garage add vehicle form
-  el("addVehicleForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await apiFetch("/api/customer/vehicles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        vehicle_type: el("vehAddType").value,
-        brand_model: el("vehAddModel").value.trim(),
-        plate_number: el("vehAddPlate").value.trim(),
-        year: el("vehAddYear").value.trim(),
-      }),
+    nav.querySelectorAll(".sidebar-link").forEach((btn) => {
+      btn.onclick = () => {
+        state.activeTab = btn.dataset.tab;
+        closeMobileSidebar();
+        renderCustomerSidebar();
+        renderCustomerMain();
+      };
     });
-    if (res.ok) {
-      el("addVehicleForm").reset();
+  }
+
+  function renderCustomerMain() {
+    const main = document.getElementById("customerPortalMain");
+    if (!main) return;
+
+    // Guests can use the 'book' wizard directly and are prompted to sign in right before final submit
+    if (!state.me.authenticated && state.activeTab !== "book") {
+      main.innerHTML = `
+        <div class="card" style="max-width:520px;">
+          <h2 class="card-title">Sign in required</h2>
+          <p class="card-sub" style="margin-bottom:16px;">Please sign in or create a free customer account to view your vehicles, active bookings, invoices, and warranties.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="/login" class="btn btn-primary">Sign in / Create account</a>
+            <button type="button" class="btn btn-secondary" id="guestGoWizardBtn">Use booking estimator</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("guestGoWizardBtn").onclick = () => {
+        state.activeTab = "book";
+        renderCustomerSidebar();
+        renderCustomerMain();
+      };
+      return;
+    }
+
+    switch (state.activeTab) {
+      case "dashboard":
+        return renderDashboardTab(main);
+      case "book":
+        return renderBookWizardTab(main);
+      case "vehicles":
+        return renderVehiclesTab(main);
+      case "active":
+        return renderActiveBookingsTab(main);
+      case "history":
+        return renderHistoryTab(main);
+      case "invoices":
+        return renderInvoicesTab(main);
+      case "warranty":
+        return renderWarrantyTab(main);
+      case "membership":
+        return renderMembershipTab(main);
+      case "vouchers":
+        return renderVouchersTab(main);
+      case "complaints":
+        return renderComplaintsTab(main);
+      case "settings":
+        return renderSettingsTab(main);
+      default:
+        return renderDashboardTab(main);
+    }
+  }
+
+  // ── 1. Dashboard Tab ─────────────────────────────────────────────────────
+  function renderDashboardTab(main) {
+    const u = state.me.user || {};
+    const mem = state.me.membership_status || {};
+    const ab = state.me.active_booking;
+    const unrated = state.me.unrated_completed || [];
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Customer dashboard</h1>
+          <p class="portal-page-sub">${esc(u.name || state.me.username)} · ${esc(u.phone || "Add phone in Settings")} · ${esc(ZONE_LABELS[u.default_zone] || "Dhaka")}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" id="dashBookRepairBtn">Book a repair</button>
+          <button type="button" class="btn btn-secondary" id="dashBookDiagBtn">Book inspection</button>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-card">
+          <div class="stat-label">Saved vehicles</div>
+          <div class="stat-value">${(state.me.vehicles || []).length}</div>
+          <div class="stat-meta">Cars &amp; motorcycles in garage</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total bookings</div>
+          <div class="stat-value">${state.me.services_taken || 0}</div>
+          <div class="stat-meta">${state.me.completed_count || 0} completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Membership plan</div>
+          <div class="stat-value" style="font-size:18px;">${esc(mem.plan_name || "Basic (Free)")}</div>
+          <div class="stat-meta">${Number(mem.free_visits_remaining || 0)} free visit(s) left this month</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Active job status</div>
+          <div style="margin-top:4px;">${ab ? statusBadge(ab.status) : `<span class="badge">None open</span>`}</div>
+          <div class="stat-meta">${ab ? esc(ab.booking_code) : "Ready to dispatch"}</div>
+        </div>
+      </div>
+
+      ${ab ? `
+        <div class="card" style="margin-bottom:20px;border-color:var(--mech-copper-border);">
+          <div class="card-header">
+            <div>
+              <div style="font-size:12px;color:var(--muted);">Current open booking</div>
+              <h3 class="card-title"><span class="mono">${esc(ab.booking_code)}</span> · ${esc(ab.issue_category)}</h3>
+              <p class="card-sub">${esc(ab.vehicle_model || ab.vehicle_type.toUpperCase())} · ${esc(MODE_LABELS[ab.service_mode] || ab.service_mode)} · Approved bill: <strong class="mono">${bdt(ab.approved_total)}</strong></p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              ${statusBadge(ab.status)}
+              <button type="button" class="btn btn-primary btn-sm" id="dashOpenActiveBtn">Manage booking</button>
+            </div>
+          </div>
+          ${ab.pending_quotation ? `<div class="alert alert-copper" style="margin:0;">Workshop submitted Quotation V${ab.pending_quotation.version_num} (${bdt(ab.pending_quotation.new_total)}) — awaiting your review and consent.</div>` : ""}
+        </div>
+      ` : ""}
+
+      ${unrated.length ? `
+        <div class="card" style="margin-bottom:20px;">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Rate your completed service</h3>
+              <p class="card-sub">Share honest feedback for ${esc(unrated[0].booking_code)} (${esc(unrated[0].issue_category)}).</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="dashGoHistoryRateBtn">Leave review</button>
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">My garage</h3>
+            <button type="button" class="btn btn-secondary btn-sm" id="dashManageVehiclesBtn">Manage vehicles</button>
+          </div>
+          ${(state.me.vehicles || []).length === 0
+            ? `<p class="card-sub">No saved vehicles yet. Add your car or motorcycle once for 1-click booking.</p>`
+            : `<div style="display:flex;flex-direction:column;gap:8px;">
+                ${state.me.vehicles.slice(0, 3).map((v) => `
+                  <div class="card-muted" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                      <strong>${esc(v.brand_model)}</strong>
+                      <div style="font-size:12px;color:var(--muted);">${v.vehicle_type === "car" ? "Car" : "Motorcycle"} ${v.plate_number ? "· " + esc(v.plate_number) : ""}</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm dash-book-veh" data-vid="${v.id}" data-vtype="${esc(v.vehicle_type)}">Book</button>
+                  </div>
+                `).join("")}
+              </div>`
+          }
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Not sure what is wrong?</h3>
+          </div>
+          <p class="card-sub" style="margin-bottom:8px;">গাড়িতে সমস্যা হচ্ছে কিন্তু কারণ বুঝতে পারছেন না? আমাদের মাধ্যমে পরীক্ষা করান।</p>
+          <p class="card-sub" style="margin-bottom:16px;">Book a preliminary inspection first. Receive a structured diagnosis report and itemized quote before deciding on any repair.</p>
+          <button type="button" class="btn btn-charcoal btn-sm" id="dashDiagCardBtn">Book preliminary diagnosis</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("dashBookRepairBtn").onclick = () => startBookingFlow({ bookingType: "specific_issues" });
+    document.getElementById("dashBookDiagBtn").onclick = () => startBookingFlow({ bookingType: "diagnosis" });
+    document.getElementById("dashDiagCardBtn").onclick = () => startBookingFlow({ bookingType: "diagnosis" });
+    document.getElementById("dashManageVehiclesBtn").onclick = () => openPortal("vehicles");
+    const openAct = document.getElementById("dashOpenActiveBtn");
+    if (openAct) openAct.onclick = () => openPortal("active");
+    const rateBtn = document.getElementById("dashGoHistoryRateBtn");
+    if (rateBtn) rateBtn.onclick = () => openPortal("history");
+
+    main.querySelectorAll(".dash-book-veh").forEach((b) => {
+      b.onclick = () => {
+        const vp = (state.me.vehicles || []).find((x) => String(x.id) === String(b.dataset.vid));
+        if (vp) {
+          state.wizard.vehicleType = vp.vehicle_type;
+          state.wizard.vehicleProfileId = String(vp.id);
+          state.wizard.vehicleModel = vp.brand_model;
+          state.wizard.vehiclePlate = vp.plate_number || "";
+          state.wizard.odometerKm = vp.odometer_km ? String(vp.odometer_km) : "";
+          state.wizard.selectedProblems = {};
+          state.wizard.step = 2;
+          openPortal("book");
+        }
+      };
+    });
+  }
+
+  // ── 2. Five-Step Booking Wizard Tab ──────────────────────────────────────
+  function renderBookWizardTab(main) {
+    prefillWizardFromUser();
+    if (!state.wizard.clientRequestId) state.wizard.clientRequestId = newClientRequestId();
+    const w = state.wizard;
+    const stepTitles = [
+      "Choose vehicle",
+      "Problems or diagnosis",
+      "Service mode",
+      "Location & contact",
+      "Estimate & confirm",
+    ];
+
+    const activeWarning = state.me.active_booking
+      ? `<div class="alert alert-amber">You already have an open booking (<strong>${esc(state.me.active_booking.booking_code)}</strong>). Please complete or cancel it in <button type="button" class="btn btn-secondary btn-sm" id="wizJumpActiveBtn" style="margin-left:6px;">Active bookings</button> before submitting a new one.</div>`
+      : "";
+
+    let stepBodyHtml = "";
+
+    // STEP 1: Choose Vehicle
+    if (w.step === 1) {
+      const matchingSaved = (state.me.vehicles || []).filter((v) => !w.vehicleType || v.vehicle_type === w.vehicleType);
+      stepBodyHtml = `
+        <div class="card">
+          <h3 class="card-title">Step 1 — Select vehicle type &amp; details</h3>
+          <p class="card-sub" style="margin-bottom:16px;">Switching between Car and Motorcycle automatically clears problem selections so incompatible services are never mixed.</p>
+
+          <div class="choice-grid" style="margin-bottom:20px;">
+            <button type="button" class="choice-card ${w.vehicleType === "car" ? "selected" : ""}" data-vtype="car">
+              <div style="font-weight:600;font-size:16px;color:var(--ink);">Car / SUV / Microbus</div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">Sedan, hatchback, hybrid, SUV &amp; MPV</div>
+            </button>
+            <button type="button" class="choice-card ${w.vehicleType === "bike" ? "selected" : ""}" data-vtype="bike">
+              <div style="font-weight:600;font-size:16px;color:var(--ink);">Motorcycle / Scooter</div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">Commuter, sports bike &amp; scooter</div>
+            </button>
+          </div>
+
+          ${w.vehicleType && matchingSaved.length > 0 ? `
+            <div class="field">
+              <label for="wizSavedVehicle">Choose from saved garage (or enter another vehicle manually)</label>
+              <select id="wizSavedVehicle">
+                <option value="">-- Enter vehicle details manually --</option>
+                ${matchingSaved.map((v) => `<option value="${v.id}" ${String(w.vehicleProfileId) === String(v.id) ? "selected" : ""}>${esc(v.brand_model)} ${v.plate_number ? "(" + esc(v.plate_number) + ")" : ""}</option>`).join("")}
+              </select>
+            </div>
+          ` : ""}
+
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="wizVehModel">Brand &amp; model</label>
+              <input id="wizVehModel" type="text" value="${esc(w.vehicleModel)}" placeholder="${w.vehicleType === "bike" ? "e.g. Yamaha FZ-S V3" : "e.g. Toyota Corolla Axio"}" />
+            </div>
+            <div class="field">
+              <label for="wizVehPlate">Registration number (optional)</label>
+              <input id="wizVehPlate" type="text" value="${esc(w.vehiclePlate)}" placeholder="e.g. DM-GA-23-4512" />
+            </div>
+            <div class="field">
+              <label for="wizVehOdo">Odometer km (optional)</label>
+              <input id="wizVehOdo" type="number" min="0" max="2000000" value="${esc(w.odometerKm)}" placeholder="e.g. 48500" />
+            </div>
+          </div>
+
+          ${state.me.authenticated && !w.vehicleProfileId ? `
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;margin-bottom:8px;">
+              <input type="checkbox" id="wizSaveGarageChk" ${w.saveToGarage ? "checked" : ""} />
+              <span>Save this vehicle to My Vehicles for future bookings</span>
+            </label>
+          ` : ""}
+
+          <div style="margin-top:20px;display:flex;justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" id="wizStep1Next">Continue to problem selection</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // STEP 2: Multi-Problem Selection OR Preliminary Diagnosis
+    else if (w.step === 2) {
+      const vehServices = state.catalog.filter((s) => s.vehicle === w.vehicleType);
+      const selectedIds = Object.keys(w.selectedProblems);
+      const dpPreview = getDiagnosisPricingClient(w.vehicleType, w.serviceMode, w.zone);
+
+      stepBodyHtml = `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Step 2 — What does your ${w.vehicleType === "car" ? "Car" : "Motorcycle"} need?</h3>
+              <p class="card-sub">Nothing is preselected. Pick one or multiple specific issues, or book a preliminary diagnosis.</p>
+            </div>
+            ${w.bookingType === "specific_issues" ? `<span class="badge ${selectedIds.length ? "badge-copper" : ""}">${selectedIds.length} problem(s) selected</span>` : `<span class="badge badge-steel">Diagnosis mode</span>`}
+          </div>
+
+          <div class="choice-grid" style="margin-bottom:20px;">
+            <button type="button" class="choice-card ${w.bookingType === "specific_issues" ? "selected" : ""}" id="wizChooseSpecificBtn">
+              <div style="font-weight:600;color:var(--ink);">Option 1: I know what is wrong</div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">Select one or multiple repair problems (visit fee charged once)</div>
+            </button>
+            <button type="button" class="choice-card ${w.bookingType === "diagnosis" ? "selected" : ""}" id="wizChooseDiagnosisBtn">
+              <div style="font-weight:600;color:var(--ink);">Option 2: I am not sure — Diagnose my vehicle</div>
+              <div class="bn-text" style="font-size:12.5px;color:var(--mech-copper);margin-top:2px;">গাড়িতে সমস্যা হচ্ছে কিন্তু কারণ বুঝতে পারছেন না? আমাদের মাধ্যমে পরীক্ষা করান।</div>
+            </button>
+          </div>
+
+          ${w.bookingType === "specific_issues" ? `
+            <div style="display:flex;flex-direction:column;gap:10px;" id="wizProblemList">
+              ${vehServices.map((s) => {
+                const isSel = Boolean(w.selectedProblems[s.id]);
+                const pNote = isSel ? (w.selectedProblems[s.id].description || "") : "";
+                return `
+                  <div class="problem-item ${isSel ? "selected" : ""}" data-pid="${esc(s.id)}">
+                    <div class="problem-head" data-toggle-pid="${esc(s.id)}">
+                      <div style="display:flex;gap:12px;align-items:flex-start;">
+                        <span class="problem-check">${isSel ? "✓" : ""}</span>
+                        <div>
+                          <div style="font-weight:600;color:var(--ink);">${esc(s.title)}</div>
+                          <div class="bn-text" style="font-size:12.5px;color:var(--mech-steel);">${esc(s.title_bn || "")}</div>
+                          <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:2px;">${esc(s.description)}</div>
+                        </div>
+                      </div>
+                      <div class="mono" style="font-weight:600;color:var(--ink);white-space:nowrap;">${bdt(s.price)}</div>
+                    </div>
+                    ${isSel ? `
+                      <div class="problem-note-box">
+                        <input type="text" class="prob-desc-input" data-desc-pid="${esc(s.id)}" value="${esc(pNote)}" placeholder="Optional note for '${esc(s.title)}' (e.g. front left wheel, started yesterday)" />
+                      </div>
+                    ` : ""}
+                  </div>
+                `;
+              }).join("")}
+
+              <!-- Other / Not Listed Problem -->
+              <div class="problem-item ${w.selectedProblems["other"] ? "selected" : ""}">
+                <div class="problem-head" data-toggle-pid="other">
+                  <div style="display:flex;gap:12px;align-items:flex-start;">
+                    <span class="problem-check">${w.selectedProblems["other"] ? "✓" : ""}</span>
+                    <div>
+                      <div style="font-weight:600;color:var(--ink);">Other / Not listed</div>
+                      <div class="bn-text" style="font-size:12.5px;color:var(--mech-steel);">তালিকায় নেই এমন সমস্যা নিজে লিখুন</div>
+                    </div>
+                  </div>
+                  <span class="badge">Quoted after inspection</span>
+                </div>
+                ${w.selectedProblems["other"] ? `
+                  <div class="problem-note-box">
+                    <div class="form-grid-2">
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>Short problem title</label>
+                        <input type="text" id="wizOtherTitle" value="${esc(w.selectedProblems["other"].customTitle || "")}" placeholder="e.g. Power window stuck / Fuel smell" />
+                      </div>
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>Describe what is happening (required)</label>
+                        <input type="text" id="wizOtherDesc" value="${esc(w.selectedProblems["other"].description || "")}" placeholder="Describe symptoms so the workshop brings the right tools" />
+                      </div>
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+          ` : `
+            <!-- Diagnosis-First Configuration & Optional Symptoms -->
+            <div class="card-muted" style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <strong>Preliminary Inspection Scope (${dpPreview.includedMinutes} mins included)</strong>
+                <span class="mono" style="font-weight:600;">Inspection Fee: ${bdt(dpPreview.diagnosisFee)} + Visit: ${bdt(dpPreview.visitFee)}</span>
+              </div>
+              <p style="margin:0;font-size:13px;color:var(--ink-secondary);">${esc(dpPreview.inspectionScope)}</p>
+            </div>
+
+            <div class="field">
+              <label>Optional symptoms (select any you notice — none are mandatory)</label>
+              <div class="choice-grid" id="wizSymptomsGrid">
+                ${(state.diagnosisSymptoms || []).map((sym) => {
+                  const active = w.selectedSymptoms.includes(sym.id);
+                  return `
+                    <button type="button" class="choice-card ${active ? "selected" : ""}" data-sym="${esc(sym.id)}" style="padding:10px 14px;">
+                      <div style="font-weight:500;font-size:13.5px;">${active ? "✓ " : ""}${esc(sym.label)}</div>
+                      <div class="bn-text" style="font-size:12px;color:var(--ink-secondary);">${esc(sym.label_bn)}</div>
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `}
+
+          <div class="field" style="margin-top:16px;">
+            <label for="wizGeneralNotes">Additional notes for workshop (optional)</label>
+            <textarea id="wizGeneralNotes" placeholder="When did the issue start? Any dashboard light or parking access note?">${esc(w.generalNotes)}</textarea>
+          </div>
+
+          <div style="margin-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" id="wizStep2Back">Back</button>
+            <button type="button" class="btn btn-primary" id="wizStep2Next">Continue to service mode</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // STEP 3: Service Mode
+    else if (w.step === 3) {
+      const vt = w.vehicleType || "car";
+      const modes = [
+        { id: "roadside", title: "SOS / Roadside Assistance", desc: "Immediate breakdown dispatch on Dhaka roads & corridors.", fee: (state.visitFees.roadside || {})[vt] || 0 },
+        { id: "home", title: "In-Home Service", desc: "Partner workshop dispatches to your residential parking or garage.", fee: (state.visitFees.home || {})[vt] || 0 },
+        { id: "in_workshop", title: "In-Workshop Service", desc: "Bring your vehicle to a verified MECH partner bay (৳0 visit fee).", fee: 0 },
+      ];
+      stepBodyHtml = `
+        <div class="card">
+          <h3 class="card-title">Step 3 — Choose service mode</h3>
+          <p class="card-sub" style="margin-bottom:16px;">Visit fee is charged strictly once for your booking.</p>
+
+          <div class="grid-3" style="margin-bottom:20px;">
+            ${modes.map((m) => `
+              <button type="button" class="choice-card ${w.serviceMode === m.id ? "selected" : ""}" data-smode="${m.id}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <strong>${esc(m.title)}</strong>
+                  <span class="mono badge ${m.fee === 0 ? "badge-green" : "badge-steel"}">${bdt(m.fee)} visit</span>
+                </div>
+                <div style="font-size:13px;color:var(--ink-secondary);">${esc(m.desc)}</div>
+              </button>
+            `).join("")}
+          </div>
+
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" id="wizStep3Back">Back</button>
+            <button type="button" class="btn btn-primary" id="wizStep3Next">Continue to location &amp; contact</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // STEP 4: Location & Validated Contact
+    else if (w.step === 4) {
+      stepBodyHtml = `
+        <div class="card">
+          <h3 class="card-title">Step 4 — Service location &amp; Bangladesh contact number</h3>
+          <p class="card-sub" style="margin-bottom:16px;">Operating hours: 8:00 AM – 11:00 PM across our four Dhaka zones.</p>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="wizCustName">Full name</label>
+              <input id="wizCustName" type="text" value="${esc(w.customerName)}" placeholder="Your full name" required />
+            </div>
+            <div class="field">
+              <label for="wizCustPhone">Bangladesh mobile number</label>
+              <input id="wizCustPhone" type="tel" value="${esc(w.customerPhone)}" placeholder="017XXXXXXXX or +88017..." required />
+              <div class="field-hint">Accepted: 013–019 (11 digits), +8801XXXXXXXXX, or 8801XXXXXXXXX</div>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="wizZone">Dhaka operating area</label>
+              <select id="wizZone">
+                ${Object.entries(ZONE_LABELS).map(([zk, zlbl]) => `<option value="${zk}" ${w.zone === zk ? "selected" : ""}>${esc(zlbl)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field">
+              <label for="wizLandmark">Nearby landmark (optional)</label>
+              <input id="wizLandmark" type="text" value="${esc(w.landmark)}" placeholder="e.g. Near Apollo Gate / Road 27 Mosque" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="wizAddress">Exact street, block, house, or breakdown location</label>
+            <input id="wizAddress" type="text" value="${esc(w.addressText)}" placeholder="e.g. House 14, Road 6, Block C, Bashundhara R/A" required />
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;" class="card-muted">
+            <div>
+              <div style="font-weight:500;font-size:13.5px;">Browser GPS pin (optional, free)</div>
+              <div style="font-size:12px;color:var(--ink-secondary);" id="wizGpsStatus">
+                ${w.lat != null ? `Pinned: ${Number(w.lat).toFixed(5)}, ${Number(w.lng).toFixed(5)}` : "Share exact coordinates to help the workshop find you faster"}
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="wizDetectGpsBtn">Share current GPS</button>
+          </div>
+
+          <div class="field">
+            <label for="wizIssuePhoto">Upload vehicle / issue photo (optional, PNG/JPG/WEBP up to 4 MB)</label>
+            <input id="wizIssuePhoto" type="file" accept="image/png,image/jpeg,image/webp" />
+            ${w.photoName ? `<div class="field-hint">Selected image: ${esc(w.photoName)}</div>` : ""}
+          </div>
+
+          <div id="wizStep4Err" class="alert alert-red" style="display:none;"></div>
+
+          <div style="margin-top:20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" id="wizStep4Back">Back</button>
+            <button type="button" class="btn btn-primary" id="wizStep4Next">Review itemized estimate</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // STEP 5: Itemized Estimate Summary & Confirm
+    else {
+      const est = computeWizardEstimate();
+      stepBodyHtml = `
+        <div class="card">
+          <h3 class="card-title">Step 5 — Review itemized estimate &amp; confirm</h3>
+          <p class="card-sub" style="margin-bottom:16px;">Verify your vehicle, selected issues, and transparent upfront fees before broadcasting to nearby capable workshops.</p>
+
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="card-muted">
+              <div style="font-size:12px;color:var(--muted);">Vehicle &amp; mode</div>
+              <div style="font-weight:600;margin-top:2px;">${w.vehicleType === "car" ? "Car" : "Motorcycle"} · ${esc(w.vehicleModel || "Standard")} ${w.vehiclePlate ? "(" + esc(w.vehiclePlate) + ")" : ""}</div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">${esc(MODE_LABELS[w.serviceMode])} · ${esc(ZONE_LABELS[w.zone])}</div>
+            </div>
+            <div class="card-muted">
+              <div style="font-size:12px;color:var(--muted);">Customer &amp; location</div>
+              <div style="font-weight:600;margin-top:2px;">${esc(w.customerName)} · <span class="mono">${esc(normalizeBdPhone(w.customerPhone) || w.customerPhone)}</span></div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">${esc(w.addressText)}</div>
+            </div>
+          </div>
+
+          <div class="jobsheet-ledger">
+            <div class="ledger-row">
+              <span>Initial Service Visit Fee (charged once per booking) ${est.freeVisitApplied ? "(Member free visit applied)" : ""}</span>
+              <span class="num">${bdt(est.finalVisit)}</span>
+            </div>
+            ${est.lineRows.map((r) => `
+              <div class="ledger-row">
+                <span>${esc(r.label)}</span>
+                <span class="num">${r.amount > 0 ? bdt(r.amount) : "Quoted after inspection"}</span>
+              </div>
+            `).join("")}
+            ${est.memDisc > 0 ? `
+              <div class="ledger-row" style="color:var(--teal);">
+                <span>Membership Labour Discount</span>
+                <span class="num">-${bdt(est.memDisc)}</span>
+              </div>
+            ` : ""}
+            ${est.vouDisc > 0 ? `
+              <div class="ledger-row" style="color:var(--teal);">
+                <span>Promo Voucher (${esc(w.voucherCode)})</span>
+                <span class="num">-${bdt(est.vouDisc)}</span>
+              </div>
+            ` : ""}
+            <div class="ledger-row total">
+              <span>Initial Estimated Total (V1)</span>
+              <span class="num">${bdt(est.total)}</span>
+            </div>
+          </div>
+
+          <div class="form-grid-2" style="margin-bottom:16px;">
+            <div class="field" style="margin-bottom:0;">
+              <label for="wizPayMethod">Preferred payment method (payable after repair OTP)</label>
+              <select id="wizPayMethod">
+                <option value="bKash_Manual" ${w.paymentMethod === "bKash_Manual" ? "selected" : ""}>bKash (Manual TX Verification)</option>
+                <option value="Nagad_Manual" ${w.paymentMethod === "Nagad_Manual" ? "selected" : ""}>Nagad (Manual TX Verification)</option>
+                <option value="Cash" ${w.paymentMethod === "Cash" ? "selected" : ""}>Cash to Workshop after OTP</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="wizVoucherInput">Have a voucher code?</label>
+              <div style="display:flex;gap:8px;">
+                <input id="wizVoucherInput" type="text" value="${esc(w.voucherCode)}" placeholder="e.g. MECH50" />
+                <button type="button" class="btn btn-secondary" id="wizApplyVoucherBtn">Apply</button>
+              </div>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:8px;background:var(--surface-muted);border:1px solid var(--border);cursor:pointer;margin-bottom:16px;font-size:13.5px;">
+            <input type="checkbox" id="wizPolicyChk" ${w.policyAccepted ? "checked" : ""} style="margin-top:3px;" />
+            <span>I understand this is an initial estimate. Any spare parts, additional repair labour, or second-visit fee discovered during inspection must be sent to me as an itemized written quotation for my approval before repair proceeds.</span>
+          </label>
+
+          ${!state.me.authenticated ? `
+            <div class="alert alert-amber">
+              You must be signed in to confirm and dispatch a workshop. Clicking Confirm below will save your draft and take you to Sign In.
+            </div>
+          ` : ""}
+
+          <div id="wizSubmitErr" class="alert alert-red" style="display:none;"></div>
+
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" id="wizStep5Back">Back</button>
+            <button type="button" class="btn btn-primary btn-lg" id="wizConfirmSubmitBtn" ${state.me.active_booking ? "disabled" : ""}>
+              ${state.me.authenticated ? "Confirm &amp; request workshop" : "Sign in to confirm booking"}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Book a vehicle service</h1>
+          <p class="portal-page-sub">Multi-problem repair or preliminary inspection across Dhaka.</p>
+        </div>
+      </div>
+
+      ${activeWarning}
+
+      <div class="wizard-steps">
+        ${stepTitles.map((t, i) => {
+          const num = i + 1;
+          const cls = w.step === num ? "active" : (w.step > num ? "done" : "");
+          return `<div class="wizard-step ${cls}"><span class="wizard-num">${w.step > num ? "✓" : num}</span><span>${esc(t)}</span></div>`;
+        }).join("")}
+      </div>
+
+      ${stepBodyHtml}
+    `;
+
+    const jumpAct = document.getElementById("wizJumpActiveBtn");
+    if (jumpAct) jumpAct.onclick = () => openPortal("active");
+
+    bindWizardEvents(main);
+  }
+
+  function bindWizardEvents(main) {
+    const w = state.wizard;
+
+    if (w.step === 1) {
+      main.querySelectorAll("[data-vtype]").forEach((btn) => {
+        btn.onclick = () => {
+          const chosen = btn.dataset.vtype;
+          if (w.vehicleType !== chosen) {
+            // Strictly clear selected problems & incompatible saved vehicle when switching Car <-> Motorcycle!
+            w.vehicleType = chosen;
+            w.selectedProblems = {};
+            w.vehicleProfileId = "";
+            w.vehicleModel = "";
+            w.vehiclePlate = "";
+          }
+          renderCustomerMain();
+        };
+      });
+
+      const savedSel = document.getElementById("wizSavedVehicle");
+      if (savedSel) {
+        savedSel.onchange = () => {
+          w.vehicleProfileId = savedSel.value;
+          const vp = (state.me.vehicles || []).find((x) => String(x.id) === String(w.vehicleProfileId));
+          if (vp) {
+            w.vehicleModel = vp.brand_model;
+            w.vehiclePlate = vp.plate_number || "";
+            w.odometerKm = vp.odometer_km ? String(vp.odometer_km) : "";
+          }
+          renderCustomerMain();
+        };
+      }
+
+      document.getElementById("wizStep1Next").onclick = () => {
+        w.vehicleModel = document.getElementById("wizVehModel").value.trim();
+        w.vehiclePlate = document.getElementById("wizVehPlate").value.trim();
+        w.odometerKm = document.getElementById("wizVehOdo").value.trim();
+        const saveChk = document.getElementById("wizSaveGarageChk");
+        if (saveChk) w.saveToGarage = saveChk.checked;
+        if (!w.vehicleType) {
+          showToast("Please select Car or Motorcycle first.");
+          return;
+        }
+        if (w.vehicleModel.length < 2) {
+          showToast("Please enter your vehicle brand and model (e.g. Toyota Premio or Yamaha FZ).");
+          return;
+        }
+        w.step = 2;
+        renderCustomerMain();
+      };
+    }
+
+    if (w.step === 2) {
+      const saveStep2TextInputs = () => {
+        const gn = document.getElementById("wizGeneralNotes");
+        if (gn) w.generalNotes = gn.value;
+        main.querySelectorAll(".prob-desc-input").forEach((inp) => {
+          const pid = inp.dataset.descPid;
+          if (w.selectedProblems[pid]) w.selectedProblems[pid].description = inp.value;
+        });
+        const ot = document.getElementById("wizOtherTitle");
+        const od = document.getElementById("wizOtherDesc");
+        if (w.selectedProblems["other"]) {
+          if (ot) w.selectedProblems["other"].customTitle = ot.value;
+          if (od) w.selectedProblems["other"].description = od.value;
+        }
+      };
+
+      document.getElementById("wizChooseSpecificBtn").onclick = () => {
+        saveStep2TextInputs();
+        w.bookingType = "specific_issues";
+        renderCustomerMain();
+      };
+      document.getElementById("wizChooseDiagnosisBtn").onclick = () => {
+        saveStep2TextInputs();
+        w.bookingType = "diagnosis";
+        renderCustomerMain();
+      };
+
+      main.querySelectorAll("[data-toggle-pid]").forEach((head) => {
+        head.onclick = () => {
+          saveStep2TextInputs();
+          const pid = head.dataset.togglePid;
+          if (w.selectedProblems[pid]) {
+            delete w.selectedProblems[pid];
+          } else {
+            w.selectedProblems[pid] = { description: "", customTitle: "" };
+          }
+          renderCustomerMain();
+        };
+      });
+
+      main.querySelectorAll("[data-sym]").forEach((btn) => {
+        btn.onclick = () => {
+          saveStep2TextInputs();
+          const sym = btn.dataset.sym;
+          if (w.selectedSymptoms.includes(sym)) {
+            w.selectedSymptoms = w.selectedSymptoms.filter((x) => x !== sym);
+          } else {
+            w.selectedSymptoms.push(sym);
+          }
+          renderCustomerMain();
+        };
+      });
+
+      document.getElementById("wizStep2Back").onclick = () => {
+        saveStep2TextInputs();
+        w.step = 1;
+        renderCustomerMain();
+      };
+
+      document.getElementById("wizStep2Next").onclick = () => {
+        saveStep2TextInputs();
+        if (w.bookingType === "specific_issues") {
+          const keys = Object.keys(w.selectedProblems);
+          if (keys.length === 0) {
+            showToast("Select at least one problem, or choose Option 2 (Diagnose my vehicle).");
+            return;
+          }
+          if (w.selectedProblems["other"]) {
+            const ot = (w.selectedProblems["other"].customTitle || "").trim();
+            const od = (w.selectedProblems["other"].description || "").trim();
+            if (ot.length < 3 && od.length < 3 && w.generalNotes.trim().length < 3) {
+              showToast("Please describe your 'Other / Not listed' problem so the workshop can prepare.");
+              return;
+            }
+          }
+        }
+        w.step = 3;
+        renderCustomerMain();
+      };
+    }
+
+    if (w.step === 3) {
+      main.querySelectorAll("[data-smode]").forEach((btn) => {
+        btn.onclick = () => {
+          w.serviceMode = btn.dataset.smode;
+          renderCustomerMain();
+        };
+      });
+      document.getElementById("wizStep3Back").onclick = () => {
+        w.step = 2;
+        renderCustomerMain();
+      };
+      document.getElementById("wizStep3Next").onclick = () => {
+        w.step = 4;
+        renderCustomerMain();
+      };
+    }
+
+    if (w.step === 4) {
+      const saveStep4Inputs = () => {
+        w.customerName = document.getElementById("wizCustName").value.trim();
+        w.customerPhone = document.getElementById("wizCustPhone").value.trim();
+        w.zone = document.getElementById("wizZone").value;
+        w.landmark = document.getElementById("wizLandmark").value.trim();
+        w.addressText = document.getElementById("wizAddress").value.trim();
+      };
+
+      document.getElementById("wizDetectGpsBtn").onclick = () => {
+        saveStep4Inputs();
+        if (!navigator.geolocation) {
+          showToast("Geolocation is not supported by this browser.");
+          return;
+        }
+        const st = document.getElementById("wizGpsStatus");
+        st.textContent = "Detecting GPS coordinates...";
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            w.lat = pos.coords.latitude;
+            w.lng = pos.coords.longitude;
+            st.textContent = `Pinned: ${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}`;
+          },
+          () => {
+            st.textContent = "GPS permission declined; zone coordinates will be used.";
+          },
+          { timeout: 8000 }
+        );
+      };
+
+      document.getElementById("wizIssuePhoto").onchange = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        try {
+          w.photoData = await readFileAsDataUrl(f);
+          w.photoName = f.name;
+          showToast("Issue photo attached.");
+        } catch (err) {
+          e.target.value = "";
+          showToast(err.message);
+        }
+      };
+
+      document.getElementById("wizStep4Back").onclick = () => {
+        saveStep4Inputs();
+        w.step = 3;
+        renderCustomerMain();
+      };
+
+      document.getElementById("wizStep4Next").onclick = () => {
+        saveStep4Inputs();
+        const errEl = document.getElementById("wizStep4Err");
+        const normPh = normalizeBdPhone(w.customerPhone);
+        if (w.customerName.length < 2 || !/[A-Za-z\u0980-\u09FF]/.test(w.customerName)) {
+          errEl.textContent = "Please enter a valid customer full name.";
+          errEl.style.display = "block";
+          return;
+        }
+        if (!normPh) {
+          errEl.textContent = "Please enter a valid Bangladesh mobile number (013–019, 11 digits) / অনুগ্রহ করে সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (01XXXXXXXXX)।";
+          errEl.style.display = "block";
+          return;
+        }
+        if (w.addressText.length < 4) {
+          errEl.textContent = "Please enter your pickup, parking, or roadside address (at least 4 characters).";
+          errEl.style.display = "block";
+          return;
+        }
+        w.customerPhone = normPh;
+        w.step = 5;
+        renderCustomerMain();
+      };
+    }
+
+    if (w.step === 5) {
+      document.getElementById("wizPayMethod").onchange = (e) => {
+        w.paymentMethod = e.target.value;
+      };
+      document.getElementById("wizPolicyChk").onchange = (e) => {
+        w.policyAccepted = e.target.checked;
+      };
+      document.getElementById("wizApplyVoucherBtn").onclick = async () => {
+        const code = document.getElementById("wizVoucherInput").value.trim().toUpperCase();
+        if (!code) {
+          w.voucherCode = "";
+          w.voucherDiscount = 0;
+          renderCustomerMain();
+          return;
+        }
+        const est = computeWizardEstimate();
+        try {
+          const res = await api("/api/vouchers/validate", {
+            method: "POST",
+            body: JSON.stringify({ code, subtotal: Math.max(0, est.subtotal - est.memDisc), phone: w.customerPhone }),
+          });
+          w.voucherCode = res.voucher.code;
+          w.voucherDiscount = Number(res.discount || 0);
+          showToast(`Voucher ${w.voucherCode} applied (-${bdt(w.voucherDiscount)})`);
+          renderCustomerMain();
+        } catch (err) {
+          w.voucherDiscount = 0;
+          showToast(err.message);
+        }
+      };
+
+      document.getElementById("wizStep5Back").onclick = () => {
+        w.step = 4;
+        renderCustomerMain();
+      };
+
+      document.getElementById("wizConfirmSubmitBtn").onclick = async () => {
+        w.policyAccepted = document.getElementById("wizPolicyChk").checked;
+        const errEl = document.getElementById("wizSubmitErr");
+        errEl.style.display = "none";
+
+        if (!w.policyAccepted) {
+          errEl.textContent = "Please accept the transparent inspection & billing policy checkbox before confirming.";
+          errEl.style.display = "block";
+          return;
+        }
+
+        if (!state.me.authenticated) {
+          try {
+            sessionStorage.setItem("mech_wizard_draft", JSON.stringify(Object.assign({}, w, { photoData: "" })));
+          } catch (_) {}
+          window.location.href = "/login?next=/?resume_booking=1";
+          return;
+        }
+
+        const btn = document.getElementById("wizConfirmSubmitBtn");
+        btn.disabled = true;
+        btn.textContent = "Submitting booking...";
+
+        const selectedIssuesPayload = Object.keys(w.selectedProblems).map((pid) => ({
+          problem_id: pid,
+          custom_title: w.selectedProblems[pid].customTitle || "",
+          customer_description: w.selectedProblems[pid].description || "",
+        }));
+
+        const payload = {
+          client_request_id: w.clientRequestId,
+          booking_type: w.bookingType,
+          vehicle_type: w.vehicleType,
+          vehicle_profile_id: w.vehicleProfileId || null,
+          vehicle_model: w.vehicleModel,
+          vehicle_plate: w.vehiclePlate,
+          odometer_km: w.odometerKm ? Number(w.odometerKm) : null,
+          save_vehicle_to_garage: w.saveToGarage,
+          selected_issues: selectedIssuesPayload,
+          symptoms: w.selectedSymptoms,
+          issue_notes: w.generalNotes,
+          service_mode: w.serviceMode,
+          zone: w.zone,
+          address_text: w.addressText,
+          landmark: w.landmark,
+          customer_name: w.customerName,
+          customer_phone: w.customerPhone,
+          lat: w.lat,
+          lng: w.lng,
+          photo_data: w.photoData || "",
+          payment_method: w.paymentMethod,
+          voucher_code: w.voucherCode,
+          bill_condition_accepted: true,
+        };
+
+        try {
+          const res = await api("/api/bookings", { method: "POST", body: JSON.stringify(payload) });
+          sessionStorage.removeItem("mech_wizard_draft");
+          // Reset wizard cleanly with zero preselection
+          state.wizard = {
+            step: 1,
+            vehicleType: "",
+            vehicleProfileId: "",
+            vehicleModel: "",
+            vehiclePlate: "",
+            odometerKm: "",
+            saveToGarage: false,
+            bookingType: "specific_issues",
+            selectedProblems: {},
+            selectedSymptoms: [],
+            generalNotes: "",
+            serviceMode: "home",
+            zone: state.me.user?.default_zone || "bashundhara",
+            addressText: state.me.user?.default_address || "",
+            landmark: state.me.user?.default_landmark || "",
+            customerName: state.me.user?.name || "",
+            customerPhone: state.me.user?.phone || "",
+            lat: null,
+            lng: null,
+            photoData: "",
+            photoName: "",
+            paymentMethod: "bKash_Manual",
+            voucherCode: "",
+            appliedVoucher: null,
+            voucherDiscount: 0,
+            policyAccepted: false,
+            clientRequestId: newClientRequestId(),
+          };
+          await loadMe();
+          showToast(`Booking ${res.booking.booking_code} confirmed and broadcast to workshops.`);
+          openPortal("active");
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.style.display = "block";
+          btn.disabled = false;
+          btn.textContent = "Confirm & request workshop";
+        }
+      };
+    }
+  }
+
+  // ── 3. My Vehicles Tab ───────────────────────────────────────────────────
+  function renderVehiclesTab(main) {
+    const list = state.me.vehicles || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">My vehicles</h1>
+          <p class="portal-page-sub">Save your cars and motorcycles for fast booking and accurate parts matching.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:14px;">Add a vehicle to garage</h3>
+          <form id="addVehForm">
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Vehicle type</label>
+                <select id="vehType">
+                  <option value="car">Car / SUV</option>
+                  <option value="bike">Motorcycle / Scooter</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Model year (optional)</label>
+                <input id="vehYear" type="text" placeholder="e.g. 2018" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Brand &amp; model</label>
+              <input id="vehModel" type="text" placeholder="e.g. Honda Civic / Bajaj Pulsar" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Registration plate</label>
+                <input id="vehPlate" type="text" placeholder="e.g. DM-GA-31-9910" />
+              </div>
+              <div class="field">
+                <label>Current odometer (km)</label>
+                <input id="vehOdo" type="number" min="0" placeholder="e.g. 32000" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Notes (engine / colour / tyre size)</label>
+              <input id="vehNotes" type="text" placeholder="Optional notes" />
+            </div>
+            <button type="submit" class="btn btn-primary">Save vehicle</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:14px;">Saved garage (${list.length})</h3>
+          ${list.length === 0
+            ? `<p class="card-sub">No saved vehicles yet.</p>`
+            : `<div style="display:flex;flex-direction:column;gap:10px;">
+                ${list.map((v) => `
+                  <div class="card-muted" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                    <div>
+                      <div style="font-weight:600;">${esc(v.brand_model)} ${v.year ? "(" + esc(v.year) + ")" : ""}</div>
+                      <div style="font-size:12.5px;color:var(--ink-secondary);">${v.vehicle_type === "car" ? "Car" : "Motorcycle"} ${v.plate_number ? "· Plate: " + esc(v.plate_number) : ""} ${v.odometer_km ? "· " + Number(v.odometer_km).toLocaleString() + " km" : ""}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn btn-secondary btn-sm veh-book-now" data-id="${v.id}">Book</button>
+                      <button type="button" class="btn btn-danger btn-sm veh-del-btn" data-id="${v.id}">Remove</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    document.getElementById("addVehForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/customer/vehicles", {
+          method: "POST",
+          body: JSON.stringify({
+            vehicle_type: document.getElementById("vehType").value,
+            brand_model: document.getElementById("vehModel").value.trim(),
+            plate_number: document.getElementById("vehPlate").value.trim(),
+            year: document.getElementById("vehYear").value.trim(),
+            odometer_km: document.getElementById("vehOdo").value.trim(),
+            notes: document.getElementById("vehNotes").value.trim(),
+          }),
+        });
+        await loadMe();
+        showToast("Vehicle added to garage.");
+        renderVehiclesTab(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".veh-del-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/customer/vehicles/${btn.dataset.id}`, { method: "DELETE" });
+          await loadMe();
+          showToast("Vehicle removed.");
+          renderVehiclesTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".veh-book-now").forEach((btn) => {
+      btn.onclick = () => {
+        const vp = (state.me.vehicles || []).find((x) => String(x.id) === String(btn.dataset.id));
+        if (vp) {
+          state.wizard.vehicleType = vp.vehicle_type;
+          state.wizard.vehicleProfileId = String(vp.id);
+          state.wizard.vehicleModel = vp.brand_model;
+          state.wizard.vehiclePlate = vp.plate_number || "";
+          state.wizard.selectedProblems = {};
+          state.wizard.step = 2;
+          openPortal("book");
+        }
+      };
+    });
+  }
+
+  // ── 4. Active Bookings Tab (Timeline, Quotes, Diagnosis, Second Visit, OTP & Payment) ─
+  function computeTimelineIndex(b) {
+    if (b.status === "COMPLETED") return 9;
+    if (b.repair_status === "REPAIR_COMPLETED" || b.status === "REPAIR_COMPLETED") return 8;
+    if (b.repair_status === "REPAIR_IN_PROGRESS" || b.repair_status === "SECOND_VISIT_SCHEDULED" || b.repair_status === "WAITING_FOR_PARTS") return 6;
+    if (b.repair_status === "QUOTE_APPROVED") return 5;
+    if (b.quote_status === "PENDING_CUSTOMER" || b.quote_status === "CLARIFICATION_REQUESTED" || b.repair_status === "QUOTE_PENDING" || b.repair_status === "SECOND_VISIT_APPROVAL_PENDING") return 4;
+    if (b.repair_status === "INSPECTION_IN_PROGRESS") return 3;
+    if (b.repair_status === "ARRIVED") return 2;
+    if (b.status === "ACCEPTED" || b.repair_status === "ACCEPTED") return 1;
+    return 0;
+  }
+
+  function renderActiveBookingsTab(main) {
+    const ab = state.me.active_booking;
+    if (!ab) {
+      main.innerHTML = `
+        <div class="portal-page-head">
+          <div>
+            <h1 class="portal-page-title">Active bookings</h1>
+            <p class="portal-page-sub">You have no open or unpaid bookings right now.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="actNewBookBtn">Book a service</button>
+        </div>
+        <div class="card">
+          <p class="card-sub">All completed and closed jobs are archived with their full quotation versions in Service History.</p>
+        </div>
+      `;
+      document.getElementById("actNewBookBtn").onclick = () => openPortal("book");
+      return;
+    }
+
+    const curIdx = computeTimelineIndex(ab);
+    const pq = ab.pending_quotation;
+    const pendingSv = (ab.additional_visit_requests || []).find((x) => x.status === "PENDING_CUSTOMER");
+    const diagReports = ab.diagnosis_reports || [];
+    const canDeclineRepair = !["REPAIR_IN_PROGRESS", "REPAIR_COMPLETED", "CLOSED_WITHOUT_REPAIR"].includes(ab.repair_status) && ["ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_APPROVAL"].includes(ab.status);
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Active booking <span class="mono">${esc(ab.booking_code)}</span></h1>
+          <p class="card-sub">${esc(ab.vehicle_model || ab.vehicle_type.toUpperCase())} · ${esc(MODE_LABELS[ab.service_mode] || ab.service_mode)} · ${esc(ab.zone_label || ab.zone)}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          ${statusBadge(ab.status)}
+          ${statusBadge(ab.repair_status)}
+          ${statusBadge(ab.payment_status)}
+        </div>
+      </div>
+
+      <!-- Live Progress Timeline -->
+      <div class="card" style="margin-bottom:20px;">
+        <div style="font-size:12.5px;font-weight:500;color:var(--ink-secondary);">Live booking &amp; repair timeline</div>
+        <div class="timeline-track">
+          ${TIMELINE_STEPS.map((st, idx) => {
+            const cls = ab.status === "CLOSED_WITHOUT_REPAIR"
+              ? (idx <= 3 ? "done" : "")
+              : (idx < curIdx ? "done" : (idx === curIdx ? "current" : ""));
+            return `<span class="timeline-pill ${cls}">${idx < curIdx ? "✓ " : ""}${esc(st.label)}</span>`;
+          }).join("")}
+          ${ab.status === "CLOSED_WITHOUT_REPAIR" ? `<span class="timeline-pill current">Closed without repair</span>` : ""}
+        </div>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="card-muted">
+            <div style="font-size:12px;color:var(--muted);">Assigned partner workshop</div>
+            ${ab.assigned_shop
+              ? `<div style="font-weight:600;margin-top:2px;">${esc(ab.assigned_shop.shop_name)}</div>
+                 <div style="font-size:13px;color:var(--ink-secondary);">Phone: <span class="mono">${esc(ab.assigned_shop.phone)}</span> ${ab.assigned_mechanic_name ? "· Handler: " + esc(ab.assigned_mechanic_name) : ""}</div>`
+              : `<div style="font-weight:500;margin-top:2px;">Broadcasting to verified workshops within 25 km...</div>`
+            }
+          </div>
+
+          <!-- Private 4-Digit Completion OTP (Only shown while unused!) -->
+          <div class="otp-stamp">
+            <div>
+              <div style="font-weight:600;font-size:13px;">4-digit completion OTP</div>
+              <div style="font-size:12px;color:var(--ink-secondary);">
+                ${ab.otp_verified || ab.otp_used
+                  ? "OTP verified &amp; invalidated — repair marked completed"
+                  : (ab.status === "CLOSED_WITHOUT_REPAIR" ? "Closed without repair (no OTP required)" : "Share with workshop ONLY after inspecting completed work")}
+              </div>
+            </div>
+            ${ab.completion_code ? `
+              <div class="otp-boxes">
+                ${String(ab.completion_code).split("").map((d) => `<span class="otp-digit">${esc(d)}</span>`).join("")}
+              </div>
+            ` : `<span class="badge badge-green">${ab.status === "CLOSED_WITHOUT_REPAIR" ? "Closed" : "OTP Verified"}</span>`}
+          </div>
+        </div>
+      </div>
+
+      <!-- Selected Issues Snapshot -->
+      <div class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:10px;">Booked vehicle issues (${(ab.issues || []).length})</h3>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${(ab.issues || []).map((iss) => `
+            <div class="card-muted" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+              <div>
+                <strong>${esc(iss.problem_name_snapshot)}</strong>
+                ${iss.customer_description ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:2px;">Note: ${esc(iss.customer_description)}</div>` : ""}
+              </div>
+              <span class="mono">${iss.estimated_price_snapshot > 0 ? bdt(iss.estimated_price_snapshot) : "Inspection quote"}</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <!-- Structured Diagnosis Reports (if any) -->
+      ${diagReports.length > 0 ? `
+        <div class="card" style="margin-bottom:20px;border-color:rgba(83,107,130,0.35);">
+          <h3 class="card-title" style="margin-bottom:12px;">Structured diagnosis report</h3>
+          ${diagReports.map((dr) => `
+            <div class="card-muted" style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <span class="badge badge-steel">${esc(dr.outcome_type.replace(/_/g, " "))}</span>
+                <span class="mono" style="font-size:12.5px;color:var(--muted);">${esc(dr.created_at)}</span>
+              </div>
+              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Findings:</strong> ${esc(dr.findings)}</div>
+              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Checks performed:</strong> ${esc(dr.checks_performed)}</div>
+              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Recommended work:</strong> ${esc(dr.recommended_work)}</div>
+              ${dr.required_parts ? `<div style="font-size:13px;color:var(--ink-secondary);"><strong>Required parts:</strong> ${esc(dr.required_parts)}</div>` : ""}
+              ${dr.required_equipment ? `<div style="font-size:13px;color:var(--ink-secondary);"><strong>Specialist equipment:</strong> ${esc(dr.required_equipment)}</div>` : ""}
+              ${dr.next_diagnostic_step ? `<div style="font-size:13px;color:var(--amber);margin-top:4px;"><strong>Next diagnostic step:</strong> ${esc(dr.next_diagnostic_step)}</div>` : ""}
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+
+      <!-- Pending Second-Visit Approval Card -->
+      ${pendingSv && pq ? `
+        <div class="card" style="margin-bottom:20px;border:2px solid var(--mech-copper);">
+          <div class="card-header">
+            <div>
+              <span class="badge badge-copper" style="margin-bottom:6px;">Second-visit &amp; additional transport approval required</span>
+              <h3 class="card-title">Workshop requested a second visit (${esc(pendingSv.reason_category.replace(/_/g, " "))})</h3>
+              <p class="card-sub">Expected return slot: <strong>${esc(pendingSv.expected_return_slot)}</strong> · Fault classification: ${esc(pendingSv.fault_party.replace(/_/g, " "))}</p>
+            </div>
+            <div class="mono" style="font-size:18px;font-weight:600;color:var(--mech-copper);">Proposed: ${bdt(pq.new_total)}</div>
+          </div>
+          <p style="font-size:13.5px;margin:0 0 12px;"><strong>Workshop explanation:</strong> ${esc(pendingSv.explanation)}</p>
+
+          <div class="jobsheet-ledger">
+            ${(pq.items || []).map((it) => `
+              <div class="ledger-row">
+                <span>${esc(it.description)} ${it.quantity > 1 ? `(${it.quantity} × ${bdt(it.unit_price)})` : ""}</span>
+                <span class="num">${bdt(it.amount)}</span>
+              </div>
+            `).join("")}
+            <div class="ledger-row">
+              <span>Additional Transport Fee ${pendingSv.additional_transport_fee === 0 ? "(৳0 — Workshop responsibility rule)" : ""}</span>
+              <span class="num">${bdt(pendingSv.additional_transport_fee)}</span>
+            </div>
+            <div class="ledger-row total">
+              <span>Proposed Total (V${pq.version_num}) vs Currently Approved (${bdt(ab.approved_total)})</span>
+              <span class="num">${bdt(pq.new_total)}</span>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13.5px;cursor:pointer;">
+            <input type="checkbox" id="svConsentChk" />
+            <span>I approve this second-visit schedule and updated itemized bill (${bdt(pq.new_total)}).</span>
+          </label>
+          <div class="field">
+            <input type="text" id="svCustomerNote" placeholder="Optional note or preferred return time / towing question" />
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="svApproveBtn">Approve second visit</button>
+            <button type="button" class="btn btn-secondary" id="svTowingBtn">Request workshop-transfer / towing quote</button>
+            <button type="button" class="btn btn-danger" id="svDeclineBtn">Decline repair &amp; close (pay initial visit/diagnosis only)</button>
+          </div>
+        </div>
+      ` : ""}
+
+      <!-- Standard Pending Quotation Approval Card -->
+      ${!pendingSv && pq ? `
+        <div class="card" style="margin-bottom:20px;border:2px solid var(--mech-copper);">
+          <div class="card-header">
+            <div>
+              <span class="badge badge-copper" style="margin-bottom:6px;">Customer billing consent required</span>
+              <h3 class="card-title">Review Workshop Quotation V${pq.version_num}</h3>
+              <p class="card-sub">Your currently approved bill remains <strong>${bdt(ab.approved_total)}</strong> until you approve this itemized proposal.</p>
+            </div>
+            <div class="mono" style="font-size:20px;font-weight:600;color:var(--mech-copper);">${bdt(pq.new_total)}</div>
+          </div>
+
+          <p style="font-size:13.5px;margin:0 0 12px;"><strong>Workshop explanation:</strong> ${esc(pq.reason)}</p>
+
+          <div class="jobsheet-ledger">
+            ${(pq.items || []).map((it) => `
+              <div class="ledger-row">
+                <span>[${esc(it.item_type)}] ${esc(it.description)} ${it.quantity > 1 ? `(${it.quantity} × ${bdt(it.unit_price)})` : ""}</span>
+                <span class="num">${bdt(it.amount)}</span>
+              </div>
+            `).join("")}
+            ${pq.membership_discount > 0 ? `<div class="ledger-row" style="color:var(--teal);"><span>Membership discount</span><span class="num">-${bdt(pq.membership_discount)}</span></div>` : ""}
+            ${pq.voucher_discount > 0 ? `<div class="ledger-row" style="color:var(--teal);"><span>Voucher discount</span><span class="num">-${bdt(pq.voucher_discount)}</span></div>` : ""}
+            <div class="ledger-row total">
+              <span>Proposed Net Total (V${pq.version_num})</span>
+              <span class="num">${bdt(pq.new_total)}</span>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13.5px;cursor:pointer;">
+            <input type="checkbox" id="quoteConsentChk" />
+            <span>I confirm my consent to this itemized quotation (${bdt(pq.new_total)}) so the workshop may proceed with repair.</span>
+          </label>
+          <div class="field">
+            <input type="text" id="quoteCustomerNote" placeholder="Note or clarification question for workshop (required if asking clarification)" />
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="quoteApproveBtn">Approve quotation V${pq.version_num}</button>
+            <button type="button" class="btn btn-secondary" id="quoteClarifyBtn">Ask clarification</button>
+            <button type="button" class="btn btn-danger" id="quoteRejectBtn">Reject quotation</button>
+            ${canDeclineRepair ? `<button type="button" class="btn btn-outline" id="quoteDeclineRepairBtn">Decline repair &amp; close</button>` : ""}
+          </div>
+        </div>
+      ` : ""}
+
+      <!-- Approved Bill & Payment Card -->
+      <div class="grid-2" style="margin-bottom:20px;">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Approved bill summary</h3>
+          <div class="jobsheet-ledger" style="margin-top:8px;">
+            <div class="ledger-row"><span>Initial Visit Fee</span><span class="num">${bdt(ab.visit_fee)}</span></div>
+            ${ab.diagnosis_fee > 0 ? `<div class="ledger-row"><span>Preliminary Diagnosis Fee</span><span class="num">${bdt(ab.diagnosis_fee)}</span></div>` : ""}
+            ${ab.additional_visit_fee > 0 ? `<div class="ledger-row"><span>Approved Additional Visit / Transport</span><span class="num">${bdt(ab.additional_visit_fee)}</span></div>` : ""}
+            <div class="ledger-row"><span>Approved Spare Parts</span><span class="num">${bdt(ab.parts_cost)}</span></div>
+            <div class="ledger-row"><span>Approved Repair Labour</span><span class="num">${bdt(ab.labor_cost)}</span></div>
+            ${ab.inspection_charge > 0 ? `<div class="ledger-row"><span>Inspection Charge</span><span class="num">${bdt(ab.inspection_charge)}</span></div>` : ""}
+            ${ab.membership_discount > 0 ? `<div class="ledger-row" style="color:var(--teal);"><span>Membership Discount</span><span class="num">-${bdt(ab.membership_discount)}</span></div>` : ""}
+            ${ab.voucher_discount > 0 ? `<div class="ledger-row" style="color:var(--teal);"><span>Voucher (${esc(ab.voucher_code)})</span><span class="num">-${bdt(ab.voucher_discount)}</span></div>` : ""}
+            <div class="ledger-row total"><span>Approved Payable Total</span><span class="num">${bdt(ab.approved_total)}</span></div>
+          </div>
+
+          ${ab.completion_notes ? `<div class="alert alert-green" style="margin-top:12px;margin-bottom:0;"><strong>Workshop completion notes:</strong> ${esc(ab.completion_notes)}</div>` : ""}
+        </div>
+
+        <!-- Payment Submission / Status -->
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Settlement &amp; actions</h3>
+          ${(ab.repair_status === "REPAIR_COMPLETED" || ab.repair_status === "CLOSED_WITHOUT_REPAIR") && ab.payment_status === "PAYMENT_PENDING" ? `
+            <div class="alert alert-green">
+              ${ab.repair_status === "CLOSED_WITHOUT_REPAIR"
+                ? `Closed without repair. Please settle the disclosed visit/inspection fee (${bdt(ab.approved_total)}).`
+                : `Repair is completed! Please submit payment of ${bdt(ab.approved_total)} to close your booking.`}
+            </div>
+            <form id="submitPaymentForm">
+              <div class="field">
+                <label>Payment method</label>
+                <select id="payMethodSel">
+                  <option value="bKash_Manual">bKash (Send Money / Payment TX ID)</option>
+                  <option value="Nagad_Manual">Nagad (Transaction ID)</option>
+                  <option value="Cash">Cash paid directly to workshop</option>
+                </select>
+              </div>
+              <div class="field" id="payTxWrap">
+                <label>bKash / Nagad Transaction ID</label>
+                <input type="text" id="payTxInput" placeholder="e.g. BKS98231XY" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Submit payment (${bdt(ab.approved_total)})</button>
+            </form>
+          ` : ab.payment_status === "PAYMENT_VERIFICATION_PENDING" ? `
+            <div class="alert alert-amber">
+              ${ab.workshop_cash_received
+                ? `Workshop recorded ${bdt(ab.approved_total)} cash received. Click below to confirm cash handoff, or wait for Admin verification.`
+                : `Your payment submission is awaiting MECH Admin / Workshop verification.`}
+            </div>
+            ${ab.workshop_cash_received ? `<button type="button" class="btn btn-success btn-block" id="confirmWorkshopCashBtn">Confirm I paid ${bdt(ab.approved_total)} Cash</button>` : ""}
+          ` : `
+            <p class="card-sub">Final payment unlocks automatically once the workshop completes your repair and verifies your 4-digit OTP (or if you close after inspection without repair).</p>
+          `}
+
+          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+            ${canDeclineRepair && !pq ? `<button type="button" class="btn btn-outline btn-sm" id="standaloneDeclineRepairBtn">Decline repair after inspection</button>` : ""}
+            ${["REQUESTED", "SEARCHING_WORKSHOP", "ACCEPTED"].includes(ab.status) ? `<button type="button" class="btn btn-danger btn-sm" id="cancelActiveBookingBtn">Cancel booking</button>` : ""}
+          </div>
+        </div>
+      </div>
+
+      <!-- Service Photos & Version History -->
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Inspection &amp; repair photos (${(ab.work_photos || []).length})</h3>
+          ${(ab.work_photos || []).length === 0
+            ? `<p class="card-sub">Photos uploaded by you or the workshop appear here.</p>`
+            : `<div class="grid-2">
+                ${ab.work_photos.map((p) => `
+                  <div>
+                    <img src="${esc(p.file_path)}" alt="${esc(p.photo_type)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">${esc(p.photo_type.replace(/_/g, " "))} ${p.caption ? "· " + esc(p.caption) : ""}</div>
+                  </div>
+                `).join("")}
+              </div>`
+          }
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Quotation version log</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${(ab.quotation_versions || []).map((qv) => `
+              <div class="card-muted" style="padding:10px 14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong class="mono">V${qv.version_num} · ${bdt(qv.new_total)}</strong>
+                  ${statusBadge(qv.status)}
+                </div>
+                <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">${esc(qv.reason)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindActiveBookingEvents(main, ab);
+  }
+
+  function bindActiveBookingEvents(main, ab) {
+    // Second-visit actions
+    const svApprove = document.getElementById("svApproveBtn");
+    if (svApprove) {
+      svApprove.onclick = async () => {
+        const chk = document.getElementById("svConsentChk").checked;
+        const note = document.getElementById("svCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/second-visit-response`, {
+            method: "POST",
+            body: JSON.stringify({ choice: "APPROVE_SECOND_VISIT", updated_consent_accepted: chk, note }),
+          });
+          await loadMe();
+          showToast("Second visit & quotation approved.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      document.getElementById("svTowingBtn").onclick = async () => {
+        const note = document.getElementById("svCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/second-visit-response`, {
+            method: "POST",
+            body: JSON.stringify({ choice: "REQUEST_TOWING_QUOTE", note }),
+          });
+          await loadMe();
+          showToast("Requested workshop-transfer / towing quotation.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      document.getElementById("svDeclineBtn").onclick = async () => {
+        const note = document.getElementById("svCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/second-visit-response`, {
+            method: "POST",
+            body: JSON.stringify({ choice: "DECLINE_REPAIR", note }),
+          });
+          await loadMe();
+          showToast("Closed without repair (initial visit/diagnosis fee only).");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    // Standard Quote actions
+    const qApprove = document.getElementById("quoteApproveBtn");
+    if (qApprove) {
+      qApprove.onclick = async () => {
+        const chk = document.getElementById("quoteConsentChk").checked;
+        const note = document.getElementById("quoteCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/quote-response`, {
+            method: "POST",
+            body: JSON.stringify({ action: "approve", updated_consent_accepted: chk, note }),
+          });
+          await loadMe();
+          showToast("Quotation approved! Workshop notified to proceed.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      document.getElementById("quoteClarifyBtn").onclick = async () => {
+        const note = document.getElementById("quoteCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/quote-response`, {
+            method: "POST",
+            body: JSON.stringify({ action: "clarify", note }),
+          });
+          await loadMe();
+          showToast("Clarification request sent to workshop.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      document.getElementById("quoteRejectBtn").onclick = async () => {
+        const note = document.getElementById("quoteCustomerNote").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/quote-response`, {
+            method: "POST",
+            body: JSON.stringify({ action: "reject", note }),
+          });
+          await loadMe();
+          showToast("Proposed quotation rejected; your previous approved bill remains unchanged.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      const qDec = document.getElementById("quoteDeclineRepairBtn");
+      if (qDec) {
+        qDec.onclick = () => triggerDeclineRepair(ab.booking_code, main);
+      }
+    }
+
+    const standaloneDec = document.getElementById("standaloneDeclineRepairBtn");
+    if (standaloneDec) {
+      standaloneDec.onclick = () => triggerDeclineRepair(ab.booking_code, main);
+    }
+
+    const cancelBtn = document.getElementById("cancelActiveBookingBtn");
+    if (cancelBtn) {
+      cancelBtn.onclick = async () => {
+        if (!window.confirm(`Cancel booking ${ab.booking_code}?`)) return;
+        try {
+          await api(`/api/bookings/${ab.booking_code}/cancel`, { method: "POST", body: JSON.stringify({ reason: "Cancelled by customer from portal" }) });
+          await loadMe();
+          showToast("Booking cancelled.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    const payMethodSel = document.getElementById("payMethodSel");
+    if (payMethodSel) {
+      payMethodSel.onchange = () => {
+        document.getElementById("payTxWrap").style.display = payMethodSel.value === "Cash" ? "none" : "block";
+      };
+    }
+
+    const payForm = document.getElementById("submitPaymentForm");
+    if (payForm) {
+      payForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const method = document.getElementById("payMethodSel").value;
+        const tx = document.getElementById("payTxInput").value.trim();
+        try {
+          await api(`/api/bookings/${ab.booking_code}/submit-payment`, {
+            method: "POST",
+            body: JSON.stringify({ payment_method: method, transaction_ref: tx }),
+          });
+          await loadMe();
+          showToast("Payment recorded.");
+          renderCustomerSidebar();
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    const confCash = document.getElementById("confirmWorkshopCashBtn");
+    if (confCash) {
+      confCash.onclick = async () => {
+        try {
+          await api(`/api/bookings/${ab.booking_code}/submit-payment`, {
+            method: "POST",
+            body: JSON.stringify({ payment_method: "Cash", transaction_ref: "CUSTOMER_CONFIRMED_CASH" }),
+          });
+          await loadMe();
+          showToast("Cash payment confirmed! Booking completed.");
+          renderCustomerSidebar();
+          renderCustomerMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+  }
+
+  async function triggerDeclineRepair(code, main) {
+    if (!window.confirm("Close this booking without repair? You will only be billed the initial disclosed visit and preliminary inspection fee.")) return;
+    try {
+      await api(`/api/bookings/${code}/decline-repair`, {
+        method: "POST",
+        body: JSON.stringify({ note: "Customer chose not to proceed with repair after inspection" }),
+      });
       await loadMe();
+      showToast("Closed without repair.");
+      renderCustomerSidebar();
+      renderActiveBookingsTab(main);
+    } catch (err) {
+      showToast(err.message);
     }
-  };
+  }
 
-  // Profile update form
-  el("profileForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await apiFetch("/api/customer/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: el("profName").value.trim(),
-        phone: el("profPhone").value.trim(),
-        email: el("profEmail").value.trim(),
-        default_zone: el("profZone").value,
-        default_address: el("profAddress").value.trim(),
-        default_landmark: el("profLandmark").value.trim(),
-      }),
+  // ── 5. Service History Tab (All Versions + Reviews) ──────────────────────
+  function renderHistoryTab(main) {
+    const hist = state.me.history || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Service history</h1>
+          <p class="portal-page-sub">Complete record of your bookings, diagnosis findings, quotation versions, and ratings.</p>
+        </div>
+      </div>
+      ${hist.length === 0
+        ? `<div class="card"><p class="card-sub">No bookings yet.</p></div>`
+        : `<div style="display:flex;flex-direction:column;gap:16px;">
+            ${hist.map((b) => `
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong class="mono" style="font-size:16px;">${esc(b.booking_code)}</strong>
+                      ${statusBadge(b.status)}
+                      ${statusBadge(b.payment_status)}
+                    </div>
+                    <div style="font-weight:500;margin-top:4px;">${esc(b.issue_category)}</div>
+                    <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+                      ${esc(b.vehicle_model || b.vehicle_type.toUpperCase())} · ${esc(MODE_LABELS[b.service_mode] || b.service_mode)} · ${esc((b.created_at || "").slice(0, 10))}
+                      ${b.assigned_shop ? " · Workshop: " + esc(b.assigned_shop.shop_name) : ""}
+                    </div>
+                  </div>
+                  <div class="mono" style="font-size:18px;font-weight:600;">${bdt(b.approved_total)}</div>
+                </div>
+
+                ${(b.quotation_versions || []).length > 0 ? `
+                  <div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
+                    <strong>Quotation versions:</strong>
+                    ${b.quotation_versions.map((qv) => `<span class="mono" style="margin-left:8px;">V${qv.version_num}: ${bdt(qv.new_total)} (${esc(qv.status)})</span>`).join(" · ")}
+                  </div>
+                ` : ""}
+
+                ${b.status === "COMPLETED" && !b.rating_score ? `
+                  <form class="rate-booking-form card-muted" data-code="${esc(b.booking_code)}" style="margin-top:12px;">
+                    <div style="font-weight:600;margin-bottom:8px;">Rate this completed service</div>
+                    <div class="form-grid-2">
+                      <select name="rating" required>
+                        <option value="5">5 / 5 — Excellent</option>
+                        <option value="4">4 / 5 — Good</option>
+                        <option value="3">3 / 5 — Fair</option>
+                        <option value="2">2 / 5 — Below expectations</option>
+                        <option value="1">1 / 5 — Poor</option>
+                      </select>
+                      <input type="text" name="comment" placeholder="Share your experience with the workshop..." required />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:8px;">Submit verified review</button>
+                  </form>
+                ` : b.rating_score ? `
+                  <div style="margin-top:10px;font-size:13px;color:var(--teal);">Your rating: <strong class="mono">${b.rating_score}/5</strong> — "${esc(b.rating_comment || "")}"</div>
+                ` : ""}
+              </div>
+            `).join("")}
+          </div>`
+      }
+    `;
+
+    main.querySelectorAll(".rate-booking-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.code;
+        const rating = Number(form.elements.rating.value);
+        const comment = form.elements.comment.value.trim();
+        try {
+          await api(`/api/bookings/${code}/rate`, { method: "POST", body: JSON.stringify({ rating, comment }) });
+          await Promise.all([loadMe(), loadPublicReviews()]);
+          showToast("Thank you! Your verified review is live.");
+          renderHistoryTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
     });
-    const d = await res.json();
-    if (!res.ok) {
-      el("profileToast").className = "notice-box notice-warn";
-      el("profileToast").textContent = d.error || "Could not update profile";
-      el("profileToast").style.display = "block";
-      return;
-    }
-    el("profileToast").className = "notice-box notice-success";
-    el("profileToast").textContent = "Saved profile and default address";
-    el("profileToast").style.display = "block";
-    setTimeout(() => (el("profileToast").style.display = "none"), 3500);
-    await loadMe();
-  };
+  }
 
-  // Membership modal
-  el("closeMemModalBtn").onclick = () => el("membershipModal").classList.remove("open");
-  el("memPayMethod").onchange = () => {
-    el("memTxFields").style.display = el("memPayMethod").value === "Cash_Next_Visit" ? "none" : "grid";
-  };
-  el("memCheckoutForm").onsubmit = async (e) => {
-    e.preventDefault();
-    el("memModalErr").style.display = "none";
-    const plan = el("memPlanInput").value;
-    const payment_method = el("memPayMethod").value;
-    const sender_phone = el("memSenderPhone").value.trim();
-    const transaction_ref = el("memTxRef").value.trim();
-    el("memSubmitBtn").disabled = true;
-    try {
-      const res = await apiFetch("/api/customer/membership", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, payment_method, sender_phone, transaction_ref }),
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        el("memModalErr").textContent = d.error || "Subscription request failed.";
-        el("memModalErr").style.display = "block";
+  // ── 6. Invoices Tab ──────────────────────────────────────────────────────
+  function renderInvoicesTab(main) {
+    const hist = state.me.history || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Invoices</h1>
+          <p class="portal-page-sub">Downloadable / printable itemized invoices for all MECH bookings.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Booking</th>
+              <th>Vehicle &amp; issues</th>
+              <th>Status</th>
+              <th class="num-col">Approved bill</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${hist.length === 0 ? `<tr><td colspan="6">No invoices yet.</td></tr>` : hist.map((b) => `
+              <tr>
+                <td class="mono">${esc(b.invoice_number || "INV-" + b.booking_code)}</td>
+                <td class="mono">${esc(b.booking_code)}<div style="font-size:11.5px;color:var(--muted);">${esc((b.created_at || "").slice(0, 10))}</div></td>
+                <td>${esc(b.vehicle_model || b.vehicle_type.toUpperCase())}<div style="font-size:12px;color:var(--ink-secondary);">${esc(b.issue_category)}</div></td>
+                <td>${statusBadge(b.payment_status)}</td>
+                <td class="num-col">${bdt(b.approved_total)}</td>
+                <td><button type="button" class="btn btn-secondary btn-sm view-inv-btn" data-code="${esc(b.booking_code)}">View / Print</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+      <div id="invoiceDetailSlot" style="margin-top:20px;"></div>
+    `;
+
+    main.querySelectorAll(".view-inv-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const b = hist.find((x) => x.booking_code === btn.dataset.code);
+        if (!b) return;
+        const slot = document.getElementById("invoiceDetailSlot");
+        slot.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="mono" style="font-size:18px;font-weight:600;">${esc(b.invoice_number || "INV-" + b.booking_code)}</div>
+                <div class="card-sub">Customer: ${esc(b.customer_name)} (${esc(b.customer_phone)}) · Workshop: ${esc(b.assigned_shop ? b.assigned_shop.shop_name : "Unassigned")}</div>
+              </div>
+              <button type="button" class="btn btn-charcoal btn-sm" onclick="window.print()">Print invoice</button>
+            </div>
+            <div class="jobsheet-ledger">
+              <div class="ledger-row"><span>Initial Visit Fee</span><span class="num">${bdt(b.visit_fee)}</span></div>
+              ${b.diagnosis_fee > 0 ? `<div class="ledger-row"><span>Preliminary Diagnosis Fee</span><span class="num">${bdt(b.diagnosis_fee)}</span></div>` : ""}
+              ${b.additional_visit_fee > 0 ? `<div class="ledger-row"><span>Additional Visit / Transport</span><span class="num">${bdt(b.additional_visit_fee)}</span></div>` : ""}
+              <div class="ledger-row"><span>Spare Parts</span><span class="num">${bdt(b.parts_cost)}</span></div>
+              <div class="ledger-row"><span>Repair Labour</span><span class="num">${bdt(b.labor_cost)}</span></div>
+              ${b.membership_discount > 0 ? `<div class="ledger-row"><span>Membership Discount</span><span class="num">-${bdt(b.membership_discount)}</span></div>` : ""}
+              ${b.voucher_discount > 0 ? `<div class="ledger-row"><span>Voucher Discount</span><span class="num">-${bdt(b.voucher_discount)}</span></div>` : ""}
+              <div class="ledger-row total"><span>Approved Total (${esc(b.payment_status)})</span><span class="num">${bdt(b.approved_total)}</span></div>
+            </div>
+          </div>
+        `;
+      };
+    });
+  }
+
+  // ── 7. Warranty Tab ──────────────────────────────────────────────────────
+  function renderWarrantyTab(main) {
+    const completed = (state.me.history || []).filter((b) => b.status === "COMPLETED");
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Workmanship warranty</h1>
+          <p class="portal-page-sub">Every OTP-completed repair carries a written MECH workmanship warranty.</p>
+        </div>
+      </div>
+      ${completed.length === 0
+        ? `<div class="card"><p class="card-sub">Completed repairs with active warranty coverage will appear here.</p></div>`
+        : `<div style="display:flex;flex-direction:column;gap:14px;">
+            ${completed.map((b) => `
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <strong class="mono">${esc(b.booking_code)}</strong> · ${esc(b.issue_category)}
+                    <div class="card-sub">Coverage until: <strong class="mono">${esc(b.warranty_expires_at || "N/A")}</strong> · ${esc(b.warranty_terms || "")}</div>
+                  </div>
+                  <span class="badge badge-green">${Number(b.warranty_days || 3)} days warranty</span>
+                </div>
+                ${(b.warranty_claims || []).map((wc) => `
+                  <div class="alert alert-amber">Claim (${esc(wc.status)}): ${esc(wc.issue_description)} ${wc.admin_note ? "— Admin: " + esc(wc.admin_note) : ""}</div>
+                `).join("")}
+                <form class="warranty-claim-form" data-code="${esc(b.booking_code)}" style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input type="text" name="desc" placeholder="Describe recurring issue on this repaired part..." style="flex:1;min-width:220px;" required />
+                  <button type="submit" class="btn btn-secondary btn-sm">Submit warranty claim</button>
+                </form>
+              </div>
+            `).join("")}
+          </div>`
+      }
+    `;
+
+    main.querySelectorAll(".warranty-claim-form").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api(`/api/bookings/${f.dataset.code}/warranty-claim`, {
+            method: "POST",
+            body: JSON.stringify({ issue_description: f.elements.desc.value.trim() }),
+          });
+          await loadMe();
+          showToast("Warranty claim submitted for Admin review.");
+          renderWarrantyTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 8. Membership Tab ────────────────────────────────────────────────────
+  function renderMembershipTab(main) {
+    const plans = state.membershipPlans || {};
+    const ms = state.me.membership_status || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">MECH membership</h1>
+          <p class="portal-page-sub">Current plan: <strong>${esc(ms.plan_name || "Basic (Free)")}</strong> · Free visits left this month: <strong class="mono">${Number(ms.free_visits_remaining || 0)}</strong></p>
+        </div>
+      </div>
+      ${ms.pending_subscription ? `<div class="alert alert-amber">Pending verification for <strong>${esc(ms.pending_subscription.plan_id.toUpperCase())}</strong> (TX: <span class="mono">${esc(ms.pending_subscription.transaction_ref)}</span>).</div>` : ""}
+      <div class="grid-3">
+        ${["free", "silver", "gold"].map((pid) => {
+          const p = plans[pid] || { id: pid, name: pid, price: 0, discount_pct: 0, free_visits: 0, warranty_days: 3, perks: [] };
+          const isCurrent = ms.effective_plan === pid;
+          return `
+            <div class="card" style="${isCurrent ? "border-color:var(--mech-copper);" : ""}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <h3 class="card-title">${esc(p.name)}</h3>
+                ${isCurrent ? `<span class="badge badge-copper">Active</span>` : ""}
+              </div>
+              <div class="mono" style="font-size:24px;font-weight:600;margin-bottom:12px;">${bdt(p.price)}<span style="font-size:13px;color:var(--muted);">/${esc(p.period || "month")}</span></div>
+              <ul style="padding-left:18px;margin:0 0 16px;font-size:13px;color:var(--ink-secondary);line-height:1.7;">
+                <li>${Number(p.discount_pct)}% off repair labour charges</li>
+                <li>${Number(p.free_visits)} free Home/SOS visit(s) per month</li>
+                <li>${Number(p.warranty_days)}-day workmanship warranty</li>
+              </ul>
+              ${!isCurrent && p.price > 0 ? `
+                <form class="mem-sub-form" data-plan="${pid}">
+                  <div class="field" style="margin-bottom:8px;">
+                    <select name="method">
+                      <option value="bKash_Manual">bKash Manual TX</option>
+                      <option value="Nagad_Manual">Nagad Manual TX</option>
+                      <option value="Cash_Next_Visit">Pay Cash on Next Visit</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin-bottom:8px;">
+                    <input type="text" name="tx" placeholder="Transaction ID (if bKash/Nagad)" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm btn-block">Request ${esc(p.name)}</button>
+                </form>
+              ` : ""}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+    main.querySelectorAll(".mem-sub-form").forEach((f) => {
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api("/api/customer/membership", {
+            method: "POST",
+            body: JSON.stringify({
+              plan: f.dataset.plan,
+              payment_method: f.elements.method.value,
+              transaction_ref: f.elements.tx.value.trim(),
+            }),
+          });
+          await loadMe();
+          showToast("Membership upgrade submitted for verification.");
+          renderMembershipTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 9. Vouchers Tab ──────────────────────────────────────────────────────
+  function renderVouchersTab(main) {
+    const ab = state.me.active_booking;
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Promo vouchers</h1>
+          <p class="portal-page-sub">Validate a promo code or apply it directly to an unpaid active booking.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Apply voucher code</h3>
+          <form id="portalVoucherForm" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="text" id="portalVoucherCode" placeholder="Enter code (e.g. MECH50, MECH10)" style="flex:1;" required />
+            <button type="submit" class="btn btn-primary">${ab ? `Apply to ${esc(ab.booking_code)}` : "Check eligibility"}</button>
+          </form>
+          <div id="portalVoucherMsg" style="margin-top:12px;font-size:13.5px;color:var(--ink-secondary);"></div>
+        </div>
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:10px;">Available pilot offers</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:13.5px;">
+            <div class="card-muted"><strong class="mono">MECH50</strong> — ৳50 flat off (minimum bill ৳200)</div>
+            <div class="card-muted"><strong class="mono">MECH10</strong> — 10% off up to ৳300 (minimum bill ৳300)</div>
+            <div class="card-muted"><strong class="mono">FIRST100</strong> — ৳100 off first repair (minimum bill ৳400)</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("portalVoucherForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const code = document.getElementById("portalVoucherCode").value.trim().toUpperCase();
+      const msg = document.getElementById("portalVoucherMsg");
+      try {
+        if (ab && !["PAYMENT_VERIFICATION_PENDING", "PAID"].includes(ab.payment_status)) {
+          const r = await api(`/api/bookings/${ab.booking_code}/apply-voucher`, {
+            method: "POST",
+            body: JSON.stringify({ voucher_code: code }),
+          });
+          await loadMe();
+          msg.textContent = `Applied ${code}! Updated payable bill on ${ab.booking_code}: ${bdt(r.booking.approved_total)}.`;
+        } else {
+          const r = await api("/api/vouchers/validate", {
+            method: "POST",
+            body: JSON.stringify({ code, subtotal: 600, phone: state.me.user?.phone || "" }),
+          });
+          msg.textContent = `Code ${r.voucher.code} is active (${r.voucher.description}). Sample discount on ৳600 bill: ${bdt(r.discount)}.`;
+        }
+      } catch (err) {
+        msg.textContent = err.message;
+      }
+    };
+  }
+
+  // ── 10. Complaints Tab ───────────────────────────────────────────────────
+  function renderComplaintsTab(main) {
+    const hist = state.me.history || [];
+    const allComps = [];
+    hist.forEach((b) => {
+      (b.complaints || []).forEach((c) => allComps.push(Object.assign({ booking_code: b.booking_code }, c)));
+    });
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Complaints &amp; billing disputes</h1>
+          <p class="portal-page-sub">Report any billing discrepancy, late arrival, or service quality concern directly to MECH Admin.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Submit a complaint</h3>
+          ${hist.length === 0
+            ? `<p class="card-sub">You need at least one booking to file a booking-linked complaint.</p>`
+            : `<form id="newComplaintForm">
+                <div class="field">
+                  <label>Select booking</label>
+                  <select id="compBookingCode">
+                    ${hist.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} — ${esc(b.issue_category)}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Category</label>
+                  <select id="compCategory">
+                    <option value="BILLING_DISPUTE">Billing / Quotation Dispute</option>
+                    <option value="SERVICE_QUALITY">Repair Quality Issue</option>
+                    <option value="DELAY_OR_BEHAVIOUR">Arrival Delay or Conduct</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Details</label>
+                  <textarea id="compDesc" placeholder="Explain what happened so MECH Admin can audit the booking..." required></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Submit complaint</button>
+              </form>`
+          }
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Submitted tickets (${allComps.length})</h3>
+          ${allComps.length === 0
+            ? `<p class="card-sub">No open or past complaints.</p>`
+            : `<div style="display:flex;flex-direction:column;gap:10px;">
+                ${allComps.map((c) => `
+                  <div class="card-muted">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <strong class="mono">${esc(c.booking_code)} · ${esc(c.category)}</strong>
+                      ${statusBadge(c.status)}
+                    </div>
+                    <p style="margin:6px 0 0;font-size:13px;">${esc(c.description)}</p>
+                    ${c.admin_resolution ? `<div style="margin-top:6px;font-size:12.5px;color:var(--teal);"><strong>Admin resolution:</strong> ${esc(c.admin_resolution)}</div>` : ""}
+                  </div>
+                `).join("")}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    const form = document.getElementById("newComplaintForm");
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = document.getElementById("compBookingCode").value;
+        try {
+          await api(`/api/bookings/${code}/complaints`, {
+            method: "POST",
+            body: JSON.stringify({
+              category: document.getElementById("compCategory").value,
+              description: document.getElementById("compDesc").value.trim(),
+            }),
+          });
+          await loadMe();
+          showToast("Complaint submitted to MECH Admin.");
+          renderComplaintsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+  }
+
+  // ── 11. Settings Tab ─────────────────────────────────────────────────────
+  function renderSettingsTab(main) {
+    const u = state.me.user || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Account settings</h1>
+          <p class="portal-page-sub">Keep your Bangladesh mobile number and default Dhaka address updated.</p>
+        </div>
+      </div>
+      <div class="card" style="max-width:640px;">
+        <form id="profileSettingsForm">
+          <div class="form-grid-2">
+            <div class="field">
+              <label>Full name</label>
+              <input type="text" id="setName" value="${esc(u.name || "")}" required />
+            </div>
+            <div class="field">
+              <label>Bangladesh mobile number</label>
+              <input type="tel" id="setPhone" value="${esc(u.phone || "")}" placeholder="017XXXXXXXX" required />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>Email / Gmail</label>
+              <input type="email" id="setEmail" value="${esc(u.email || "")}" />
+            </div>
+            <div class="field">
+              <label>Default Dhaka zone</label>
+              <select id="setZone">
+                ${Object.entries(ZONE_LABELS).map(([zk, zlbl]) => `<option value="${zk}" ${u.default_zone === zk ? "selected" : ""}>${esc(zlbl)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label>Default pickup / parking address</label>
+            <input type="text" id="setAddr" value="${esc(u.default_address || "")}" />
+          </div>
+          <div class="field">
+            <label>Default nearby landmark</label>
+            <input type="text" id="setLand" value="${esc(u.default_landmark || "")}" />
+          </div>
+          <button type="submit" class="btn btn-primary">Save profile settings</button>
+        </form>
+      </div>
+    `;
+
+    document.getElementById("profileSettingsForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const rawPh = document.getElementById("setPhone").value.trim();
+      const normPh = normalizeBdPhone(rawPh);
+      if (!normPh) {
+        showToast("Please enter a valid Bangladesh mobile number (013–019, 11 digits).");
         return;
       }
-      el("membershipModal").classList.remove("open");
-      el("membershipToast").textContent = `Submitted ${d.plan.name} subscription request — Admin will verify and activate your 30-day benefits.`;
-      el("membershipToast").style.display = "block";
-      setTimeout(() => (el("membershipToast").style.display = "none"), 5000);
-      await loadMe();
-    } finally {
-      el("memSubmitBtn").disabled = false;
-    }
-  };
+      try {
+        await api("/api/customer/profile", {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: document.getElementById("setName").value.trim(),
+            phone: normPh,
+            email: document.getElementById("setEmail").value.trim(),
+            default_zone: document.getElementById("setZone").value,
+            default_address: document.getElementById("setAddr").value.trim(),
+            default_landmark: document.getElementById("setLand").value.trim(),
+          }),
+        });
+        await loadMe();
+        showToast("Profile updated.");
+        renderSettingsTab(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
 
-  // Post-service Review Modal
-  el("closeRevModalBtn").onclick = () => el("reviewModal").classList.remove("open");
-  document.querySelectorAll("#modalStarPicker .star-pick-btn").forEach((b) => {
-    b.onclick = () => setModalStarScore(Number(b.getAttribute("data-score")));
-  });
-  el("reviewModalForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const code = el("revBookingCode").value;
-    const comment = el("revModalComment").value.trim();
-    const res = await apiFetch(`/api/bookings/${encodeURIComponent(code)}/rate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rating: state.modalStarScore, comment, tracking_secret: getSecret(code) }),
-    });
-    const d = await res.json();
-    if (!res.ok) return alert(d.error || "Could not submit review");
-    el("reviewModal").classList.remove("open");
-    state.lastTrackerSig = "";
-    if (state.activeBookingCode === code) renderTracker(d.booking, false);
-    await Promise.all([loadMe(), loadPublicReviews()]);
-    el("reviewsSection").scrollIntoView({ behavior: "smooth" });
-  };
+  // ── Data Loading & Non-Destructive Polling ───────────────────────────────
+  async function loadCatalogAndAds() {
+    try {
+      const [catRes, adsRes] = await Promise.all([api("/api/catalog"), api("/api/ads")]);
+      state.catalog = catRes.services || [];
+      state.visitFees = catRes.visit_fees || state.visitFees;
+      state.diagnosisConfig = catRes.diagnosis_config || {};
+      state.diagnosisSymptoms = catRes.diagnosis_symptoms || [];
+      state.membershipPlans = catRes.membership_plans || {};
+      state.ads = adsRes.ads || [];
+      if (state.ads.length > 0) {
+        const el = document.getElementById("topAnnouncementText");
+        if (el) el.textContent = `${state.ads[0].badge}: ${state.ads[0].title}`;
+      }
+      renderHeroAdsPanel();
+      startHeroAdsRotation();
+      renderPublicCatalog();
+    } catch (_) {}
+  }
 
-  // Public review filter chips
-  document.querySelectorAll("#reviewFilterChips .chip").forEach((c) => {
-    c.onclick = () => {
-      state.reviewFilter = c.getAttribute("data-rfilter");
-      document.querySelectorAll("#reviewFilterChips .chip").forEach((x) => x.classList.toggle("active", x === c));
+  async function loadPublicReviews() {
+    try {
+      state.reviewsData = await api("/api/reviews");
       renderPublicReviews();
-    };
-  });
+    } catch (_) {}
+  }
 
-  el("closeInvoiceBtn").onclick = () => el("invoiceModal").classList.remove("open");
-  el("headerLogoutBtn").onclick = logoutUser;
-  el("langToggle").onclick = () => {
-    state.lang = state.lang === "en" ? "bn" : "en";
-    applyLanguage();
-  };
+  async function loadMe() {
+    try {
+      const me = await api("/api/me");
+      state.me = me;
+      state.lastPollDigest = JSON.stringify({
+        ab: me.active_booking ? [me.active_booking.status, me.active_booking.repair_status, me.active_booking.quote_status, me.active_booking.payment_status, me.active_booking.current_quote_version, me.active_booking.approved_total, me.active_booking.proposed_total, (me.active_booking.diagnosis_reports || []).length] : null,
+        cnt: me.services_taken,
+      });
+      renderNavActions();
+    } catch (_) {}
+  }
 
-  el("adPrevBtn").onclick = () => setAdSlide(state.adIndex - 1);
-  el("adNextBtn").onclick = () => setAdSlide(state.adIndex + 1);
-
-  const onSearch = (val) => {
-    state.searchQuery = val;
-    el("catalogSearch").value = val;
-    el("mobileCatalogSearch").value = val;
-    renderCatalogViews();
-  };
-  el("catalogSearch").oninput = (e) => onSearch(e.target.value);
-  el("mobileCatalogSearch").oninput = (e) => onSearch(e.target.value);
-  el("catalogSearchBtn").onclick = () => el("issue-catalog").scrollIntoView({ behavior: "smooth" });
-
-  el("catBikeCard").onclick = () => {
-    selectCategory("bike");
-    el("issue-catalog").scrollIntoView({ behavior: "smooth" });
-  };
-  el("catCarCard").onclick = () => {
-    selectCategory("car");
-    el("issue-catalog").scrollIntoView({ behavior: "smooth" });
-  };
-  document.querySelectorAll("#catalogFilterChips .chip").forEach((chip) => {
-    chip.onclick = () => {
-      state.catalogFilter = chip.getAttribute("data-vfilter");
-      renderCatalogViews();
-    };
-  });
-
-  el("cardModeRoadside").onclick = () => {
-    state.mode = "roadside";
-    updateSummary();
-  };
-  el("cardModeHome").onclick = () => {
-    state.mode = "home";
-    updateSummary();
-  };
-  el("cardModeWorkshop").onclick = () => {
-    state.mode = "in_workshop";
-    updateSummary();
-  };
-  el("cardVehCar").onclick = () => selectCategory("car", false);
-  el("cardVehBike").onclick = () => selectCategory("bike", false);
-  el("vehicleModel").oninput = () => {
-    el("vehicleModel").dataset.userTyped = "1";
-  };
-  el("zoneSelect").onchange = () => {
-    el("zoneSelect").dataset.userTouched = "1";
-    updateSummary();
-  };
-
-  document.querySelectorAll("#wizardStepper .step-pill").forEach((pill) => {
-    pill.onclick = () => goToStep(Number(pill.getAttribute("data-step")));
-  });
-  el("toStep2Btn").onclick = () => goToStep(2);
-  el("backTo1Btn").onclick = () => goToStep(1);
-  el("toStep3Btn").onclick = () => {
-    if (!el("addressText").value.trim()) {
-      el("addressText").focus();
-      el("gpsStatus").textContent = "Enter an address or click Use zone pin";
+  async function pollCustomerUpdates() {
+    if (!state.me.authenticated || state.me.role !== "customer") return;
+    // Do not clobber active typing in an input or textarea!
+    const focused = document.activeElement;
+    if (focused && ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName) && state.viewMode === "portal") {
       return;
     }
-    goToStep(3);
-  };
-  el("backTo2Btn").onclick = () => goToStep(2);
+    try {
+      const fresh = await api("/api/me");
+      const newDigest = JSON.stringify({
+        ab: fresh.active_booking ? [fresh.active_booking.status, fresh.active_booking.repair_status, fresh.active_booking.quote_status, fresh.active_booking.payment_status, fresh.active_booking.current_quote_version, fresh.active_booking.approved_total, fresh.active_booking.proposed_total, (fresh.active_booking.diagnosis_reports || []).length] : null,
+        cnt: fresh.services_taken,
+      });
+      if (newDigest !== state.lastPollDigest) {
+        state.me = fresh;
+        state.lastPollDigest = newDigest;
+        renderNavActions();
+        if (state.viewMode === "portal" && state.activeTab !== "book") {
+          renderCustomerSidebar();
+          renderCustomerMain();
+        }
+      }
+    } catch (_) {}
+  }
 
-  el("applyVoucherBtn").onclick = applyBookingVoucher;
-  el("detectGpsBtn").onclick = detectGPS;
-  el("demoPinBtn").onclick = setSamplePin;
-  el("photoInput").onchange = handlePhotoUpload;
-  el("bookingForm").onsubmit = submitBooking;
-  el("trackBtn").onclick = () => {
-    state.lastTrackerSig = "";
-    loadTracking();
-  };
+  function bindGlobalEvents() {
+    document.getElementById("navBookBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues" }));
+    document.getElementById("heroBookSpecificBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues" }));
+    document.getElementById("heroBookDiagnosisBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "diagnosis" }));
+    document.getElementById("bannerBookDiagnosisBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "diagnosis" }));
+    document.getElementById("switchToPublicHomeBtn")?.addEventListener("click", openPublicHome);
 
-  const syncLiveCustomerState = async () => {
-    if (document.hidden) return;
-    await loadMe();
-    if (state.activeBookingCode) {
-      await loadTracking(state.activeBookingCode, true);
+    document.getElementById("brandHomeLink")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (state.me.authenticated && state.me.role === "customer" && state.viewMode === "public") {
+        openPortal("dashboard");
+      } else {
+        openPublicHome();
+      }
+    });
+
+    document.getElementById("mobileSidebarToggle")?.addEventListener("click", () => {
+      document.getElementById("customerSidebar")?.classList.toggle("open");
+      document.getElementById("portalBackdrop")?.classList.toggle("open");
+    });
+    document.getElementById("portalBackdrop")?.addEventListener("click", closeMobileSidebar);
+
+    document.querySelectorAll(".mode-jump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues", serviceMode: btn.dataset.mode }));
+    });
+
+    document.querySelectorAll(".pub-veh-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.publicVehFilter = btn.dataset.veh;
+        document.querySelectorAll(".pub-veh-tab").forEach((b) => {
+          b.className = b === btn ? "btn btn-charcoal btn-sm pub-veh-tab" : "btn btn-secondary btn-sm pub-veh-tab";
+        });
+        renderPublicCatalog();
+      });
+    });
+
+    const trackForm = document.getElementById("publicTrackForm");
+    if (trackForm) {
+      trackForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const val = document.getElementById("publicTrackInput").value.trim();
+        const out = document.getElementById("publicTrackResult");
+        const isCode = /^MECH-\d+/i.test(val) || /^[A-Z]{2,6}-\d+/i.test(val);
+        const qs = isCode ? `code=${encodeURIComponent(val.toUpperCase())}` : `phone=${encodeURIComponent(val)}`;
+        try {
+          const res = await api(`/api/bookings/track?${qs}`);
+          const b = res.booking;
+          out.innerHTML = `
+            <div class="card-muted">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong class="mono">${esc(b.booking_code)}</strong>
+                ${statusBadge(b.status)}
+              </div>
+              <div style="font-size:13px;margin-top:6px;">${esc(b.issue_category)} · Repair: <strong>${esc(b.repair_status)}</strong> · Approved bill: <strong class="mono">${bdt(b.approved_total)}</strong></div>
+            </div>
+          `;
+        } catch (err) {
+          out.innerHTML = `<div class="alert alert-red" style="margin:0;">${esc(err.message)}</div>`;
+        }
+      };
     }
-  };
+  }
 
-  window.addEventListener("focus", syncLiveCustomerState);
-  setInterval(syncLiveCustomerState, 6000);
+  async function init() {
+    bindGlobalEvents();
+    await Promise.all([loadCatalogAndAds(), loadPublicReviews(), loadMe()]);
 
-  initData();
-});
+    // Restore wizard draft if returning from /login?next=/?resume_booking=1
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("resume_booking") === "1") {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem("mech_wizard_draft") || "null");
+        if (saved && typeof saved === "object") {
+          Object.assign(state.wizard, saved);
+          state.wizard.clientRequestId = newClientRequestId();
+        }
+      } catch (_) {}
+      openPortal("book");
+    } else if (state.me.authenticated && state.me.role === "customer") {
+      openPortal(state.me.active_booking ? "active" : "dashboard");
+    }
+
+    setInterval(pollCustomerUpdates, 5000);
+  }
+
+  init();
+})();

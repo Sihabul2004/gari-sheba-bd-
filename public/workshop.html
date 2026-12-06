@@ -3,172 +3,55 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Workshop Partner Portal — Mech</title>
+  <title>Workshop Portal — MECH</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261207" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+
   <header class="navbar">
-    <div class="container nav-inner">
-      <a href="/" class="brand">
-        <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
-        <div>
-          <div style="line-height:1.1;">Mech Workshop</div>
-          <div id="wsHeaderName" style="font-size:11.5px; color:var(--muted); font-weight:600;">Loading workshop...</div>
-        </div>
-      </a>
+    <div class="container nav-inner" style="max-width:1600px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" class="mobile-menu-btn" id="wsMenuBtn" aria-label="Toggle workshop menu">
+          <svg class="icon icon-18" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <a href="/workshop" class="brand">
+          <img src="/logo.jpg" alt="MECH" class="brand-logo" />
+          <div>
+            <span>MECH Workshop</span>
+            <span class="brand-sub bn-text" id="wsHeaderShopName">পার্টনার ওয়ার্কশপ পোর্টাল</span>
+          </div>
+        </a>
+      </div>
+
       <div class="nav-actions">
-        <button id="wsLangBtn" class="btn btn-outline btn-sm" type="button">বাংলা</button>
-        <button id="refreshWsBtn" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
-        <a href="/" class="btn btn-dark btn-sm">Customer Site</a>
-        <button id="logoutBtn" class="btn btn-sm" style="background:rgba(220,38,38,0.12);color:#dc2626;border:1px solid rgba(220,38,38,0.28);" type="button">⏻ Logout</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="wsOnlineToggleBtn">Checking status...</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="wsRefreshBtn">Refresh</button>
+        <button type="button" class="btn btn-outline btn-sm" id="wsLogoutBtn">Sign out</button>
       </div>
     </div>
   </header>
 
-  <main class="container" style="padding-top: 22px; padding-bottom: 50px;">
-    <div id="wsToast" class="notice-box notice-success" style="display:none;"></div>
-    <div id="wsVerifyNotice" class="notice-box notice-warn" style="display:none;"></div>
+  <div class="sidebar-backdrop" id="wsBackdrop"></div>
 
-    <!-- Online Toggle & 25 km Radar Banner -->
-    <div class="workshop-status-banner" id="wsStatusBanner">
-      <div>
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:18px; font-weight:800;">
-          <span class="radar-dot offline" id="radarDot"></span>
-          <span id="wsStatusTitle">Offline</span>
-          <span class="badge badge-pending" id="wsVerBadge">UNVERIFIED</span>
-        </div>
-        <div id="wsStatusSub" style="font-size:13.5px; color:var(--muted); margin-top:4px;">
-          Go online to scan for nearby Bike &amp; Car requests within <strong>25 km</strong>.
-        </div>
-        <div id="wsGpsCoords" style="font-size:12px; color:var(--muted); margin-top:4px;"></div>
-      </div>
+  <div class="portal-shell">
+    <aside class="portal-sidebar" id="wsSidebar">
+      <div class="sidebar-group-label">Workshop operations · ওয়ার্কশপ মেনু</div>
+      <nav class="sidebar-nav" id="wsSidebarNav">
+        <!-- 6 Workshop sections populated by workshop.js -->
+      </nav>
+    </aside>
 
-      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-        <button type="button" class="btn btn-outline btn-sm" id="updateGpsBtn">📍 Update Device GPS</button>
-        <button type="button" class="btn btn-primary btn-lg" id="toggleOnlineBtn">Go Online (25 km Radar)</button>
-      </div>
-    </div>
-
-    <!-- Sub-Tabs for Clean Mobile & Desktop Organization -->
-    <div class="chip-grid" style="margin-bottom:20px;" id="wsTabs">
-      <button type="button" class="chip active" data-wtab="nearby">📡 Nearby Requests (<span id="nearbyCountNum">0</span>)</button>
-      <button type="button" class="chip" data-wtab="jobs">🔧 Active &amp; Past Jobs (<span id="jobsCountNum">0</span>)</button>
-      <button type="button" class="chip" data-wtab="techs">👷 Technicians (<span id="techsCountNum">0</span>)</button>
-      <button type="button" class="chip" data-wtab="earnings">💳 Earnings &amp; Settlements</button>
-    </div>
-
-    <!-- Tab 1: Nearby Requests -->
-    <section id="wsTabNearby">
-      <div id="nearbyRequestsList" class="shop-grid"></div>
-    </section>
-
-    <!-- Tab 2: Jobs -->
-    <section id="wsTabJobs" style="display:none;">
-      <div id="activeJobsList" style="display:grid; gap:16px;"></div>
-    </section>
-
-    <!-- Tab 3: Technicians Management -->
-    <section id="wsTabTechs" style="display:none;">
-      <div class="card" style="margin-bottom:18px;">
-        <h3 style="margin:0 0 6px;">Add Workshop Technician (Restricted Sub-Account)</h3>
-        <p style="margin:0 0 14px; font-size:13px; color:var(--muted);">Technicians can log in at <code>/login</code> to access their Bangla-friendly field panel (<code>/technician</code>) showing only jobs assigned to them.</p>
-        <form id="addTechForm">
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Technician Name</label>
-              <input type="text" id="tName" required placeholder="e.g., Rashed Mia" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Mobile Number</label>
-              <input type="tel" id="tPhone" required placeholder="017XX-XXXXXX" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Login Username</label>
-              <input type="text" id="tUser" required placeholder="e.g., tech3" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Password (min 6 chars)</label>
-              <input type="text" id="tPass" required placeholder="mech123" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Skills / Expertise</label>
-              <input type="text" id="tSkills" placeholder="e.g., Jumpstart, Puncture, Engine" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Vehicle Types</label>
-              <select id="tVehicles">
-                <option value="car,bike">Cars &amp; Bikes</option>
-                <option value="car">Cars Only</option>
-                <option value="bike">Bikes Only</option>
-              </select>
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-sm">+ Create Technician Account</button>
-        </form>
-      </div>
-      <div class="shop-grid" id="techsList"></div>
-    </section>
-
-    <!-- Tab 4: Earnings & Settlements -->
-    <section id="wsTabEarnings" style="display:none;">
-      <div class="card">
-        <h3 style="margin:0 0 10px;">Workshop Earnings &amp; Settlement History</h3>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Booking</th>
-                <th>Gross Bill</th>
-                <th>Platform Cut</th>
-                <th>Net Shop Payout</th>
-                <th>Status</th>
-                <th>Reference</th>
-              </tr>
-            </thead>
-            <tbody id="wsSettlementsBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Incoming Request Pop-Up -->
-  <div class="modal-backdrop" id="incomingPopupModal">
-    <div class="modal-panel" style="max-width: 560px;">
-      <div class="modal-header">
-        <div>
-          <span class="badge badge-pending" style="margin-bottom:6px;">🚨 NEW MECHANIC REQUEST NEARBY</span>
-          <h2 style="margin:0; font-size:21px;" id="popupTitle">MECH-1003</h2>
-          <div style="font-size:13px; color:var(--muted);" id="popupDistance">1.8 km away</div>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" id="closePopupBtn">Dismiss</button>
-      </div>
-      <div id="popupBody"></div>
-    </div>
+    <main class="portal-main" id="wsMain">
+      <div class="card"><p class="card-sub">Loading workshop portal...</p></div>
+    </main>
   </div>
 
-  <!-- Details Modal -->
-  <div class="modal-backdrop" id="detailsModal">
-    <div class="modal-panel" style="max-width: 640px;">
-      <div class="modal-header">
-        <div>
-          <h2 style="margin:0; font-size:20px;" id="detailsTitle">Request Details</h2>
-          <div style="font-size:13px; color:var(--muted);" id="detailsSub"></div>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" id="closeDetailsBtn">✕ Close</button>
-      </div>
-      <div id="detailsBody"></div>
-    </div>
-  </div>
+  <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
 
-  <script src="/workshop.js?v=20261207"></script>
+  <script src="/workshop.js"></script>
 </body>
 </html>

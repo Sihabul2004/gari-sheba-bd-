@@ -1,768 +1,1279 @@
-let wsState = {
-  lang: "en",
-  shop: null,
-  nearby: [],
-  activeJobs: [],
-  technicians: [],
-  settlements: [],
-  activeTab: "nearby",
-  seenPopupCodes: new Set(),
-  lastJobsSig: "",
-  drafts: {},
-};
+/* MECH Partner Workshop Portal (workshop.js) — Simple, Bangla-Friendly, 6 Sections */
+(function () {
+  "use strict";
 
-const el = (id) => document.getElementById(id);
+  const WS_SECTIONS = [
+    { id: "dashboard", label: "Dashboard · ড্যাশবোর্ড" },
+    { id: "requests", label: "New requests · নতুন কাজ" },
+    { id: "active", label: "Active jobs · চলমান কাজ" },
+    { id: "quotations", label: "Quotations · কোটেশন" },
+    { id: "history", label: "Work history · সম্পন্ন কাজ" },
+    { id: "earnings", label: "Earnings · আয় ও হিসাব" },
+  ];
 
-function badgeClass(st) {
-  return `badge badge-${st || "pending"}`;
-}
-
-function getCsrf() {
-  const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
-function showToast(msg, isError = false) {
-  const box = el("wsToast");
-  box.textContent = msg;
-  box.className = "notice-box " + (isError ? "notice-warn" : "notice-success");
-  box.style.display = "block";
-  setTimeout(() => (box.style.display = "none"), 4800);
-}
-
-async function wsFetch(url, opts = {}) {
-  const headers = { ...(opts.headers || {}) };
-  if (opts.method && opts.method !== "GET") {
-    headers["X-CSRF-Token"] = getCsrf();
-  }
-  const res = await fetch(url, { credentials: "same-origin", ...opts, headers });
-  if (res.status === 401 || res.status === 403) {
-    window.location.href = "/login";
-    return null;
-  }
-  return res;
-}
-
-function playBeep() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = 880;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    setTimeout(() => {
-      osc.stop();
-      ctx.close();
-    }, 200);
-  } catch (_) {}
-}
-
-function getDeviceCoords() {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }),
-      () => resolve(null),
-      { timeout: 5000 }
-    );
-  });
-}
-
-function saveJobDraftsFromDom() {
-  wsState.activeJobs.forEach((b) => {
-    const code = b.booking_code;
-    const pEl = el(`wsParts-${code}`);
-    if (!pEl) return;
-    wsState.drafts[code] = {
-      parts: pEl.value,
-      labor: el(`wsLabor-${code}`)?.value ?? "",
-      insp: el(`wsInsp-${code}`)?.value ?? "",
-      other: el(`wsOther-${code}`)?.value ?? "",
-      reason: el(`wsReason-${code}`)?.value ?? "",
-      otp: el(`wsOtp-${code}`)?.value ?? "",
-      techId: el(`wsTechSel-${code}`)?.value ?? "",
-      dirty: Boolean(pEl.dataset.dirty === "1"),
-    };
-  });
-}
-
-function hasActiveJobInteraction() {
-  const container = el("activeJobsList");
-  if (!container) return false;
-  if (document.activeElement && container.contains(document.activeElement)) return true;
-  const fileInputs = container.querySelectorAll('input[type="file"]');
-  for (const fi of fileInputs) {
-    if (fi.files && fi.files.length > 0) return true;
-  }
-  return false;
-}
-
-window.markQuoteDirty = function (code) {
-  const pEl = el(`wsParts-${code}`);
-  if (pEl) pEl.dataset.dirty = "1";
-  updateWsQuotePreview(code);
-};
-
-window.updateWsQuotePreview = function (code) {
-  const b = wsState.activeJobs.find((x) => x.booking_code === code);
-  if (!b) return;
-  const vf = Number(b.visit_fee || 0);
-  const pc = Math.max(0, Number(el(`wsParts-${code}`)?.value || 0));
-  const lc = Math.max(0, Number(el(`wsLabor-${code}`)?.value || 0));
-  const ic = Math.max(0, Number(el(`wsInsp-${code}`)?.value || 0));
-  const oc = Math.max(0, Number(el(`wsOther-${code}`)?.value || 0));
-  const disc = Number(b.membership_discount || 0) + Number(b.voucher_discount || 0);
-  const est = Math.max(0, vf + pc + lc + ic + oc - disc);
-  const prevNode = el(`wsPreviewTotal-${code}`);
-  if (prevNode) prevNode.textContent = `৳${est}`;
-};
-
-function renderBanner() {
-  const s = wsState.shop;
-  if (!s) return;
-  const bn = wsState.lang === "bn";
-  el("wsHeaderName").textContent = `${s.shop_name} • ${s.zone.toUpperCase()}`;
-  el("wsVerBadge").textContent = s.verification_status;
-  el("wsVerBadge").className = `badge ${s.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}`;
-
-  if (s.is_suspended) {
-    el("wsVerifyNotice").style.display = "block";
-    el("wsVerifyNotice").textContent = "⚠️ Your workshop is currently SUSPENDED by Admin. You cannot accept new requests.";
-  } else if (s.verification_status !== "VERIFIED") {
-    el("wsVerifyNotice").style.display = "block";
-    el("wsVerifyNotice").textContent = `Verification status: ${s.verification_status}. Admin review is required for the Verified badge.`;
-  } else {
-    el("wsVerifyNotice").style.display = "none";
-  }
-
-  const online = Boolean(s.is_online);
-  el("wsStatusBanner").classList.toggle("ws-online", online);
-  el("radarDot").classList.toggle("offline", !online);
-  el("wsStatusTitle").textContent = online
-    ? bn ? "অনলাইন — ২৫ কিমি রেডিয়াসে রিকোয়েস্ট খুঁজছে" : "Online — Scanning 25 km Radius"
-    : bn ? "অফলাইন — নতুন রিকোয়েস্ট বন্ধ" : "Offline — Not Receiving Requests";
-  el("wsGpsCoords").textContent = s.lat != null ? `📍 GPS: ${Number(s.lat).toFixed(4)}, ${Number(s.lng).toFixed(4)}` : "";
-
-  const btn = el("toggleOnlineBtn");
-  btn.textContent = online ? (bn ? "অফলাইন হোন" : "Go Offline") : (bn ? "অনলাইন হোন (২৫ কিমি)" : "Go Online (25 km Radar)");
-  btn.className = online ? "btn btn-outline btn-lg" : "btn btn-primary btn-lg";
-}
-
-function renderNearby() {
-  const list = wsState.nearby;
-  el("nearbyCountNum").textContent = String(list.length);
-
-  if (!wsState.shop?.is_online) {
-    el("nearbyRequestsList").innerHTML = `<div class="card-compact" style="grid-column:1/-1; text-align:center; color:var(--muted); padding:26px;">Go Online above to search for requests within 25 km.</div>`;
-    return;
-  }
-  if (!list.length) {
-    el("nearbyRequestsList").innerHTML = `<div class="card-compact" style="grid-column:1/-1; text-align:center; color:var(--muted); padding:26px;">Scanning 25 km radius... No pending requests right now.</div>`;
-    return;
-  }
-
-  el("nearbyRequestsList").innerHTML = list
-    .map(
-      (b) => `
-      <div class="card-compact" style="border: 1.5px solid var(--primary-border);">
-        <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
-          <div>
-            <strong>${b.booking_code}</strong>
-            <div style="font-size:12px; color:var(--primary); font-weight:700;">📡 ${b.distance_km ?? "?"} km away</div>
-          </div>
-          <span class="badge badge-confirmed">${b.service_mode.replace("_", " ").toUpperCase()}</span>
-        </div>
-        <div style="margin:10px 0; font-size:13.5px;">
-          <div><strong>${b.vehicle_type.toUpperCase()}</strong>${b.vehicle_model ? ` • ${b.vehicle_model}` : ""}</div>
-          <div style="font-weight:600;">${b.issue_category}</div>
-          <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">📍 ${b.address_text}</div>
-          <div style="font-size:13px; margin-top:6px;">Initial Est.: <strong>৳${b.total_bill}</strong></div>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="openDetailsModal('${b.booking_code}')">Details &amp; Phone</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="acceptBooking('${b.booking_code}')">✓ Accept</button>
-          <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="rejectBooking('${b.booking_code}')">Decline</button>
-        </div>
-      </div>`
-    )
-    .join("");
-}
-
-function checkPopups() {
-  if (!wsState.shop?.is_online || !wsState.nearby.length) return;
-  const fresh = wsState.nearby.find((b) => !wsState.seenPopupCodes.has(b.booking_code));
-  if (!fresh) return;
-  wsState.seenPopupCodes.add(fresh.booking_code);
-  playBeep();
-  el("popupTitle").textContent = `${fresh.booking_code} — ${fresh.issue_category}`;
-  el("popupDistance").textContent = `📡 ${fresh.distance_km ?? "?"} km away • ${fresh.service_mode.toUpperCase()} • ${fresh.vehicle_type.toUpperCase()}`;
-  el("popupBody").innerHTML = `
-    <div class="card-compact" style="background:var(--bg); margin-bottom:14px;">
-      <div><strong>Customer:</strong> ${fresh.customer_name}</div>
-      <div style="margin:4px 0;"><strong>Phone:</strong> <a href="tel:${fresh.customer_phone}" style="color:var(--blue); font-weight:700;">📞 ${fresh.customer_phone}</a></div>
-      <div><strong>Location:</strong> ${fresh.address_text}</div>
-      <div style="margin-top:6px;"><strong>Initial Estimate:</strong> ৳${fresh.total_bill}</div>
-    </div>
-    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-      <button type="button" class="btn btn-outline" onclick="el('incomingPopupModal').classList.remove('open'); openDetailsModal('${fresh.booking_code}')">Details</button>
-      <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="rejectBooking('${fresh.booking_code}', true)">Decline</button>
-      <button type="button" class="btn btn-primary" onclick="acceptBooking('${fresh.booking_code}', true)">✓ Accept Job</button>
-    </div>`;
-  el("incomingPopupModal").classList.add("open");
-}
-
-window.openDetailsModal = function (code) {
-  const b = wsState.nearby.find((x) => x.booking_code === code) || wsState.activeJobs.find((x) => x.booking_code === code);
-  if (!b) return;
-  el("detailsTitle").textContent = `${b.booking_code} — ${b.issue_category}`;
-  el("detailsSub").textContent = `${b.zone.toUpperCase()} • ${b.status} • ${b.distance_km != null ? b.distance_km + " km away" : ""}`;
-  el("detailsBody").innerHTML = `
-    <div class="card-compact" style="background:var(--bg); margin-bottom:14px;">
-      <div><strong>Customer:</strong> ${b.customer_name}</div>
-      <div style="margin:6px 0;"><a href="tel:${b.customer_phone}" class="btn btn-primary btn-sm">📞 Call ${b.customer_phone}</a></div>
-      <div><strong>Vehicle:</strong> ${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}</div>
-      <div><strong>Address:</strong> ${b.address_text} ${b.landmark ? `(${b.landmark})` : ""}</div>
-      ${b.maps_url ? `<div style="margin-top:4px;"><a href="${b.maps_url}" target="_blank" style="color:var(--blue); font-weight:700;">🗺️ Open Google Maps Pin →</a></div>` : ""}
-      ${b.issue_notes ? `<div style="margin-top:6px;"><strong>Notes:</strong> ${b.issue_notes}</div>` : ""}
-    </div>
-    ${b.before_photo_path ? `<div style="margin-bottom:12px;"><img src="${b.before_photo_path}" style="max-width:220px;border-radius:10px;border:1px solid var(--border);" /></div>` : ""}
-  `;
-  el("detailsModal").classList.add("open");
-};
-
-window.acceptBooking = async function (code, fromPopup = false) {
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/accept`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  if (!res) return;
-  const d = await res.json();
-  if (!res.ok) return showToast(d.error || "Could not accept", true);
-  if (fromPopup) el("incomingPopupModal").classList.remove("open");
-  showToast(`Accepted ${code}! Assign a technician and inspect before confirming/updating bill.`);
-  switchWsTab("jobs");
-  wsState.lastJobsSig = "";
-  loadWorkshopData(false);
-};
-
-window.rejectBooking = async function (code, fromPopup = false) {
-  const reason = prompt("Reason for declining/releasing this job:", "Technician unavailable") || "Declined";
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/reject`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reason }),
-  });
-  if (!res) return;
-  if (fromPopup) el("incomingPopupModal").classList.remove("open");
-  showToast(`Declined ${code}.`);
-  wsState.lastJobsSig = "";
-  loadWorkshopData(false);
-};
-
-function compressImageFile(file) {
-  return new Promise((resolve) => {
-    if (!file) return resolve("");
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement("canvas");
-        const sc = Math.min(1, 900 / img.width);
-        c.width = Math.round(img.width * sc);
-        c.height = Math.round(img.height * sc);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/jpeg", 0.78));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function renderJobs(fromPoll = false) {
-  const jobs = wsState.activeJobs;
-  el("jobsCountNum").textContent = String(jobs.length);
-
-  const sig = JSON.stringify(
-    jobs.map((b) => [
-      b.booking_code,
-      b.status,
-      b.quote_status,
-      b.current_quote_version,
-      b.total_bill,
-      b.proposed_total,
-      b.pending_quotation?.status,
-      b.pending_quotation?.customer_note,
-      b.payment_status,
-      b.otp_verified,
-      b.assigned_technician_id,
-      b.inspection_findings,
-      b.additional_problems,
-      b.before_photo_path,
-      b.after_photo_path,
-    ])
-  ) + `|techs:${wsState.technicians.length}`;
-
-  // Never overwrite the DOM while the workshop user is typing or holding a file selection!
-  if (fromPoll && (sig === wsState.lastJobsSig || hasActiveJobInteraction())) {
-    return;
-  }
-  saveJobDraftsFromDom();
-  wsState.lastJobsSig = sig;
-
-  if (!jobs.length) {
-    el("activeJobsList").innerHTML = `<div class="card-compact" style="text-align:center; color:var(--muted); padding:28px;">No accepted jobs yet.</div>`;
-    return;
-  }
-
-  el("activeJobsList").innerHTML = jobs
-    .map((b) => {
-      const code = b.booking_code;
-      const pq = b.pending_quotation;
-      const draft = wsState.drafts[code] || {};
-      const selectedTech = draft.techId || b.assigned_technician_id || "";
-
-      const techOpts = [
-        `<option value="">-- Assign Technician --</option>`,
-        ...wsState.technicians.map(
-          (t) => `<option value="${t.id}" ${String(selectedTech) === String(t.id) ? "selected" : ""}>${t.name} (${t.verification_status})</option>`
-        ),
-      ].join("");
-
-      const qHistoryHtml = (b.quotation_versions || [])
-        .map(
-          (q) => `<div style="font-size:12px; padding:4px 0; border-bottom:1px dashed var(--border);">
-            <strong>V${q.version_num}</strong>: ৳${q.new_total}
-            <span class="${badgeClass(q.status)}">${q.status}</span> — <em>${q.reason}</em>
-            ${q.customer_consent_accepted ? `<span style="color:var(--teal); font-weight:700;">(✓ Customer Consent Confirmed)</span>` : ""}
-            ${q.customer_note ? `<div style="color:#1e40af; margin-top:2px;">💬 Customer Note: "${q.customer_note}"</div>` : ""}
-          </div>`
-        )
-        .join("");
-
-      const qBlocked = b.quote_status === "PENDING_CUSTOMER" || b.quote_status === "REJECTED" || b.quote_status === "CLARIFICATION_REQUESTED";
-      const isClosed = ["COMPLETED", "CANCELLED", "REJECTED", "REFUNDED"].includes(b.status) || ["PENDING_VERIFICATION", "VERIFIED"].includes(b.payment_status);
-
-      const initParts = draft.dirty ? draft.parts : pq ? pq.parts_cost : b.parts_cost;
-      const initLabor = draft.dirty ? draft.labor : pq ? pq.labor_cost : b.labor_cost;
-      const initInsp = draft.dirty ? draft.insp : pq ? pq.inspection_charge || 0 : b.inspection_charge || 0;
-      const initOther = draft.dirty ? draft.other : pq ? pq.other_charges || 0 : b.other_charges || 0;
-      const initReason = draft.dirty ? draft.reason : "";
-
-      const previewTotal = Math.max(
-        0,
-        Number(b.visit_fee || 0) +
-          Number(initParts || 0) +
-          Number(initLabor || 0) +
-          Number(initInsp || 0) +
-          Number(initOther || 0) -
-          Number(b.membership_discount || 0) -
-          Number(b.voucher_discount || 0)
-      );
-
-      const techFindingsHtml =
-        b.inspection_findings || b.additional_problems
-          ? `<div class="notice-box notice-info" style="margin-bottom:12px;">
-              <strong>👷 Technician Field Inspection Report:</strong><br/>
-              ${b.inspection_findings ? `<div>Findings: <strong>${b.inspection_findings}</strong></div>` : ""}
-              ${b.additional_problems ? `<div>Extra Issues Found: <strong>${b.additional_problems}</strong></div>` : ""}
-            </div>`
-          : "";
-
-      const pendingBannerHtml = pq
-        ? `<div class="notice-box notice-warn" style="margin-bottom:12px;">
-            ⏳ <strong>Awaiting Customer Updated Consent (V${pq.version_num}: ৳${pq.new_total}):</strong>
-            Sent to customer with reason <em>"${pq.reason}"</em>. Repair &amp; completion stay paused until customer confirms consent.
-            ${pq.customer_note ? `<div style="margin-top:4px; color:#1e40af; font-weight:700;">💬 Customer Clarification Question: "${pq.customer_note}" — You can send an updated quotation below with full details.</div>` : ""}
-          </div>`
-        : b.quote_status === "REJECTED"
-          ? `<div class="notice-box notice-warn" style="margin-bottom:12px;">
-              ⚠️ Customer rejected Quotation V${b.current_quote_version}. Active approved bill remains <strong>৳${b.total_bill}</strong>. Discuss with customer and submit a revised quotation below.
-            </div>`
-          : "";
-
-      return `
-      <div class="card-compact">
-        <div style="display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:14px;">
-          <div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <strong style="font-size:18px;">${code}</strong>
-              <span class="${badgeClass(b.status)}">${b.status}</span>
-              <span class="${badgeClass(b.quote_status)}">Quote V${b.current_quote_version}: ${b.quote_status}</span>
-            </div>
-            <div style="font-size:13.5px; margin-top:4px;">
-              <strong>${b.customer_name}</strong> • <a href="tel:${b.customer_phone}" style="color:var(--blue); font-weight:700;">📞 ${b.customer_phone}</a> • ${b.vehicle_type.toUpperCase()} ${b.vehicle_model || ""}
-            </div>
-            <div style="font-size:12.5px; color:var(--muted);">${b.issue_category} • 📍 ${b.address_text}</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="font-size:12px; color:var(--muted);">Approved Bill</div>
-            <div style="font-size:22px; font-weight:800; color:var(--primary);">৳${b.total_bill}</div>
-            ${pq ? `<div style="font-size:12.5px; font-weight:700; color:#c2410c;">Pending V${pq.version_num}: ৳${pq.new_total}</div>` : ""}
-            <span class="${badgeClass(b.payment_status)}">Payment: ${b.payment_status}</span>
-          </div>
-        </div>
-
-        ${techFindingsHtml}
-        ${pendingBannerHtml}
-
-        <!-- Technician Assignment & Progress -->
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:10px; background:var(--bg); border-radius:10px;">
-          <select id="wsTechSel-${code}" style="width:auto; min-width:200px; padding:7px 10px;">${techOpts}</select>
-          <button type="button" class="btn btn-dark btn-sm" onclick="assignTech('${code}')">Assign Tech</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="setJobStatus('${code}','EN_ROUTE')">En Route</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="setJobStatus('${code}','ARRIVED')">Arrived</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="setJobStatus('${code}','INSPECTION_IN_PROGRESS')">Inspecting</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="setJobStatus('${code}','REPAIR_IN_PROGRESS')" ${qBlocked ? 'disabled title="Customer must approve pending quotation first"' : ""}>Start Repair</button>
-        </div>
-
-        <div class="form-row">
-          <!-- Revised Quotation Builder -->
-          <div style="background:var(--bg); padding:14px; border-radius:12px; border:1px solid var(--border);">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-              <div style="font-weight:700; font-size:13.5px;">📝 Update Billing / Quotation (V${Number(b.current_quote_version) + 1})</div>
-              <div style="font-size:12px; color:var(--muted);">Visit Fee: ৳${b.visit_fee}</div>
-            </div>
-            <div class="form-row">
-              <div class="form-group" style="margin-bottom:8px;">
-                <label class="form-label">Parts Cost (৳)</label>
-                <input type="number" id="wsParts-${code}" data-dirty="${draft.dirty ? "1" : "0"}" value="${initParts}" min="0" oninput="markQuoteDirty('${code}')" ${isClosed ? "disabled" : ""} />
-              </div>
-              <div class="form-group" style="margin-bottom:8px;">
-                <label class="form-label">Labor Cost (৳)</label>
-                <input type="number" id="wsLabor-${code}" value="${initLabor}" min="0" oninput="markQuoteDirty('${code}')" ${isClosed ? "disabled" : ""} />
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group" style="margin-bottom:8px;">
-                <label class="form-label">Inspection Charge (৳)</label>
-                <input type="number" id="wsInsp-${code}" value="${initInsp}" min="0" oninput="markQuoteDirty('${code}')" ${isClosed ? "disabled" : ""} />
-              </div>
-              <div class="form-group" style="margin-bottom:8px;">
-                <label class="form-label">Other Charges (৳)</label>
-                <input type="number" id="wsOther-${code}" value="${initOther}" min="0" oninput="markQuoteDirty('${code}')" ${isClosed ? "disabled" : ""} />
-              </div>
-            </div>
-            <div class="form-group" style="margin-bottom:8px;">
-              <label class="form-label">Reason / Condition Details for Customer Consent *</label>
-              <input type="text" id="wsReason-${code}" value="${initReason.replace(/"/g, "&quot;")}" oninput="markQuoteDirty('${code}')" placeholder="Explain exact parts/repair needed after inspection..." ${isClosed ? "disabled" : ""} />
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; background:#fff; padding:8px 10px; border-radius:8px; border:1px solid var(--border); margin-bottom:10px; font-size:13px;">
-              <span>Proposed Customer Total (incl. visit &amp; discounts):</span>
-              <strong id="wsPreviewTotal-${code}" style="font-size:16px; color:var(--primary);">৳${previewTotal}</strong>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="submitRevisedQuote('${code}')" ${isClosed ? "disabled" : ""}>Send Updated Bill for Customer Consent</button>
-              ${
-                b.quote_status === "ESTIMATE" && !isClosed
-                  ? `<button type="button" class="btn btn-outline btn-sm" onclick="confirmInitialEstimate('${code}')">✓ Confirm Estimate (৳${b.total_bill} — No Extra)</button>`
-                  : ""
-              }
-            </div>
-            <div style="margin-top:10px;">${qHistoryHtml}</div>
-          </div>
-
-          <!-- Photos & OTP Completion -->
-          <div style="background:var(--bg); padding:14px; border-radius:12px; border:1px solid var(--border);">
-            <div style="font-weight:700; font-size:13.5px; margin-bottom:10px;">📸 Before &amp; After Photos + Customer OTP</div>
-            <div class="photo-compare-grid" style="margin-top:0; margin-bottom:10px;">
-              <div class="photo-compare-card" style="background:#fff;">
-                <div style="font-size:11px; font-weight:700;">BEFORE PHOTO</div>
-                <input type="file" accept="image/*" id="wsBef-${code}" style="font-size:11px; width:100%;" />
-                ${b.before_photo_path ? `<img src="${b.before_photo_path}" />` : ""}
-              </div>
-              <div class="photo-compare-card" style="background:#fff;">
-                <div style="font-size:11px; font-weight:700;">AFTER PHOTO</div>
-                <input type="file" accept="image/*" id="wsAft-${code}" style="font-size:11px; width:100%;" />
-                ${b.after_photo_path ? `<img src="${b.after_photo_path}" />` : ""}
-              </div>
-            </div>
-            <button type="button" class="btn btn-dark btn-sm" onclick="uploadWsPhotos('${code}')">Upload Photos</button>
-
-            ${
-              !b.otp_verified && b.status !== "COMPLETED"
-                ? `<div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
-                    <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Ask Customer for 4-Digit OTP to Submit Completion:</div>
-                    <div style="display:flex; gap:8px;">
-                      <input type="text" maxlength="4" id="wsOtp-${code}" value="${(draft.otp || "").replace(/"/g, "&quot;")}" placeholder="4-digit OTP" style="max-width:130px; padding:7px 10px;" ${qBlocked ? "disabled" : ""} />
-                      <button type="button" class="btn btn-primary btn-sm" onclick="submitCompletionOtp('${code}')" ${qBlocked ? "disabled" : ""}>Submit Completion</button>
-                    </div>
-                  </div>`
-                : `<div class="notice-box notice-success" style="margin-top:10px; margin-bottom:0;">✓ OTP Verified (${b.status})</div>`
-            }
-          </div>
-        </div>
-      </div>`;
-    })
-    .join("");
-}
-
-window.assignTech = async function (code) {
-  const tid = Number(el(`wsTechSel-${code}`).value || 0);
-  if (!tid) return showToast("Select a technician first.", true);
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/assign-technician`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ technician_id: tid }),
-  });
-  if (res && res.ok) {
-    showToast(`Assigned technician to ${code}`);
-    wsState.lastJobsSig = "";
-    loadWorkshopData(false);
-  }
-};
-
-window.setJobStatus = async function (code, status) {
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status }),
-  });
-  if (!res) return;
-  const d = await res.json();
-  if (!res.ok) return showToast(d.error || "Update failed", true);
-  showToast(`Status updated to ${status}`);
-  wsState.lastJobsSig = "";
-  loadWorkshopData(false);
-};
-
-window.confirmInitialEstimate = async function (code) {
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/confirm-estimate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
-  if (!res) return;
-  const d = await res.json();
-  if (!res.ok) return showToast(d.error || "Failed to confirm estimate", true);
-  delete wsState.drafts[code];
-  wsState.lastJobsSig = "";
-  showToast(`Confirmed initial estimate for ${code} — ready for repair!`);
-  loadWorkshopData(false);
-};
-
-window.submitRevisedQuote = async function (code) {
-  const reasonEl = el(`wsReason-${code}`);
-  const reason = (reasonEl?.value || "").trim();
-  if (!reason) {
-    if (reasonEl) reasonEl.focus();
-    return showToast("Please enter the mandatory reason explaining why the billing amount changed.", true);
-  }
-  const res = await wsFetch(`/api/workshop/bookings/${encodeURIComponent(code)}/quotations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      parts_cost: Number(el(`wsParts-${code}`).value || 0),
-      labor_cost: Number(el(`wsLabor-${code}`).value || 0),
-      inspection_charge: Number(el(`wsInsp-${code}`).value || 0),
-      other_charges: Number(el(`wsOther-${code}`).value || 0),
-      reason,
-    }),
-  });
-  if (!res) return;
-  const d = await res.json();
-  if (!res.ok) return showToast(d.error || "Failed to send updated quotation", true);
-  delete wsState.drafts[code];
-  wsState.lastJobsSig = "";
-  const pq = d.booking?.pending_quotation;
-  showToast(`✓ Sent Quotation V${pq?.version_num || ""} (৳${pq?.new_total ?? ""}) for ${code} — Customer & Admin views updated and awaiting Customer Consent!`);
-  loadWorkshopData(false);
-};
-
-window.uploadWsPhotos = async function (code) {
-  const f1 = el(`wsBef-${code}`).files?.[0];
-  const f2 = el(`wsAft-${code}`).files?.[0];
-  if (!f1 && !f2) return showToast("Select Before or After photo first.", true);
-  if (f1) {
-    const p1 = await compressImageFile(f1);
-    const r = await wsFetch(`/api/bookings/${encodeURIComponent(code)}/photos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ photo_type: "BEFORE_SERVICE", photo_data: p1 }),
-    });
-    if (r && !r.ok) return showToast((await r.json()).error, true);
-  }
-  if (f2) {
-    const p2 = await compressImageFile(f2);
-    const r = await wsFetch(`/api/bookings/${encodeURIComponent(code)}/photos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ photo_type: "AFTER_SERVICE", photo_data: p2 }),
-    });
-    if (r && !r.ok) return showToast((await r.json()).error, true);
-  }
-  showToast("Photos uploaded securely!");
-  wsState.lastJobsSig = "";
-  loadWorkshopData(false);
-};
-
-window.submitCompletionOtp = async function (code) {
-  const otp = el(`wsOtp-${code}`).value.trim();
-  const res = await wsFetch(`/api/bookings/${encodeURIComponent(code)}/submit-completion`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ otp }),
-  });
-  if (!res) return;
-  const d = await res.json();
-  if (!res.ok) return showToast(d.error || "OTP verification failed", true);
-  delete wsState.drafts[code];
-  wsState.lastJobsSig = "";
-  showToast(`Completion submitted for ${code}! Customer can now submit payment.`);
-  loadWorkshopData(false);
-};
-
-function renderTechs() {
-  el("techsCountNum").textContent = String(wsState.technicians.length);
-  el("techsList").innerHTML = wsState.technicians.length
-    ? wsState.technicians
-        .map(
-          (t) => `
-          <div class="card-compact">
-            <div style="display:flex; justify-content:space-between; align-items:start;">
-              <strong>${t.name}</strong>
-              <span class="badge ${t.verification_status === "VERIFIED" ? "badge-completed" : "badge-pending"}">${t.verification_status}</span>
-            </div>
-            <div style="font-size:13px; margin-top:6px;">📞 ${t.phone} • ${t.vehicle_types}</div>
-            <div style="font-size:12.5px; color:var(--muted);">Skills: ${t.skills || "-"} • Completed: ${t.completed_jobs}</div>
-          </div>`
-        )
-        .join("")
-    : `<div class="card-compact" style="grid-column:1/-1; color:var(--muted);">No technicians added yet.</div>`;
-}
-
-function renderSettlements() {
-  const tb = el("wsSettlementsBody");
-  if (!wsState.settlements.length) {
-    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">No verified settlement records yet.</td></tr>`;
-    return;
-  }
-  tb.innerHTML = wsState.settlements
-    .map(
-      (st) => `
-      <tr>
-        <td><strong>${st.booking_code}</strong></td>
-        <td>৳${st.gross_amount}</td>
-        <td>৳${st.platform_commission}</td>
-        <td><strong>৳${st.net_shop_payout}</strong></td>
-        <td><span class="badge ${st.status === "SETTLED" ? "badge-completed" : "badge-pending"}">${st.status}</span></td>
-        <td>${st.payout_reference || "-"}</td>
-      </tr>`
-    )
-    .join("");
-}
-
-function switchWsTab(tab) {
-  wsState.activeTab = tab;
-  el("wsTabNearby").style.display = tab === "nearby" ? "block" : "none";
-  el("wsTabJobs").style.display = tab === "jobs" ? "block" : "none";
-  el("wsTabTechs").style.display = tab === "techs" ? "block" : "none";
-  el("wsTabEarnings").style.display = tab === "earnings" ? "block" : "none";
-  document.querySelectorAll("#wsTabs .chip").forEach((c) => c.classList.toggle("active", c.getAttribute("data-wtab") === tab));
-}
-
-async function toggleOnline() {
-  if (!wsState.shop) return;
-  const target = !Boolean(wsState.shop.is_online);
-  const coords = target ? await getDeviceCoords() : null;
-  const payload = { is_online: target, ...(coords || {}) };
-  const res = await wsFetch("/api/workshop/status", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (res && res.ok) {
-    wsState.shop = (await res.json()).shop;
-    showToast(target ? "Workshop ONLINE — scanning 25 km radius!" : "Workshop OFFLINE.");
-    loadWorkshopData(false);
-  }
-}
-
-async function updateDeviceGps() {
-  const coords = await getDeviceCoords();
-  if (!coords) return showToast("GPS unavailable on this device.", true);
-  const res = await wsFetch("/api/workshop/status", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_online: Boolean(wsState.shop?.is_online), ...coords }),
-  });
-  if (res && res.ok) {
-    showToast(`GPS updated (${coords.lat}, ${coords.lng})`);
-    loadWorkshopData(false);
-  }
-}
-
-async function loadWorkshopData(fromPoll = false) {
-  if (fromPoll && document.hidden) return;
-  const res = await wsFetch("/api/workshop/requests");
-  if (!res) return;
-  const d = await res.json();
-  wsState.shop = d.shop;
-  wsState.nearby = d.nearby_requests || [];
-  wsState.activeJobs = d.active_jobs || [];
-  wsState.technicians = d.technicians || [];
-  wsState.settlements = d.settlements || [];
-  renderBanner();
-  renderNearby();
-  renderJobs(fromPoll);
-  renderTechs();
-  renderSettlements();
-  checkPopups();
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("#wsTabs .chip").forEach((c) => {
-    c.onclick = () => switchWsTab(c.getAttribute("data-wtab"));
-  });
-  el("wsLangBtn").onclick = () => {
-    wsState.lang = wsState.lang === "en" ? "bn" : "en";
-    el("wsLangBtn").textContent = wsState.lang === "en" ? "বাংলা" : "English";
-    renderBanner();
-  };
-  el("toggleOnlineBtn").onclick = toggleOnline;
-  el("updateGpsBtn").onclick = updateDeviceGps;
-  el("refreshWsBtn").onclick = () => {
-    wsState.lastJobsSig = "";
-    loadWorkshopData(false);
-  };
-  el("closePopupBtn").onclick = () => el("incomingPopupModal").classList.remove("open");
-  el("closeDetailsBtn").onclick = () => el("detailsModal").classList.remove("open");
-  el("addTechForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const res = await wsFetch("/api/workshop/technicians", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: el("tName").value.trim(),
-        phone: el("tPhone").value.trim(),
-        username: el("tUser").value.trim(),
-        password: el("tPass").value.trim(),
-        skills: el("tSkills").value.trim(),
-        vehicle_types: el("tVehicles").value,
-      }),
-    });
-    if (!res) return;
-    const d = await res.json();
-    if (!res.ok) return showToast(d.error || "Failed creating technician", true);
-    el("addTechForm").reset();
-    showToast("Technician sub-account created! Pending Admin verification.");
-    wsState.lastJobsSig = "";
-    loadWorkshopData(false);
-  };
-  el("logoutBtn").onclick = async () => {
-    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-    window.location.href = "/login";
+  const state = {
+    csrfToken: "",
+    shop: null,
+    counts: { new_requests: 0, accepted_jobs: 0, active_repairs: 0, pending_quotations: 0, completed_jobs: 0 },
+    nearbyRequests: [],
+    allAssignedJobs: [],
+    settlements: [],
+    activeTab: "dashboard",
+    selectedJobCode: "",
+    openPanelByJob: {}, // { [code]: 'diag' | 'quote' | 'second_visit' | 'complete' | '' }
+    quoteDrafts: {}, // { [code]: { parts: [{part_name, quantity, unit_price}], labors: [{description, charge}], transport: 0, inspection: 0, reason: '' } }
+    lastDigest: "",
   };
 
-  window.addEventListener("focus", () => loadWorkshopData(true));
-  loadWorkshopData(false);
-  setInterval(() => {
-    if (wsState.shop?.is_online || wsState.activeJobs.length > 0) {
-      loadWorkshopData(true);
+  function esc(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function bdt(n) {
+    return "৳" + Math.max(0, Math.round(Number(n) || 0)).toLocaleString("en-IN");
+  }
+
+  function getCsrf() {
+    if (state.csrfToken) return state.csrfToken;
+    const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  async function api(url, opts = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    const csrf = getCsrf();
+    if (csrf && opts.method && opts.method !== "GET") {
+      headers["X-CSRF-Token"] = csrf;
     }
-  }, 5000);
-});
+    const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
+    if (res.status === 401 || res.status === 403) {
+      const d = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Please sign in.");
+      }
+      throw new Error(d.error || "Forbidden");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Error (${res.status})`);
+    return data;
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toastBox");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 4200);
+  }
+
+  function normalizeOtpClient(raw) {
+    const bnMap = { "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4", "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9" };
+    return String(raw || "").trim().replace(/[০-৯]/g, (d) => bnMap[d]).replace(/\s+/g, "");
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve("");
+      if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+        return reject(new Error("Only PNG, JPG, or WEBP photos are allowed."));
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read photo."));
+      reader.onload = () => {
+        const rawUrl = String(reader.result || "");
+        if (file.size <= 3.2 * 1024 * 1024) {
+          return resolve(rawUrl);
+        }
+        // Auto-compress large mobile camera photos (>3.2 MB) so OTP completion never fails on phone cameras
+        const img = new Image();
+        img.onerror = () => reject(new Error("Photo exceeds 4 MB and could not be compressed."));
+        img.onload = () => {
+          const maxDim = 1600;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function statusBadge(s) {
+    const k = String(s || "");
+    const map = {
+      COMPLETED: ["badge-green", "Completed · সম্পন্ন"],
+      PAID: ["badge-green", "Paid · পরিশোধিত"],
+      APPROVED: ["badge-green", "Approved · অনুমোদিত"],
+      QUOTE_APPROVED: ["badge-green", "Quote Approved"],
+      REPAIR_COMPLETED: ["badge-steel", "Repair Completed · মেরামত শেষ"],
+      AWAITING_CUSTOMER_APPROVAL: ["badge-copper", "Awaiting Customer Approval"],
+      PENDING_CUSTOMER: ["badge-copper", "Pending Customer Consent"],
+      CLARIFICATION_REQUESTED: ["badge-amber", "Clarification Requested"],
+      QUOTE_PENDING: ["badge-copper", "Quote Pending"],
+      SECOND_VISIT_APPROVAL_PENDING: ["badge-copper", "2nd Visit Pending Approval"],
+      SECOND_VISIT_SCHEDULED: ["badge-steel", "2nd Visit Scheduled"],
+      PAYMENT_PENDING: ["badge-amber", "Payment Pending · বিল বাকি"],
+      PAYMENT_VERIFICATION_PENDING: ["badge-amber", "Verifying Payment"],
+      REPAIR_IN_PROGRESS: ["badge-steel", "Repair In Progress · কাজ চলছে"],
+      INSPECTION_IN_PROGRESS: ["badge-steel", "Inspection · পরীক্ষা চলছে"],
+      WAITING_FOR_PARTS: ["badge-amber", "Waiting for Parts"],
+      ARRIVED: ["badge-steel", "Arrived · পৌঁছেছেন"],
+      ACCEPTED: ["badge-steel", "Accepted · গৃহীত"],
+      CLOSED_WITHOUT_REPAIR: ["badge", "Closed Without Repair"],
+      REJECTED: ["badge-red", "Rejected · বাতিল"],
+      CANCELLED: ["badge-red", "Cancelled"],
+    };
+    const [cls, lbl] = map[k] || ["badge", k.replace(/_/g, " ")];
+    return `<span class="badge ${cls}">${esc(lbl)}</span>`;
+  }
+
+  function getActiveJobs() {
+    return state.allAssignedJobs.filter(
+      (j) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(j.status) || !["PAID", "REFUNDED"].includes(j.payment_status)
+    );
+  }
+
+  function getHistoryJobs() {
+    return state.allAssignedJobs.filter(
+      (j) => ["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(j.status) && ["PAID", "REFUNDED", "PAYMENT_PENDING"].includes(j.payment_status)
+    );
+  }
+
+  function ensureQuoteDraft(b) {
+    if (!state.quoteDrafts[b.booking_code]) {
+      state.quoteDrafts[b.booking_code] = {
+        parts: [{ part_name: "", quantity: 1, unit_price: "" }],
+        labors: [{ description: b.issue_category || "Repair labour", charge: b.labor_cost || "" }],
+        transport: b.additional_visit_fee || 0,
+        inspection: b.inspection_charge || 0,
+        reason: "",
+      };
+    }
+    return state.quoteDrafts[b.booking_code];
+  }
+
+  function closeSidebar() {
+    document.getElementById("wsSidebar")?.classList.remove("open");
+    document.getElementById("wsBackdrop")?.classList.remove("open");
+  }
+
+  function renderHeader() {
+    if (!state.shop) return;
+    document.getElementById("wsHeaderShopName").textContent = `${state.shop.shop_name} (${state.shop.zone.toUpperCase()})`;
+    const btn = document.getElementById("wsOnlineToggleBtn");
+    const online = Boolean(state.shop.is_online);
+    btn.className = online ? "btn btn-success btn-sm" : "btn btn-secondary btn-sm";
+    btn.innerHTML = `<span class="live-dot ${online ? "" : "offline"}"></span><span>${online ? "Online · অনলাইন" : "Offline · অফলাইন (Tap to go online)"}</span>`;
+  }
+
+  function renderSidebar() {
+    const nav = document.getElementById("wsSidebarNav");
+    if (!nav) return;
+    const c = state.counts || {};
+    const badgeMap = {
+      requests: c.new_requests || "",
+      active: getActiveJobs().length || "",
+      quotations: c.pending_quotations || "",
+      history: c.completed_jobs || "",
+    };
+    nav.innerHTML = WS_SECTIONS.map(
+      (s) => `
+      <button type="button" class="sidebar-link ${state.activeTab === s.id ? "active" : ""}" data-tab="${s.id}">
+        <span class="sidebar-link-left bn-text">${esc(s.label)}</span>
+        ${badgeMap[s.id] ? `<span class="sidebar-count">${badgeMap[s.id]}</span>` : ""}
+      </button>
+    `
+    ).join("");
+
+    nav.querySelectorAll(".sidebar-link").forEach((btn) => {
+      btn.onclick = () => {
+        state.activeTab = btn.dataset.tab;
+        closeSidebar();
+        renderSidebar();
+        renderMain();
+      };
+    });
+  }
+
+  function renderMain() {
+    const main = document.getElementById("wsMain");
+    if (!main || !state.shop) return;
+
+    switch (state.activeTab) {
+      case "dashboard":
+        return renderWsDashboard(main);
+      case "requests":
+        return renderWsRequests(main);
+      case "active":
+        return renderWsActiveJobs(main);
+      case "quotations":
+        return renderWsQuotations(main);
+      case "history":
+        return renderWsHistory(main);
+      case "earnings":
+        return renderWsEarnings(main);
+      default:
+        return renderWsDashboard(main);
+    }
+  }
+
+  // ── 1. Dashboard ─────────────────────────────────────────────────────────
+  function renderWsDashboard(main) {
+    const sh = state.shop;
+    const c = state.counts;
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">${esc(sh.shop_name)}</h1>
+          <p class="portal-page-sub bn-text">মালিক/ম্যানেজার: ${esc(sh.owner_name)} · মোবাইল: <span class="mono">${esc(sh.phone)}</span> · স্ট্যাটাস: ${esc(sh.verification_status)}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="wsSyncGpsBtn">Update Workshop GPS</button>
+          <button type="button" class="btn btn-primary btn-sm" id="wsGoRequestsBtn">View new requests (${c.new_requests || 0})</button>
+        </div>
+      </div>
+
+      ${!sh.is_online ? `
+        <div class="alert alert-amber bn-text">
+          আপনার ওয়ার্কশপ বর্তমানে <strong>অফলাইন (Offline)</strong> আছে। ২৫ কি.মি. এর মধ্যে নতুন কাজের রিকোয়েস্ট পেতে উপরের <strong>Online</strong> বাটনে চাপুন।
+        </div>
+      ` : ""}
+
+      <div class="stat-row-5">
+        <div class="stat-card">
+          <div class="stat-label bn-text">New requests · নতুন কাজ</div>
+          <div class="stat-value">${c.new_requests || 0}</div>
+          <div class="stat-meta">Within 25 km radius</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label bn-text">Accepted jobs · গৃহীত কাজ</div>
+          <div class="stat-value">${c.accepted_jobs || 0}</div>
+          <div class="stat-meta">Ready for arrival</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label bn-text">Active repairs · চলমান কাজ</div>
+          <div class="stat-value">${c.active_repairs || 0}</div>
+          <div class="stat-meta">In progress / payment due</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label bn-text">Pending quotes · পেন্ডিং বিল</div>
+          <div class="stat-value">${c.pending_quotations || 0}</div>
+          <div class="stat-meta">Awaiting customer consent</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label bn-text">Completed · সম্পন্ন কাজ</div>
+          <div class="stat-value">${c.completed_jobs || 0}</div>
+          <div class="stat-meta">OTP &amp; payment verified</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title">Declared workshop capabilities</h3>
+          <p class="card-sub" style="margin-bottom:12px;">Requests are matched only when your workshop supports the vehicle type and required repair capabilities.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${sh.supports_car ? `<span class="badge badge-steel">Car Supported</span>` : ""}
+            ${sh.supports_bike ? `<span class="badge badge-copper">Motorcycle Supported</span>` : ""}
+            ${(sh.capabilities || []).map((cap) => `<span class="badge">${esc(cap.replace(/_/g, " "))}</span>`).join("")}
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title bn-text">কাজের নিয়মাবলী (Key Workshop Rules)</h3>
+          <ul style="padding-left:18px;margin:8px 0 0;font-size:13px;color:var(--ink-secondary);line-height:1.7;" class="bn-text">
+            <li>গাড়ি পরীক্ষার পর অতিরিক্ত পার্টস বা মজুরি লাগলে আগে <strong>Itemized Quotation</strong> পাঠান। কাস্টমার অনুমোদন না দেওয়া পর্যন্ত অতিরিক্ত কাজ শুরু করবেন না।</li>
+            <li>কাজ শেষে অবশ্যই <strong>After-Service ছবি</strong> আপলোড করুন এবং কাস্টমারের ৪-সংখ্যার <strong>OTP</strong> দিয়ে কাজ সম্পন্ন করুন।</li>
+          </ul>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("wsGoRequestsBtn").onclick = () => {
+      state.activeTab = "requests";
+      renderSidebar();
+      renderMain();
+    };
+    document.getElementById("wsSyncGpsBtn").onclick = () => {
+      if (!navigator.geolocation) return showToast("GPS not available in this browser.");
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          try {
+            await api("/api/workshop/status", {
+              method: "PATCH",
+              body: JSON.stringify({ is_online: state.shop.is_online, lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            });
+            await loadWorkshopData();
+            showToast("Workshop GPS coordinates updated.");
+          } catch (err) {
+            showToast(err.message);
+          }
+        },
+        () => showToast("GPS permission declined.")
+      );
+    };
+  }
+
+  // ── 2. New Nearby Requests ───────────────────────────────────────────────
+  function renderWsRequests(main) {
+    const list = state.nearbyRequests || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title bn-text">New service requests · নতুন কাজের রিকোয়েস্ট (${list.length})</h1>
+          <p class="portal-page-sub">Open requests within 25 km matching your workshop capabilities.</p>
+        </div>
+      </div>
+
+      ${!state.shop.is_online ? `<div class="alert alert-amber bn-text">নতুন রিকোয়েস্ট দেখতে উপরের <strong>Online</strong> বাটনটি চালু করুন।</div>` : ""}
+
+      ${list.length === 0
+        ? `<div class="card"><p class="card-sub bn-text">এই মুহূর্তে নতুন কোনো ওপেন রিকোয়েস্ট নেই।</p></div>`
+        : `<div style="display:flex;flex-direction:column;gap:16px;">
+            ${list.map((r) => `
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                      <strong class="mono" style="font-size:17px;">${esc(r.booking_code)}</strong>
+                      <span class="badge ${r.booking_type === "diagnosis" ? "badge-copper" : "badge-steel"}">${r.booking_type === "diagnosis" ? "Preliminary Diagnosis" : "Specific Repair"}</span>
+                      <span class="badge">${esc(r.service_mode.toUpperCase())}</span>
+                      ${r.distance_km != null ? `<span class="mono badge">${r.distance_km} km away</span>` : ""}
+                    </div>
+                    <h3 class="card-title" style="margin-top:8px;">${esc(r.vehicle_type === "car" ? "Car" : "Motorcycle")} · ${esc(r.vehicle_model || "")} ${r.vehicle_plate ? "(" + esc(r.vehicle_plate) + ")" : ""}</h3>
+                    <div style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">
+                      Customer: <strong>${esc(r.customer_name)}</strong> (<span class="mono">${esc(r.customer_phone)}</span>) · ${esc(r.zone_label || r.zone)} — ${esc(r.address_text)}
+                    </div>
+                  </div>
+                  <div class="mono" style="font-size:18px;font-weight:600;">Est. ${bdt(r.approved_total)}</div>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                  <div style="font-size:12.5px;font-weight:500;color:var(--muted);margin-bottom:6px;">Selected issues (${(r.issues || []).length}):</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    ${(r.issues || []).map((iss) => `
+                      <div class="card-muted" style="padding:8px 12px;font-size:13px;">
+                        <strong>${esc(iss.problem_name_snapshot)}</strong>
+                        ${iss.customer_description ? ` — ${esc(iss.customer_description)}` : ""}
+                      </div>
+                    `).join("")}
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                  <input type="text" class="accept-mech-input" data-code="${esc(r.booking_code)}" placeholder="Assigned mechanic name (internal note, optional)" style="max-width:280px;" />
+                  <button type="button" class="btn btn-primary btn-lg ws-accept-btn" data-code="${esc(r.booking_code)}">Accept job · কাজ গ্রহণ করুন</button>
+                  <button type="button" class="btn btn-secondary ws-decline-btn" data-code="${esc(r.booking_code)}">Decline</button>
+                  ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Map</a>` : ""}
+                </div>
+              </div>
+            `).join("")}
+          </div>`
+      }
+    `;
+
+    main.querySelectorAll(".ws-accept-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.code;
+        const mechInp = main.querySelector(`.accept-mech-input[data-code="${code}"]`);
+        btn.disabled = true;
+        btn.textContent = "Accepting...";
+        try {
+          await api(`/api/workshop/bookings/${code}/accept`, {
+            method: "POST",
+            body: JSON.stringify({ assigned_mechanic_name: mechInp ? mechInp.value.trim() : "" }),
+          });
+          await loadWorkshopData();
+          state.selectedJobCode = code;
+          state.activeTab = "active";
+          showToast(`Accepted ${code}!`);
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+          await loadWorkshopData();
+          renderMain();
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-decline-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/workshop/bookings/${btn.dataset.code}/reject`, {
+            method: "POST",
+            body: JSON.stringify({ reason: "Declined from nearby feed" }),
+          });
+          state.nearbyRequests = state.nearbyRequests.filter((x) => x.booking_code !== btn.dataset.code);
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 3. Active Jobs Operational Console ───────────────────────────────────
+  function renderWsActiveJobs(main) {
+    const jobs = getActiveJobs();
+    if (!jobs.length) {
+      main.innerHTML = `
+        <div class="portal-page-head">
+          <div>
+            <h1 class="portal-page-title bn-text">Active jobs · চলমান কাজ (0)</h1>
+            <p class="portal-page-sub">Accepted jobs in progress or awaiting payment settlement appear here.</p>
+          </div>
+        </div>
+        <div class="card"><p class="card-sub">No active jobs right now. Check New Requests to accept a job.</p></div>
+      `;
+      return;
+    }
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title bn-text">Active jobs · চলমান কাজ (${jobs.length})</h1>
+          <p class="portal-page-sub">Follow the step-by-step buttons on each job card.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:24px;">
+        ${jobs.map((b) => renderSingleActiveJobCard(b)).join("")}
+      </div>
+    `;
+
+    bindActiveJobCardEvents(main, jobs);
+  }
+
+  function renderSingleActiveJobCard(b) {
+    const code = b.booking_code;
+    const openPanel = state.openPanelByJob[code] || "";
+    const pq = b.pending_quotation;
+    const draft = ensureQuoteDraft(b);
+    const isLockedForQuote = ["PENDING_CUSTOMER", "CLARIFICATION_REQUESTED", "REJECTED"].includes(b.quote_status) || b.repair_status === "SECOND_VISIT_APPROVAL_PENDING";
+    const isRepairDone = b.repair_status === "REPAIR_COMPLETED" || b.repair_status === "CLOSED_WITHOUT_REPAIR";
+
+    return `
+      <section class="card" data-job-card="${esc(code)}" style="border-width:1.5px;border-color:var(--border-strong);">
+        <!-- Top Info Bar -->
+        <div class="card-header">
+          <div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <strong class="mono" style="font-size:18px;">${esc(code)}</strong>
+              ${statusBadge(b.status)}
+              ${statusBadge(b.repair_status)}
+              ${statusBadge(b.payment_status)}
+            </div>
+            <h3 class="card-title" style="margin-top:8px;">
+              ${b.vehicle_type === "car" ? "Car" : "Motorcycle"} · ${esc(b.vehicle_model || "")} ${b.vehicle_plate ? "(" + esc(b.vehicle_plate) + ")" : ""}
+            </h3>
+            <div style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">
+              Customer: <strong>${esc(b.customer_name)}</strong> · Phone: <a href="tel:${esc(b.customer_phone)}" class="mono" style="text-decoration:underline;">${esc(b.customer_phone)}</a> · ${esc(b.zone_label || b.zone)} — ${esc(b.address_text)}
+            </div>
+          </div>
+
+          <div style="text-align:right;">
+            <div style="font-size:12px;color:var(--muted);">Current Approved Bill</div>
+            <div class="mono" style="font-size:20px;font-weight:600;color:var(--ink);">${bdt(b.approved_total)}</div>
+            ${pq ? `<div class="mono" style="font-size:13px;color:var(--mech-copper);margin-top:2px;">Proposed V${pq.version_num}: ${bdt(pq.new_total)} (Pending)</div>` : ""}
+          </div>
+        </div>
+
+        <!-- Customer Issues & Clarification Notices -->
+        <div style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px;">
+          ${(b.issues || []).map((iss) => `<span class="badge">${esc(iss.problem_name_snapshot)}${iss.customer_description ? ": " + esc(iss.customer_description) : ""}</span>`).join("")}
+        </div>
+
+        ${pq && pq.status === "CLARIFICATION_REQUESTED" && pq.customer_note ? `
+          <div class="alert alert-amber">
+            <strong>Customer requested clarification on V${pq.version_num}:</strong> "${esc(pq.customer_note)}" — Please revise the quotation below with clear details.
+          </div>
+        ` : ""}
+
+        ${b.repair_status === "SECOND_VISIT_APPROVAL_PENDING" ? `
+          <div class="alert alert-copper bn-text">
+            <strong>দ্বিতীয় ভিজিট কাস্টমারের অনুমোদনের অপেক্ষায় আছে।</strong> কাস্টমার অনুমোদন না দেওয়া পর্যন্ত পুনরায় ডিসপ্যাচ বা মেরামত শুরু করা যাবে না।
+          </div>
+        ` : ""}
+
+        <!-- Step Action Buttons (Large, Bangla-Friendly) -->
+        ${!isRepairDone ? `
+          <div class="card-muted" style="margin-bottom:16px;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);margin-bottom:10px;" class="bn-text">1. কাজের অগ্রগতি আপডেট করুন (Progress Controls)</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="ARRIVED">1. Confirm Arrival · পৌঁছেছি</button>
+              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="INSPECTION_IN_PROGRESS">2. Start Inspection · পরীক্ষা শুরু</button>
+              ${b.quote_status === "ESTIMATE" && b.booking_type !== "diagnosis" ? `
+                <button type="button" class="btn btn-steel ws-confirm-est-btn" data-code="${esc(code)}">Confirm Initial Estimate (${bdt(b.approved_total)})</button>
+              ` : ""}
+              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="WAITING_FOR_PARTS" ${isLockedForQuote ? "disabled" : ""}>Waiting for Parts</button>
+              <button type="button" class="btn btn-charcoal ws-prog-btn" data-code="${esc(code)}" data-st="REPAIR_IN_PROGRESS" ${isLockedForQuote ? "disabled" : ""}>Start / Resume Repair · মেরামত চলছে</button>
+            </div>
+          </div>
+
+          <!-- Photos Upload Strip -->
+          <div class="card-muted" style="margin-bottom:16px;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);margin-bottom:10px;" class="bn-text">2. কাজের ছবি আপলোড করুন (Before &amp; After Photos)</div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                <span>${b.before_photo_path ? "✓ Re-upload Before Photo" : "Upload Before Photo · কাজের আগের ছবি"}</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" class="ws-photo-input" data-code="${esc(code)}" data-ptype="BEFORE_SERVICE" style="display:none;" />
+              </label>
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                <span>${b.after_photo_path ? "✓ Re-upload After Photo" : "Upload After Photo · কাজের পরের ছবি"}</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" class="ws-photo-input" data-code="${esc(code)}" data-ptype="AFTER_SERVICE" style="display:none;" />
+              </label>
+              <span style="font-size:12px;color:var(--muted);">Uploaded photos: ${(b.work_photos || []).length}</span>
+            </div>
+          </div>
+
+          <!-- Action Drawer Toggles: Diagnosis | Line-Item Quote | Second Visit | Complete w/ OTP -->
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" class="btn ${openPanel === "diag" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="diag">
+              Submit Diagnosis · রোগ নির্ণয় রিপোর্ট
+            </button>
+            <button type="button" class="btn ${openPanel === "quote" ? "btn-primary" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="quote">
+              ${pq ? "Revise Quotation · বিল সংশোধন" : "Send Quotation · নতুন বিল/কোটেশন"}
+            </button>
+            <button type="button" class="btn ${openPanel === "second_visit" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="second_visit">
+              Request 2nd Visit · দ্বিতীয় ভিজিট
+            </button>
+            <button type="button" class="btn ${openPanel === "complete" ? "btn-success" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="complete" ${isLockedForQuote ? "disabled" : ""}>
+              Verify OTP &amp; Complete · কাজ সম্পন্ন (OTP)
+            </button>
+          </div>
+        ` : `
+          <!-- Repair Completed -> Payment Settlement Box -->
+          <div class="alert alert-green bn-text">
+            <strong>মেরামত সম্পন্ন হয়েছে (Repair Completed)!</strong> বর্তমান বিল: <strong class="mono">${bdt(b.approved_total)}</strong> (${esc(b.payment_status)})।
+            ${b.payment_status !== "PAID" ? `কাস্টমার নগদ (Cash) টাকা পরিশোধ করলে নিচের বাটনে চাপুন, অথবা bKash/Nagad পেমেন্ট করলে Admin যাচাই করবে।` : ""}
+          </div>
+          ${b.payment_status !== "PAID" ? `
+            <button type="button" class="btn btn-success btn-lg ws-record-cash-btn" data-code="${esc(code)}">
+              ${b.workshop_cash_received ? "✓ Cash Recorded (Awaiting Customer/Admin)" : `Record Cash Received (${bdt(b.approved_total)}) · নগদ টাকা বুঝে পেয়েছি`}
+            </button>
+          ` : ""}
+        `}
+
+        <!-- PANEL A: Structured Diagnosis Report -->
+        ${openPanel === "diag" && !isRepairDone ? `
+          <form class="card ws-diag-form" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
+            <h4 class="card-title" style="margin-bottom:12px;">Structured Diagnosis Report · গাড়ি পরীক্ষার রিপোর্ট</h4>
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Diagnosis outcome</label>
+                <select name="outcome_type" class="diag-outcome-sel" required>
+                  <option value="IMMEDIATE_REPAIR_POSSIBLE">1. Immediate repair possible on spot</option>
+                  <option value="PARTS_REQUIRED">2. Spare parts procurement required</option>
+                  <option value="SPECIALIST_TOOLS_REQUIRED">3. Specialist tools / scanner required</option>
+                  <option value="WORKSHOP_TRANSFER_REQUIRED">4. Workshop bay transfer / towing required</option>
+                  <option value="ROOT_CAUSE_NOT_IDENTIFIED">5. Root cause NOT identified yet (further test needed)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Estimated repair labour/parts cost (BDT)</label>
+                <input type="number" name="estimated_repair_cost" min="0" value="0" required />
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Inspection findings (কী সমস্যা পাওয়া গেছে)</label>
+                <textarea name="findings" placeholder="Document exact mechanical/electrical findings..." required></textarea>
+              </div>
+              <div class="field">
+                <label>Checks performed (কী কী পরীক্ষা করা হয়েছে)</label>
+                <textarea name="checks_performed" placeholder="e.g. Multimeter voltage check, compression test, OBD scan..." required></textarea>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Recommended work</label>
+                <input type="text" name="recommended_work" placeholder="Recommended repair action" required />
+              </div>
+              <div class="field">
+                <label>Required parts / specialist equipment (optional)</label>
+                <input type="text" name="required_parts" placeholder="e.g. Fuel pump relay, NGK spark plug" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Next diagnostic step (Mandatory if root cause NOT identified)</label>
+              <input type="text" name="next_diagnostic_step" placeholder="Required if outcome #5 selected" />
+            </div>
+            <button type="submit" class="btn btn-primary">Save diagnosis report</button>
+          </form>
+        ` : ""}
+
+        <!-- PANEL B: Structured Line-Item Quotation Builder -->
+        ${openPanel === "quote" && !isRepairDone ? `
+          <div class="card ws-quote-builder" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
+            <div class="card-header">
+              <div>
+                <h4 class="card-title bn-text">Itemized Quotation · বিস্তারিত বিল তৈরি করুন</h4>
+                <p class="card-sub">Visit fee (${bdt(b.visit_fee)}) and Diagnosis fee (${bdt(b.diagnosis_fee)}) are preserved automatically. Totals are calculated on the server.</p>
+              </div>
+              <span class="badge badge-steel">Approved so far: ${bdt(b.approved_total)}</span>
+            </div>
+
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Spare Parts · পার্টসের তালিকা (Part Name | Qty | Unit Price BDT)</div>
+            <div class="quote-parts-rows" data-code="${esc(code)}">
+              ${draft.parts.map((p, idx) => `
+                <div style="display:grid;grid-template-columns:2fr 90px 130px 40px;gap:8px;margin-bottom:8px;">
+                  <input type="text" class="qp-name" data-idx="${idx}" value="${esc(p.part_name)}" placeholder="Part name (e.g. Brake pad set)" />
+                  <input type="number" class="qp-qty" data-idx="${idx}" min="1" max="500" value="${esc(p.quantity)}" placeholder="Qty" />
+                  <input type="number" class="qp-price" data-idx="${idx}" min="0" value="${esc(p.unit_price)}" placeholder="Unit ৳" />
+                  <button type="button" class="btn btn-danger btn-sm qp-del" data-idx="${idx}">×</button>
+                </div>
+              `).join("")}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm ws-add-part-row" data-code="${esc(code)}" style="margin-bottom:16px;">+ Add spare part row</button>
+
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Repair Labour · মজুরির বিবরণ (Description | Charge BDT)</div>
+            <div class="quote-labor-rows" data-code="${esc(code)}">
+              ${draft.labors.map((l, idx) => `
+                <div style="display:grid;grid-template-columns:1fr 150px 40px;gap:8px;margin-bottom:8px;">
+                  <input type="text" class="ql-desc" data-idx="${idx}" value="${esc(l.description)}" placeholder="Labour work description" />
+                  <input type="number" class="ql-charge" data-idx="${idx}" min="0" value="${esc(l.charge)}" placeholder="Charge ৳" />
+                  <button type="button" class="btn btn-danger btn-sm ql-del" data-idx="${idx}">×</button>
+                </div>
+              `).join("")}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm ws-add-labor-row" data-code="${esc(code)}" style="margin-bottom:16px;">+ Add labour row</button>
+
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Additional visit / transport charge (BDT)</label>
+                <input type="number" class="q-transport" min="0" value="${esc(draft.transport)}" />
+              </div>
+              <div class="field">
+                <label>Specialist inspection charge (BDT)</label>
+                <input type="number" class="q-inspection" min="0" value="${esc(draft.inspection)}" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Clear explanation for customer (কেন এই খরচ প্রয়োজন — বাধ্যতামূলক)</label>
+              <input type="text" class="q-reason" value="${esc(draft.reason)}" placeholder="Explain parts brand, warranty, and why this work is needed..." />
+            </div>
+
+            <button type="button" class="btn btn-primary ws-submit-quote-btn" data-code="${esc(code)}">Send quotation for customer consent</button>
+          </div>
+        ` : ""}
+
+        <!-- PANEL C: Second Visit & Additional Transportation -->
+        ${openPanel === "second_visit" && !isRepairDone ? `
+          <form class="card ws-sv-form" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
+            <h4 class="card-title bn-text" style="margin-bottom:8px;">Request Second Visit · দ্বিতীয় ভিজিট ও যাতায়াত অনুমোদন</h4>
+            <p class="card-sub" style="margin-bottom:14px;">Note: Duplicate diagnosis fees are never charged. If the workshop forgot standard tools or accepted outside capability, additional transport is automatically forced to ৳0.</p>
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Reason for second visit</label>
+                <select name="reason_category">
+                  <option value="UNAVAILABLE_PARTS">Unavailable rare spare parts</option>
+                  <option value="SPECIALIST_EQUIPMENT_NEEDED">Heavy / specialist equipment required</option>
+                  <option value="WORKSHOP_BAY_TRANSFER">Transfer to workshop lift / bay</option>
+                  <option value="CUSTOMER_RESCHEDULED">Customer requested later time</option>
+                  <option value="WORKSHOP_FORGOT_STANDARD_TOOLS">Workshop forgot standard tools (৳0 transport)</option>
+                  <option value="OUTSIDE_DECLARED_CAPABILITY">Outside workshop capability (৳0 transport)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Responsibility classification</label>
+                <select name="fault_party">
+                  <option value="GENUINE_PARTS_OR_EQUIPMENT">Genuine parts / specialist gear needed</option>
+                  <option value="CUSTOMER_REQUESTED">Customer requested reschedule</option>
+                  <option value="WORKSHOP_FORGOT_TOOLS">Workshop oversight / forgot tools (৳0 transport)</option>
+                  <option value="OUTSIDE_DECLARED_CAPABILITY">Outside declared capability (৳0 transport)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-3">
+              <div class="field">
+                <label>Expected return time / ETA</label>
+                <input type="text" name="expected_return_slot" placeholder="e.g. Today 5:30 PM" required />
+              </div>
+              <div class="field">
+                <label>Additional transport fee (BDT)</label>
+                <input type="number" name="additional_transport_fee" min="0" value="200" />
+              </div>
+              <div class="field">
+                <label>Updated repair labour total (BDT)</label>
+                <input type="number" name="additional_labor" min="0" value="${Number(b.labor_cost || 0)}" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Detailed explanation for customer</label>
+              <textarea name="explanation" placeholder="Explain what part/tool is needed and when you will return..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Send second-visit request to customer</button>
+          </form>
+        ` : ""}
+
+        <!-- PANEL D: Complete Repair with Customer 4-Digit OTP -->
+        ${openPanel === "complete" && !isRepairDone ? `
+          <form class="card ws-complete-form" data-code="${esc(code)}" style="margin-top:12px;background:var(--teal-soft);border-color:rgba(22,101,52,0.3);" novalidate>
+            <h4 class="card-title bn-text" style="margin-bottom:8px;">Complete Repair with Customer OTP · কাজ সম্পন্ন করুন</h4>
+            <p class="card-sub" style="margin-bottom:14px;">Both an After-Service photo and completion notes are mandatory. Once OTP is verified, status immediately changes to Repair Completed + Payment Pending.</p>
+            <div class="alert alert-red ws-complete-err" style="display:none;"></div>
+            ${!b.after_photo_path ? `
+              <div class="field">
+                <label>Upload After-Service Photo (mandatory · কাজের পরের ছবি)</label>
+                <input type="file" name="after_file" accept="image/png,image/jpeg,image/webp" required />
+              </div>
+            ` : `<div class="badge badge-green" style="margin-bottom:12px;">✓ After-service photo already uploaded</div>`}
+            <div class="form-grid-2">
+              <div class="field">
+                <label>Customer's 4-digit completion OTP (কাস্টমারের ৪-সংখ্যার OTP)</label>
+                <input type="text" name="otp" inputmode="numeric" maxlength="4" placeholder="e.g. 4819" class="mono" style="font-size:18px;letter-spacing:4px;" required />
+              </div>
+              <div class="field">
+                <label>Repair completion notes (কী কাজ সম্পন্ন হয়েছে)</label>
+                <input type="text" name="completion_notes" value="${esc(b.completion_notes || "")}" placeholder="Summary of parts installed & tests passed" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-success btn-lg ws-complete-submit-btn">Verify OTP &amp; mark repair completed</button>
+          </form>
+        ` : ""}
+      </section>
+    `;
+  }
+
+  function syncDraftFromDom(cardEl, code) {
+    const draft = state.quoteDrafts[code];
+    if (!draft || !cardEl) return;
+    const builder = cardEl.querySelector(".ws-quote-builder");
+    if (!builder) return;
+    draft.parts = Array.from(builder.querySelectorAll(".qp-name")).map((el, idx) => ({
+      part_name: el.value,
+      quantity: builder.querySelector(`.qp-qty[data-idx="${idx}"]`)?.value || 1,
+      unit_price: builder.querySelector(`.qp-price[data-idx="${idx}"]`)?.value || "",
+    }));
+    draft.labors = Array.from(builder.querySelectorAll(".ql-desc")).map((el, idx) => ({
+      description: el.value,
+      charge: builder.querySelector(`.ql-charge[data-idx="${idx}"]`)?.value || "",
+    }));
+    draft.transport = builder.querySelector(".q-transport")?.value || 0;
+    draft.inspection = builder.querySelector(".q-inspection")?.value || 0;
+    draft.reason = builder.querySelector(".q-reason")?.value || "";
+  }
+
+  function bindActiveJobCardEvents(main) {
+    main.querySelectorAll(".ws-prog-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.code;
+        const st = btn.dataset.st;
+        try {
+          await api(`/api/workshop/bookings/${code}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ repair_status: st }),
+          });
+          await loadWorkshopData();
+          showToast(`Updated ${code} -> ${st.replace(/_/g, " ")}`);
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-confirm-est-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-estimate`, { method: "POST", body: "{}" });
+          await loadWorkshopData();
+          showToast("Initial estimate confirmed.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-photo-input").forEach((inp) => {
+      inp.onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const code = inp.dataset.code;
+        const ptype = inp.dataset.ptype;
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          await api(`/api/bookings/${code}/photos`, {
+            method: "POST",
+            body: JSON.stringify({ photo_type: ptype, photo_data: dataUrl, caption: `${ptype} uploaded by workshop` }),
+          });
+          await loadWorkshopData();
+          showToast(`${ptype.replace(/_/g, " ")} uploaded.`);
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-panel-toggle").forEach((btn) => {
+      btn.onclick = () => {
+        const code = btn.dataset.code;
+        const cardEl = main.querySelector(`[data-job-card="${code}"]`);
+        syncDraftFromDom(cardEl, code);
+        state.openPanelByJob[code] = state.openPanelByJob[code] === btn.dataset.panel ? "" : btn.dataset.panel;
+        renderMain();
+      };
+    });
+
+    // Diagnosis form
+    main.querySelectorAll(".ws-diag-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.code;
+        try {
+          await api(`/api/workshop/bookings/${code}/diagnosis`, {
+            method: "POST",
+            body: JSON.stringify({
+              outcome_type: form.elements.outcome_type.value,
+              estimated_repair_cost: Number(form.elements.estimated_repair_cost.value || 0),
+              findings: form.elements.findings.value.trim(),
+              checks_performed: form.elements.checks_performed.value.trim(),
+              recommended_work: form.elements.recommended_work.value.trim(),
+              required_parts: form.elements.required_parts.value.trim(),
+              next_diagnostic_step: form.elements.next_diagnostic_step.value.trim(),
+            }),
+          });
+          state.openPanelByJob[code] = "";
+          await loadWorkshopData();
+          showToast("Structured diagnosis report saved and shared with customer.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    // Dynamic Quotation Builder rows
+    main.querySelectorAll(".ws-add-part-row").forEach((btn) => {
+      btn.onclick = () => {
+        const code = btn.dataset.code;
+        syncDraftFromDom(main.querySelector(`[data-job-card="${code}"]`), code);
+        state.quoteDrafts[code].parts.push({ part_name: "", quantity: 1, unit_price: "" });
+        renderMain();
+      };
+    });
+
+    main.querySelectorAll(".ws-add-labor-row").forEach((btn) => {
+      btn.onclick = () => {
+        const code = btn.dataset.code;
+        syncDraftFromDom(main.querySelector(`[data-job-card="${code}"]`), code);
+        state.quoteDrafts[code].labors.push({ description: "", charge: "" });
+        renderMain();
+      };
+    });
+
+    main.querySelectorAll(".ws-quote-builder").forEach((builder) => {
+      const code = builder.dataset.code;
+      const cardEl = main.querySelector(`[data-job-card="${code}"]`);
+      builder.querySelectorAll(".qp-del").forEach((delBtn) => {
+        delBtn.onclick = () => {
+          syncDraftFromDom(cardEl, code);
+          state.quoteDrafts[code].parts.splice(Number(delBtn.dataset.idx), 1);
+          renderMain();
+        };
+      });
+      builder.querySelectorAll(".ql-del").forEach((delBtn) => {
+        delBtn.onclick = () => {
+          syncDraftFromDom(cardEl, code);
+          state.quoteDrafts[code].labors.splice(Number(delBtn.dataset.idx), 1);
+          renderMain();
+        };
+      });
+    });
+
+    main.querySelectorAll(".ws-submit-quote-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.code;
+        const cardEl = main.querySelector(`[data-job-card="${code}"]`);
+        syncDraftFromDom(cardEl, code);
+        const d = state.quoteDrafts[code];
+
+        const partItems = d.parts
+          .filter((p) => String(p.part_name || "").trim() !== "")
+          .map((p) => ({
+            part_name: String(p.part_name).trim(),
+            quantity: Number(p.quantity || 1),
+            unit_price: Number(p.unit_price || 0),
+          }));
+
+        const laborItems = d.labors
+          .filter((l) => String(l.description || "").trim() !== "")
+          .map((l) => ({
+            description: String(l.description).trim(),
+            charge: Number(l.charge || 0),
+          }));
+
+        try {
+          await api(`/api/workshop/bookings/${code}/quotations`, {
+            method: "POST",
+            body: JSON.stringify({
+              part_items: partItems,
+              labor_items: laborItems,
+              additional_visit_fee: Number(d.transport || 0),
+              inspection_charge: Number(d.inspection || 0),
+              reason: String(d.reason || "").trim(),
+            }),
+          });
+          state.openPanelByJob[code] = "";
+          delete state.quoteDrafts[code];
+          await loadWorkshopData();
+          showToast("Itemized quotation sent to customer & synced with Admin!");
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    // Second Visit submit
+    main.querySelectorAll(".ws-sv-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.code;
+        try {
+          await api(`/api/workshop/bookings/${code}/second-visit`, {
+            method: "POST",
+            body: JSON.stringify({
+              reason_category: form.elements.reason_category.value,
+              fault_party: form.elements.fault_party.value,
+              expected_return_slot: form.elements.expected_return_slot.value.trim(),
+              additional_transport_fee: Number(form.elements.additional_transport_fee.value || 0),
+              additional_labor: Number(form.elements.additional_labor.value || 0),
+              explanation: form.elements.explanation.value.trim(),
+            }),
+          });
+          state.openPanelByJob[code] = "";
+          await loadWorkshopData();
+          showToast("Second-visit request sent for customer approval.");
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    // Complete w/ OTP submit
+    main.querySelectorAll(".ws-complete-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.code;
+        const errBox = form.querySelector(".ws-complete-err");
+        const submitBtn = form.querySelector(".ws-complete-submit-btn");
+        const showFormErr = (m) => {
+          if (errBox) { errBox.textContent = m; errBox.style.display = "block"; }
+          showToast(m);
+        };
+        if (errBox) errBox.style.display = "none";
+
+        const otpVal = normalizeOtpClient(form.elements.otp.value);
+        const notesVal = form.elements.completion_notes.value.trim();
+        if (!/^\d{4}$/.test(otpVal)) {
+          return showFormErr("Please enter the customer's exact 4-digit numeric OTP.");
+        }
+        if (!notesVal) {
+          return showFormErr("Please enter repair completion notes before submitting.");
+        }
+
+        let afterData = "";
+        if (form.elements.after_file) {
+          if (!form.elements.after_file.files || !form.elements.after_file.files[0]) {
+            return showFormErr("Please attach an After-Service photo before verifying OTP.");
+          }
+          try {
+            afterData = await readFileAsDataUrl(form.elements.after_file.files[0]);
+          } catch (err) {
+            return showFormErr(err.message);
+          }
+        }
+
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Verifying OTP..."; }
+        try {
+          await api(`/api/bookings/${code}/submit-completion`, {
+            method: "POST",
+            body: JSON.stringify({
+              otp: otpVal,
+              completion_notes: notesVal,
+              after_photo_data: afterData,
+            }),
+          });
+          state.openPanelByJob[code] = "";
+          await loadWorkshopData();
+          showToast(`OTP verified! ${code} is now marked Repair Completed + Payment Pending.`);
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showFormErr(err.message);
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Verify OTP & mark repair completed"; }
+        }
+      };
+    });
+
+    // Record Cash Received
+    main.querySelectorAll(".ws-record-cash-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/workshop/bookings/${btn.dataset.code}/record-cash`, { method: "POST", body: "{}" });
+          await loadWorkshopData();
+          showToast("Cash receipt recorded.");
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 4. Quotations Tab ────────────────────────────────────────────────────
+  function renderWsQuotations(main) {
+    const allQ = [];
+    state.allAssignedJobs.forEach((b) => {
+      (b.quotation_versions || []).forEach((qv) => {
+        allQ.push({ booking: b, qv });
+      });
+    });
+    allQ.sort((a, b) => (b.qv.id || 0) - (a.qv.id || 0));
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title bn-text">Quotations · সকল কোটেশন তালিকা (${allQ.length})</h1>
+          <p class="portal-page-sub">Every version (V1, V2, V3...) preserved with customer approval status.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Booking &amp; Version</th>
+              <th>Customer &amp; Vehicle</th>
+              <th>Reason &amp; Customer Note</th>
+              <th>Status</th>
+              <th class="num-col">Proposed Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${allQ.length === 0 ? `<tr><td colspan="5">No quotations recorded yet.</td></tr>` : allQ.map(({ booking, qv }) => `
+              <tr>
+                <td class="mono"><strong>${esc(booking.booking_code)}</strong> · V${qv.version_num}</td>
+                <td>${esc(booking.customer_name)}<div style="font-size:12px;color:var(--muted);">${esc(booking.vehicle_model || booking.vehicle_type)}</div></td>
+                <td>
+                  <div>${esc(qv.reason)}</div>
+                  ${qv.customer_note ? `<div style="font-size:12px;color:var(--mech-copper);margin-top:2px;">Customer note: ${esc(qv.customer_note)}</div>` : ""}
+                </td>
+                <td>${statusBadge(qv.status)}</td>
+                <td class="num-col">${bdt(qv.new_total)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ── 5. Work History Tab ──────────────────────────────────────────────────
+  function renderWsHistory(main) {
+    const list = getHistoryJobs();
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title bn-text">Work history · সম্পন্ন কাজের তালিকা (${list.length})</h1>
+          <p class="portal-page-sub">Completed and closed bookings with approved bill, photos, and customer ratings.</p>
+        </div>
+      </div>
+      ${list.length === 0
+        ? `<div class="card"><p class="card-sub">No completed jobs yet.</p></div>`
+        : `<div style="display:flex;flex-direction:column;gap:14px;">
+            ${list.map((b) => `
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <strong class="mono">${esc(b.booking_code)}</strong> · ${statusBadge(b.status)} ${statusBadge(b.payment_status)}
+                    <div style="font-weight:500;margin-top:4px;">${esc(b.vehicle_model || b.vehicle_type)} — ${esc(b.issue_category)}</div>
+                    <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Customer: ${esc(b.customer_name)} · Completed notes: ${esc(b.completion_notes || "N/A")}</div>
+                  </div>
+                  <div class="mono" style="font-size:18px;font-weight:600;">${bdt(b.approved_total)}</div>
+                </div>
+                ${b.rating_score ? `<div style="font-size:13px;color:var(--teal);">Customer rating: <strong>${b.rating_score}/5</strong> — "${esc(b.rating_comment || "")}"</div>` : ""}
+              </div>
+            `).join("")}
+          </div>`
+      }
+    `;
+  }
+
+  // ── 6. Earnings & Settlements Tab ────────────────────────────────────────
+  function renderWsEarnings(main) {
+    const sets = state.settlements || [];
+    const totalGross = sets.reduce((acc, s) => acc + Number(s.gross_amount || 0), 0);
+    const totalComm = sets.reduce((acc, s) => acc + Number(s.platform_commission || 0), 0);
+    const totalNet = sets.reduce((acc, s) => acc + Number(s.net_shop_payout || 0), 0);
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title bn-text">Earnings &amp; settlements · আয় ও হিসাব</h1>
+          <p class="portal-page-sub">Payout account: <strong>${esc(state.shop.payout_account || "bKash / Bank")}</strong></p>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-card">
+          <div class="stat-label">Verified gross bills</div>
+          <div class="stat-value">${bdt(totalGross)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Platform commission</div>
+          <div class="stat-value">${bdt(totalComm)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Net workshop earnings</div>
+          <div class="stat-value">${bdt(totalNet)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Settled records</div>
+          <div class="stat-value">${sets.filter((x) => x.status === "SETTLED").length} / ${sets.length}</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Booking</th>
+              <th class="num-col">Gross Bill</th>
+              <th class="num-col">Commission</th>
+              <th class="num-col">Net Payout</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sets.length === 0 ? `<tr><td colspan="5">Completed &amp; paid bookings appear here for settlement.</td></tr>` : sets.map((s) => `
+              <tr>
+                <td class="mono">${esc(s.booking_code)}</td>
+                <td class="num-col">${bdt(s.gross_amount)}</td>
+                <td class="num-col">${bdt(s.platform_commission)}</td>
+                <td class="num-col"><strong>${bdt(s.net_shop_payout)}</strong></td>
+                <td>${statusBadge(s.status)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ── Data Loading & Safe Polling ──────────────────────────────────────────
+  async function loadWorkshopData() {
+    const [meRes, wsRes] = await Promise.all([api("/api/me"), api("/api/workshop/requests")]);
+    state.csrfToken = meRes.csrf_token || state.csrfToken;
+    state.shop = wsRes.shop;
+    state.counts = wsRes.counts || state.counts;
+    state.nearbyRequests = wsRes.nearby_requests || [];
+    state.allAssignedJobs = wsRes.active_jobs || [];
+    state.settlements = wsRes.settlements || [];
+    state.lastDigest = JSON.stringify({
+      online: state.shop?.is_online,
+      counts: state.counts,
+      jobs: state.allAssignedJobs.map((j) => [j.booking_code, j.status, j.repair_status, j.quote_status, j.payment_status, j.current_quote_version, j.approved_total]),
+    });
+    renderHeader();
+  }
+
+  async function pollWorkshop() {
+    const focused = document.activeElement;
+    if (focused && ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName)) return;
+    // Also pause re-render if a form drawer is actively open on Active Jobs
+    if (state.activeTab === "active" && Object.values(state.openPanelByJob).some(Boolean)) return;
+
+    try {
+      const wsRes = await api("/api/workshop/requests");
+      const newDigest = JSON.stringify({
+        online: wsRes.shop?.is_online,
+        counts: wsRes.counts,
+        jobs: (wsRes.active_jobs || []).map((j) => [j.booking_code, j.status, j.repair_status, j.quote_status, j.payment_status, j.current_quote_version, j.approved_total]),
+      });
+      if (newDigest !== state.lastDigest) {
+        state.shop = wsRes.shop;
+        state.counts = wsRes.counts || state.counts;
+        state.nearbyRequests = wsRes.nearby_requests || [];
+        state.allAssignedJobs = wsRes.active_jobs || [];
+        state.settlements = wsRes.settlements || [];
+        state.lastDigest = newDigest;
+        renderHeader();
+        renderSidebar();
+        renderMain();
+      }
+    } catch (_) {}
+  }
+
+  async function init() {
+    document.getElementById("wsMenuBtn")?.addEventListener("click", () => {
+      document.getElementById("wsSidebar")?.classList.toggle("open");
+      document.getElementById("wsBackdrop")?.classList.toggle("open");
+    });
+    document.getElementById("wsBackdrop")?.addEventListener("click", closeSidebar);
+
+    document.getElementById("wsOnlineToggleBtn")?.addEventListener("click", async () => {
+      if (!state.shop) return;
+      try {
+        const nextOnline = !state.shop.is_online;
+        await api("/api/workshop/status", { method: "PATCH", body: JSON.stringify({ is_online: nextOnline, is_available: nextOnline }) });
+        await loadWorkshopData();
+        showToast(nextOnline ? "Workshop is now ONLINE (25 km feed active)." : "Workshop set to OFFLINE.");
+        renderSidebar();
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    document.getElementById("wsRefreshBtn")?.addEventListener("click", async () => {
+      await loadWorkshopData();
+      renderSidebar();
+      renderMain();
+      showToast("Refreshed.");
+    });
+
+    document.getElementById("wsLogoutBtn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/logout", { method: "POST", body: "{}" });
+      } catch (_) {}
+      window.location.href = "/login";
+    });
+
+    try {
+      await loadWorkshopData();
+      renderSidebar();
+      renderMain();
+      setInterval(pollWorkshop, 5000);
+    } catch (err) {
+      document.getElementById("wsMain").innerHTML = `<div class="alert alert-red">${esc(err.message)}</div>`;
+    }
+  }
+
+  init();
+})();

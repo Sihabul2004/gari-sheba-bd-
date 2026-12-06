@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -17,8 +18,17 @@ UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "data.db")
 
 ZONE_COORDS = {
-    "bashundhara": (23.8223, 90.4257),
+    "bashundhara": (23.8191, 90.4368),
+    "300ft": (23.8286, 90.4570),
+    "100ft": (23.7984, 90.4426),
     "dhanmondi": (23.7461, 90.3742),
+}
+
+ZONE_LABELS = {
+    "bashundhara": "Bashundhara R/A",
+    "300ft": "300 Feet Corridor",
+    "100ft": "100 Feet Corridor",
+    "dhanmondi": "Dhanmondi",
 }
 
 DEFAULT_VISIT_FEES = {
@@ -26,6 +36,48 @@ DEFAULT_VISIT_FEES = {
     "roadside": {"car": 600, "bike": 350},
     "in_workshop": {"car": 0, "bike": 0},
 }
+
+DEFAULT_DIAGNOSIS_CONFIG = {
+    "car": {
+        "roadside": {"visit_fee": 600, "diagnosis_fee": 300, "included_minutes": 30, "inspection_scope": "Battery/alternator load check, fluid/coolant leak check, starter/ignition & OBD fault scan"},
+        "home": {"visit_fee": 400, "diagnosis_fee": 300, "included_minutes": 40, "inspection_scope": "Complete multi-point mechanical, electrical & OBD preliminary inspection at parking"},
+        "in_workshop": {"visit_fee": 0, "diagnosis_fee": 250, "included_minutes": 45, "inspection_scope": "Bay lift underbody inspection, brake/suspension check & computer diagnostics"},
+    },
+    "bike": {
+        "roadside": {"visit_fee": 350, "diagnosis_fee": 150, "included_minutes": 25, "inspection_scope": "Spark/ignition coil test, battery/rectifier check, fuel delivery & compression check"},
+        "home": {"visit_fee": 250, "diagnosis_fee": 150, "included_minutes": 30, "inspection_scope": "Electrical, carburetor/FI, clutch/chain & brake preliminary inspection"},
+        "in_workshop": {"visit_fee": 0, "diagnosis_fee": 100, "included_minutes": 35, "inspection_scope": "Full workshop bench inspection & electrical diagnostics"},
+    },
+    "zone_adjustments": {
+        "bashundhara": 0,
+        "300ft": 0,
+        "100ft": 0,
+        "dhanmondi": 0,
+    },
+}
+
+ALL_WORKSHOP_CAPABILITIES = [
+    "general_repair",
+    "battery_electrical",
+    "tire_puncture",
+    "brake_clutch",
+    "ac_cooling",
+    "obd_diagnostics",
+    "engine_overhaul",
+    "towing_recovery",
+]
+
+DIAGNOSIS_SYMPTOM_OPTIONS = [
+    {"id": "wont_start", "label": "Vehicle will not start", "label_bn": "গাড়ি স্টার্ট নিচ্ছে না"},
+    {"id": "unusual_sound", "label": "Unusual sound", "label_bn": "অস্বাভাবিক শব্দ হচ্ছে"},
+    {"id": "vibration", "label": "Vibration or shaking", "label_bn": "অতিরিক্ত কাঁপুনি হচ্ছে"},
+    {"id": "smoke", "label": "Exhaust or engine smoke", "label_bn": "ধোঁয়া বের হচ্ছে"},
+    {"id": "fluid_leak", "label": "Fluid or oil leakage", "label_bn": "তেল বা ফ্লুইড লিক করছে"},
+    {"id": "overheating", "label": "Engine overheating", "label_bn": "ইঞ্জিন অতিরিক্ত গরম হচ্ছে"},
+    {"id": "power_loss", "label": "Loss of power / poor pickup", "label_bn": "পিকআপ বা শক্তি কমে গেছে"},
+    {"id": "dashboard_warning", "label": "Dashboard warning light", "label_bn": "ড্যাশবোর্ডে ওয়ার্নিং লাইট জ্বলছে"},
+    {"id": "other_symptom", "label": "Other symptoms", "label_bn": "অন্যান্য লক্ষণ"},
+]
 
 DEFAULT_MEMBERSHIP_PLANS = {
     "free": {
@@ -39,7 +91,7 @@ DEFAULT_MEMBERSHIP_PLANS = {
         "perks": [
             "Standard visit & repair fees",
             "3-day workmanship warranty",
-            "4-digit OTP completion safety",
+            "4-digit OTP completion verification",
         ],
     },
     "silver": {
@@ -51,7 +103,7 @@ DEFAULT_MEMBERSHIP_PLANS = {
         "free_visits": 1,
         "warranty_days": 7,
         "perks": [
-            "10% off service & labor charges",
+            "10% off repair labour charges",
             "1 free Home/SOS visit fee per month",
             "7-day workmanship warranty",
         ],
@@ -65,7 +117,7 @@ DEFAULT_MEMBERSHIP_PLANS = {
         "free_visits": 3,
         "warranty_days": 14,
         "perks": [
-            "20% off service & labor charges",
+            "20% off repair labour charges",
             "3 free Home/SOS visit fees per month",
             "14-day extended workmanship warranty",
         ],
@@ -73,33 +125,53 @@ DEFAULT_MEMBERSHIP_PLANS = {
 }
 
 DEFAULT_SERVICE_CATALOG = [
-    ("bike-puncture", "bike", "Bike Service", "Flat Tire / Puncture Repair", "বাইক চাকা পাংচার ও টিউব/টিউবলেস রিপেয়ার", "Tubeless mushroom plug or tube patch, valve check, and portable air pressure refill.", "টিউবলেস প্লাগ বা টিউব প্যাচ, ভালভ চেক এবং সঠিক এয়ার প্রেসার রিফিল।", 250, 1, "Most Taken", "#ea580c", "tire", 3, 1),
-    ("bike-battery", "bike", "Bike Service", "Dead Battery / Self-Start Fix", "বাইক ব্যাটারি ডাউন ও সেলফ-স্টার্ট সমস্যা", "Jumpstart, terminal cleaning, voltage & charging coil check for bikes & scooters.", "জাম্পস্টার্ট, টার্মিনাল পরিষ্কার ও ব্যাটারি চার্জিং ভোল্টেজ পরীক্ষা।", 300, 1, "Most Taken", "#0284c7", "battery", 3, 1),
-    ("bike-chain", "bike", "Bike Service", "Chain Sprocket Tune & Lube", "চেইন স্প্রকেট অ্যাডজাস্টমেন্ট ও লুব্রিকেশন", "Chain slack tensioning, sprocket wear check, cleaning, and heavy-duty chain lube.", "চেইন টাইট করা, স্প্রকেট যাচাই, ক্লিনিং এবং হেভি-ডিউটি চেইন লুব।", 200, 0, "Quick Fix", "#0f766e", "chain", 3, 0),
-    ("bike-clutch", "bike", "Bike Service", "Clutch Cable & Free-Play Fix", "বাইক ক্লাচ ক্যাবল পরিবর্তন ও ফ্রি-প্লে সেটিং", "Snapped or sticky clutch cable replacement, lever lubrication, and smooth gear shifting check.", "ছেঁড়া বা শক্ত ক্লাচ ক্যাবল পরিবর্তন, লিভার লুব ও গিয়ার শিফট সেটিং।", 350, 1, "Popular", "#7c3aed", "clutch", 7, 1),
-    ("bike-brake", "bike", "Bike Service", "Brake Pad & Disc Servicing", "ব্রেক প্যাড, সু ও ডিস্ক ব্রেক সার্ভিসিং", "Front/rear brake pad inspection, caliper cleaning, drum adjustment, and brake fluid top-up.", "ডিস্ক বা ড্রাম ব্রেক ক্লিনিং, অ্যাডজাস্টমেন্ট এবং ব্রেক অয়েল পরীক্ষা।", 400, 0, "Safety", "#dc2626", "brake", 7, 1),
-    ("bike-oil", "bike", "Bike Service", "Engine Oil & Filter Change", "ইঞ্জিন অয়েল ও অয়েল ফিল্টার পরিবর্তন", "Full oil drain, strainer/filter cleaning, and fresh synthetic or mineral oil service.", "পুরনো অয়েল ড্রেন, ফিল্টার পরিষ্কার ও নতুন ইঞ্জিন অয়েল রিফিল (পার্টস আলাদা)।", 450, 0, "Maintenance", "#b45309", "oil", 3, 0),
-    ("bike-spark", "bike", "Bike Service", "Engine Won't Start / Spark Plug", "ইঞ্জিন স্টার্ট নিচ্ছে না / স্পার্ক প্লাগ", "Ignition coil test, spark plug cleaning/replacement, and fuel line diagnostics.", "ইগনিশন ও স্পার্ক প্লাগ চেক, প্লাগ পরিষ্কার বা পরিবর্তন এবং ফুয়েল লাইন পরীক্ষা।", 320, 0, "Diagnostics", "#0369a1", "engine", 5, 1),
-    ("bike-master", "bike", "Bike Service", "Full Bike Master Tune-Up", "বাইক কমপ্লিট মাস্টার সার্ভিসিং", "Complete 18-point workshop checkup: carburetor/FI cleaning, air filter, brakes, chain & wiring.", "কার্বুরেটর/এফআই ক্লিনিং, এয়ার ফিল্টার, ব্রেক, চেইন ও ইলেকট্রিক্যাল চেকআপ।", 950, 0, "In Workshop", "#232d3b", "wrench", 7, 1),
-    ("car-battery", "car", "Car Service", "Car Dead Battery / Jumpstart", "কার ব্যাটারি ডাউন ও জাম্পস্টার্ট", "Heavy-duty jumpstart cables, alternator output test, and terminal corrosion cleanup.", "হাই-অ্যাম্প জাম্পস্টার্ট, অল্টারনেটর চার্জিং টেস্ট ও টার্মিনাল ক্লিনিং।", 500, 1, "Most Taken", "#0284c7", "battery", 3, 1),
-    ("car-tire", "car", "Car Service", "Flat Tire / Stepney Swap & Patch", "গাড়ির চাকা পরিবর্তন ও পাংচার রিপেয়ার", "Hydraulic jack stepney replacement or on-spot tubeless repair & PSI balancing.", "হাইড্রোলিক জ্যাক দিয়ে স্টেপনি লাগানো অথবা স্পটেই পাংচার সারানো।", 450, 1, "Most Taken", "#ea580c", "tire", 3, 1),
-    ("car-clutch", "car", "Car Service", "Clutch Cable / Free-Play & Jerking", "কার ক্লাচ ক্যাবল, ফ্রি-প্লে ও জার্কিং সমাধান", "Clutch pedal free-play calibration, cable/cylinder check, and pressure plate diagnosis.", "ক্লাচ প্যাডেল ফ্রি-প্লে সেটিং, ক্যাবল বা মাস্টার সিলিন্ডার ও প্রেসার প্লেট চেক।", 850, 1, "Most Taken", "#7c3aed", "clutch", 7, 1),
-    ("car-overheat", "car", "Car Service", "Engine Overheating & Coolant Fix", "ইঞ্জিন ওভারহিটিং ও রেডিয়েটর কুল্যান্ট চেক", "Radiator hose leak check, thermostat & fan inspection, and coolant air-bleeding.", "রেডিয়েটর লিক, ফ্যান ও থার্মোস্ট্যাট পরীক্ষা এবং কুল্যান্ট রিফিল।", 900, 0, "Emergency", "#dc2626", "coolant", 7, 1),
-    ("car-brake", "car", "Car Service", "Brake Pad, Rotor & ABS Check", "কার ব্রেক প্যাড, ডিস্ক ও ব্রেক ফ্লুইড সার্ভিস", "Front/rear brake pad servicing, caliper pin greasing, and brake oil bleeding.", "চার চাকার ব্রেক প্যাড চেক, ক্যালিপার গ্রীজিং ও ব্রেক অয়েল ব্লিডিং।", 1100, 0, "Safety", "#b91c1c", "brake", 7, 1),
-    ("car-ac", "car", "Car Service", "Car AC Cooling & Gas Refill", "কার এসি কুলিং চেক ও গ্যাস রিফিল", "AC compressor pressure test, cabin filter cleaning, condenser wash & R134a gas check.", "এসি কম্প্রেসর প্রেসার চেক, কেবিন ফিল্টার ক্লিনিং ও গ্যাস পরীক্ষা।", 1200, 1, "Most Taken", "#0d9488", "ac", 7, 1),
-    ("car-engine", "car", "Car Service", "Car Won't Start / OBD Scan", "গাড়ি স্টার্ট সমস্যা ও ইঞ্জিন ডায়াগনস্টিকস", "Starter motor, fuel pump relay, ignition coil & computer OBD-II error scanning.", "স্টার্টার মোটর, ফুয়েল পাম্প, ইগনিশন ও কম্পিউটার OBD স্ক্যানিং।", 750, 0, "Diagnostics", "#0369a1", "engine", 7, 1),
-    ("car-tuneup", "car", "Car Service", "Periodic Car Tune-Up & Oil Service", "সম্পূর্ণ কার টিউন-আপ ও অয়েল সার্ভিস", "Engine oil + filter change, spark plug & throttle body clean, suspension & fluid top-up.", "ইঞ্জিন অয়েল ও ফিল্টার পরিবর্তন, থ্রটল বডি ক্লিনিং ও সাসপেনশন চেক।", 1500, 0, "In Workshop", "#232d3b", "wrench", 7, 1),
+    ("bike-puncture", "bike", "Motorcycle Service", "Flat Tire / Puncture Repair", "বাইক চাকা পাংচার ও টিউব/টিউবলেস রিপেয়ার", "Tubeless mushroom plug or tube patch, valve check, and portable air pressure refill.", "টিউবলেস প্লাগ বা টিউব প্যাচ, ভালভ চেক এবং সঠিক এয়ার প্রেসার রিফিল।", 250, 1, "Common", "#CC5828", "tire", 3, 1, "tire_puncture", 10),
+    ("bike-battery", "bike", "Motorcycle Service", "Dead Battery / Self-Start Fix", "বাইক ব্যাটারি ডাউন ও সেলফ-স্টার্ট সমস্যা", "Jumpstart, terminal cleaning, voltage & charging coil check for bikes & scooters.", "জাম্পস্টার্ট, টার্মিনাল পরিষ্কার ও ব্যাটারি চার্জিং ভোল্টেজ পরীক্ষা।", 300, 1, "Common", "#536B82", "battery", 3, 1, "battery_electrical", 20),
+    ("bike-chain", "bike", "Motorcycle Service", "Chain Sprocket Tune & Lube", "চেইন স্প্রকেট অ্যাডজাস্টমেন্ট ও লুব্রিকেশন", "Chain slack tensioning, sprocket wear check, cleaning, and heavy-duty chain lube.", "চেইন টাইট করা, স্প্রকেট যাচাই, ক্লিনিং এবং হেভি-ডিউটি চেইন লুব।", 200, 0, "Maintenance", "#232B32", "chain", 3, 0, "general_repair", 30),
+    ("bike-clutch", "bike", "Motorcycle Service", "Clutch Cable & Free-Play Fix", "বাইক ক্লাচ ক্যাবল পরিবর্তন ও ফ্রি-প্লে সেটিং", "Snapped or sticky clutch cable replacement, lever lubrication, and gear shift check.", "ছেঁড়া বা শক্ত ক্লাচ ক্যাবল পরিবর্তন, লিভার লুব ও গিয়ার শিফট সেটিং।", 350, 1, "Popular", "#536B82", "clutch", 7, 1, "brake_clutch", 40),
+    ("bike-brake", "bike", "Motorcycle Service", "Brake Pad & Disc Servicing", "ব্রেক প্যাড, সু ও ডিস্ক ব্রেক সার্ভিসিং", "Front/rear brake pad inspection, caliper cleaning, drum adjustment, and fluid top-up.", "ডিস্ক বা ড্রাম ব্রেক ক্লিনিং, অ্যাডজাস্টমেন্ট এবং ব্রেক অয়েল পরীক্ষা।", 400, 0, "Safety", "#CC5828", "brake", 7, 1, "brake_clutch", 50),
+    ("bike-oil", "bike", "Motorcycle Service", "Engine Oil & Filter Change", "ইঞ্জিন অয়েল ও অয়েল ফিল্টার পরিবর্তন", "Full oil drain, strainer/filter cleaning, and fresh synthetic or mineral oil service.", "পুরনো অয়েল ড্রেন, ফিল্টার পরিষ্কার ও নতুন ইঞ্জিন অয়েল রিফিল (পার্টস আলাদা)।", 450, 0, "Maintenance", "#232B32", "oil", 3, 0, "general_repair", 60),
+    ("bike-spark", "bike", "Motorcycle Service", "Engine Starting / Electrical Fault", "ইঞ্জিন স্টার্ট নিচ্ছে না / ইলেকট্রিক্যাল সমস্যা", "Ignition coil test, spark plug cleaning/replacement, wiring & fuel line check.", "ইগনিশন ও স্পার্ক প্লাগ চেক, প্লাগ পরিষ্কার বা পরিবর্তন এবং ফুয়েল লাইন পরীক্ষা।", 320, 0, "Diagnostics", "#536B82", "engine", 5, 1, "battery_electrical", 70),
+    ("bike-master", "bike", "Motorcycle Service", "Full Motorcycle Master Tune-Up", "বাইক কমপ্লিট মাস্টার সার্ভিসিং", "Complete 18-point workshop checkup: carburetor/FI cleaning, air filter, brakes, chain & wiring.", "কার্বুরেটর/এফআই ক্লিনিং, এয়ার ফিল্টার, ব্রেক, চেইন ও ইলেকট্রিক্যাল চেকআপ।", 950, 0, "Workshop", "#232B32", "wrench", 7, 1, "general_repair", 80),
+    ("car-battery", "car", "Car Service", "Car Dead Battery / Jumpstart", "কার ব্যাটারি ডাউন ও জাম্পস্টার্ট", "Heavy-duty jumpstart cables, alternator output test, and terminal corrosion cleanup.", "হাই-অ্যাম্প জাম্পস্টার্ট, অল্টারনেটর চার্জিং টেস্ট ও টার্মিনাল ক্লিনিং।", 500, 1, "Common", "#536B82", "battery", 3, 1, "battery_electrical", 110),
+    ("car-tire", "car", "Car Service", "Flat Tire / Stepney Swap & Patch", "গাড়ির চাকা পরিবর্তন ও পাংচার রিপেয়ার", "Hydraulic jack stepney replacement or on-spot tubeless repair & PSI check.", "হাইড্রোলিক জ্যাক দিয়ে স্টেপনি লাগানো অথবা স্পটেই পাংচার সারানো।", 450, 1, "Common", "#CC5828", "tire", 3, 1, "tire_puncture", 120),
+    ("car-clutch", "car", "Car Service", "Clutch / Gear Shifting Problem", "কার ক্লাচ ক্যাবল, ফ্রি-প্লে ও গিয়ার সমস্যা", "Clutch pedal free-play calibration, master/slave cylinder check, and pressure plate diagnosis.", "ক্লাচ প্যাডেল ফ্রি-প্লে সেটিং, মাস্টার সিলিন্ডার ও প্রেসার প্লেট চেক।", 850, 1, "Mechanical", "#536B82", "clutch", 7, 1, "brake_clutch", 130),
+    ("car-overheat", "car", "Car Service", "Engine Overheating & Coolant Fix", "ইঞ্জিন ওভারহিটিং ও রেডিয়েটর কুল্যান্ট চেক", "Radiator hose leak check, thermostat & cooling fan inspection, and coolant bleeding.", "রেডিয়েটর লিক, ফ্যান ও থার্মোস্ট্যাট পরীক্ষা এবং কুল্যান্ট রিফিল।", 900, 0, "Urgent", "#CC5828", "coolant", 7, 1, "engine_overhaul", 140),
+    ("car-brake", "car", "Car Service", "Brake Pad, Rotor & ABS Check", "কার ব্রেক প্যাড, ডিস্ক ও ব্রেক ফ্লুইড সার্ভিস", "Front/rear brake pad servicing, caliper pin greasing, and brake fluid bleeding.", "চার চাকার ব্রেক প্যাড চেক, ক্যালিপার গ্রীজিং ও ব্রেক অয়েল ব্লিডিং।", 1100, 0, "Safety", "#CC5828", "brake", 7, 1, "brake_clutch", 150),
+    ("car-ac", "car", "Car Service", "Car AC Cooling & Gas Check", "কার এসি কুলিং চেক ও গ্যাস রিফিল", "AC compressor pressure test, cabin filter cleaning, condenser wash & R134a check.", "এসি কম্প্রেসর প্রেসার চেক, কেবিন ফিল্টার ক্লিনিং ও গ্যাস পরীক্ষা।", 1200, 1, "Comfort", "#536B82", "ac", 7, 1, "ac_cooling", 160),
+    ("car-engine", "car", "Car Service", "Starting / Electrical & OBD Scan", "গাড়ি স্টার্ট সমস্যা ও কম্পিউটার OBD স্ক্যান", "Starter motor, fuel pump relay, ignition coil & OBD-II fault code scanning.", "স্টার্টার মোটর, ফুয়েল পাম্প, ইগনিশন ও কম্পিউটার OBD স্ক্যানিং।", 750, 0, "Diagnostics", "#536B82", "engine", 7, 1, "obd_diagnostics", 170),
+    ("car-suspension", "car", "Car Service", "Steering & Suspension Noise Check", "স্টিয়ারিং ও সাসপেনশন শব্দ/চেকআপ", "Tie-rod, ball joint, shock absorber, bush & steering rack inspection.", "টাই-রড, বল জয়েন্ট, শক অ্যাবজরবার ও স্টিয়ারিং র‍্যাক পরীক্ষা।", 950, 0, "Chassis", "#232B32", "wrench", 7, 1, "general_repair", 180),
+    ("car-tuneup", "car", "Car Service", "Periodic Car Tune-Up & Oil Service", "সম্পূর্ণ কার টিউন-আপ ও অয়েল সার্ভিস", "Engine oil + filter change, spark plug & throttle body clean, fluid top-up.", "ইঞ্জিন অয়েল ও ফিল্টার পরিবর্তন, থ্রটল বডি ক্লিনিং ও ফ্লুইড চেক।", 1500, 0, "Workshop", "#232B32", "oil", 7, 1, "general_repair", 190),
 ]
 
 LEGACY_STATUS_MAP = {
     "pending": "REQUESTED",
     "confirmed": "ACCEPTED",
-    "dispatched": "EN_ROUTE",
-    "quote_pending": "QUOTE_PENDING_CUSTOMER",
-    "quote_approved": "QUOTE_APPROVED",
-    "in_shop": "REPAIR_IN_PROGRESS",
+    "dispatched": "IN_PROGRESS",
+    "quote_pending": "AWAITING_CUSTOMER_APPROVAL",
+    "quote_approved": "IN_PROGRESS",
+    "in_shop": "IN_PROGRESS",
     "completed": "COMPLETED",
     "cancelled": "CANCELLED",
+    "TECHNICIAN_ASSIGNED": "ACCEPTED",
+    "EN_ROUTE": "IN_PROGRESS",
+    "ARRIVED": "IN_PROGRESS",
+    "INSPECTION_IN_PROGRESS": "IN_PROGRESS",
+    "QUOTE_PENDING_CUSTOMER": "AWAITING_CUSTOMER_APPROVAL",
+    "QUOTE_APPROVED": "IN_PROGRESS",
+    "REPAIR_IN_PROGRESS": "IN_PROGRESS",
+    "COMPLETION_SUBMITTED": "REPAIR_COMPLETED",
+    "CUSTOMER_CONFIRMATION_PENDING": "REPAIR_COMPLETED",
+}
+
+LEGACY_PAYMENT_MAP = {
+    "UNPAID": "PAYMENT_PENDING",
+    "unpaid": "PAYMENT_PENDING",
+    "on_hold": "PAYMENT_PENDING",
+    "ready_to_pay": "PAYMENT_PENDING",
+    "PENDING_VERIFICATION": "PAYMENT_VERIFICATION_PENDING",
+    "VERIFIED": "PAID",
+    "paid_to_platform": "PAID",
 }
 
 
@@ -108,14 +180,12 @@ def now_iso():
 
 
 def hash_password(password):
-    """Hash a password with scrypt and a random 16-byte salt."""
     salt = secrets.token_hex(16)
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32)
     return f"scrypt${salt}${dk.hex()}"
 
 
 def verify_password(password, stored_hash):
-    """Verify password against scrypt hash (or legacy plaintext during migration)."""
     if not password or not stored_hash:
         return False
     if stored_hash.startswith("scrypt$"):
@@ -128,8 +198,86 @@ def verify_password(password, stored_hash):
     return hmac.compare_digest(password, stored_hash)
 
 
+# ── Strict Bangladesh Phone & Financial Validators ───────────────────────────
+
+BD_PHONE_ERROR = "Please enter a valid Bangladesh mobile number (013–019, 11 digits). / অনুগ্রহ করে সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (01XXXXXXXXX)।"
+
+
+def validate_bd_phone(raw_phone):
+    """
+    Validate and normalize Bangladesh mobile numbers:
+    Accepts 01XXXXXXXXX, +8801XXXXXXXXX, or 8801XXXXXXXXX (with spaces/hyphens).
+    Returns (normalized_11_digit_str, error_message).
+    """
+    if raw_phone is None or isinstance(raw_phone, bool):
+        return "", BD_PHONE_ERROR
+    s = str(raw_phone).strip()
+    if not s:
+        return "", BD_PHONE_ERROR
+    # Reject strings containing letters or unexpected symbols
+    if not re.match(r"^[+\d\s\-()]+$", s):
+        return "", BD_PHONE_ERROR
+    # Convert Bangla digits ০-৯ if typed in Bengali keyboard
+    bn_digits = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+    cleaned = re.sub(r"[\s\-()]", "", s.translate(bn_digits))
+    if cleaned.startswith("+880"):
+        cleaned = "0" + cleaned[4:]
+    elif cleaned.startswith("880") and len(cleaned) == 13:
+        cleaned = "0" + cleaned[3:]
+    elif cleaned.startswith("+"):
+        return "", BD_PHONE_ERROR
+
+    if not re.match(r"^01[3-9]\d{8}$", cleaned):
+        return "", BD_PHONE_ERROR
+    return cleaned, ""
+
+
 def normalize_phone(phone):
-    return re.sub(r"\D", "", str(phone or ""))[-10:]
+    """Normalize phone for lookups; returns 11-digit BD number if valid, else digits fallback."""
+    valid, err = validate_bd_phone(phone)
+    if not err and valid:
+        return valid
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if len(digits) == 13 and digits.startswith("8801"):
+        return digits[2:]
+    return digits[-11:] if len(digits) >= 11 else digits
+
+
+def parse_bdt_amount(val, field_label="Amount", max_val=5_000_000, allow_zero=True):
+    """Strictly validate integer BDT financial fields; rejects negatives, NaN, Infinity, booleans, or garbage."""
+    if isinstance(val, bool) or val is None or val == "":
+        raise ValueError(f"{field_label} must be a valid non-negative number.")
+    if isinstance(val, float):
+        if math.isnan(val) or math.isinf(val) or not val.is_integer():
+            raise ValueError(f"{field_label} must be a whole BDT integer.")
+        num = int(val)
+    elif isinstance(val, int):
+        num = val
+    elif isinstance(val, str):
+        s = val.strip()
+        if not re.match(r"^\d+$", s):
+            raise ValueError(f"{field_label} must be a valid non-negative BDT integer.")
+        num = int(s)
+    else:
+        raise ValueError(f"Invalid {field_label}.")
+
+    if num < 0 or (not allow_zero and num == 0):
+        raise ValueError(f"{field_label} must be {'at least 1' if not allow_zero else '0 or greater'}.")
+    if num > max_val:
+        raise ValueError(f"{field_label} exceeds the maximum allowed limit (৳{max_val:,}).")
+    return num
+
+
+def parse_positive_qty(val, field_label="Quantity", max_qty=500):
+    return parse_bdt_amount(val, field_label=field_label, max_val=max_qty, allow_zero=False)
+
+
+def validate_otp_digits(val):
+    if val is None or isinstance(val, bool):
+        return ""
+    bn_digits = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+    s = re.sub(r"\s+", "", str(val).strip().translate(bn_digits))
+    return s if re.match(r"^\d{4}$", s) else ""
 
 
 @contextlib.contextmanager
@@ -240,6 +388,7 @@ def init_db():
                 brand_model TEXT NOT NULL,
                 plate_number TEXT DEFAULT '',
                 year TEXT DEFAULT '',
+                odometer_km INTEGER DEFAULT 0,
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -254,33 +403,19 @@ def init_db():
                 address TEXT NOT NULL,
                 supports_car INTEGER NOT NULL DEFAULT 1,
                 supports_bike INTEGER NOT NULL DEFAULT 1,
-                services_json TEXT DEFAULT '[]',
+                capabilities_json TEXT DEFAULT '["general_repair","battery_electrical","tire_puncture","brake_clutch","ac_cooling","obd_diagnostics"]',
                 is_available INTEGER NOT NULL DEFAULT 1,
                 is_online INTEGER NOT NULL DEFAULT 0,
                 is_suspended INTEGER NOT NULL DEFAULT 0,
                 verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
                 verification_doc_note TEXT DEFAULT '',
-                payout_account TEXT DEFAULT '',
-                lat REAL DEFAULT 23.8103,
-                lng REAL DEFAULT 90.4125,
+                payout_account TEXT DEFAULT 'bKash / Bank',
+                lat REAL DEFAULT 23.8191,
+                lng REAL DEFAULT 90.4368,
+                username TEXT DEFAULT '',
+                password TEXT DEFAULT '',
+                services_json TEXT DEFAULT '[]',
                 created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS technician_profiles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER UNIQUE,
-                shop_id INTEGER NOT NULL,
-                name TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                photo_path TEXT DEFAULT '',
-                vehicle_types TEXT NOT NULL DEFAULT 'car,bike',
-                skills TEXT DEFAULT '',
-                experience_years INTEGER NOT NULL DEFAULT 1,
-                verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
-                is_active INTEGER NOT NULL DEFAULT 1,
-                completed_jobs INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (shop_id) REFERENCES partner_shops(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS service_catalog (
@@ -294,8 +429,11 @@ def init_db():
                 price INTEGER NOT NULL,
                 featured INTEGER NOT NULL DEFAULT 0,
                 tag TEXT DEFAULT '',
-                accent TEXT DEFAULT '#d95b26',
+                accent TEXT DEFAULT '#CC5828',
                 icon TEXT DEFAULT 'wrench',
+                image_path TEXT DEFAULT '',
+                required_capability TEXT DEFAULT 'general_repair',
+                display_order INTEGER NOT NULL DEFAULT 100,
                 warranty_days INTEGER NOT NULL DEFAULT 3,
                 photos_required INTEGER NOT NULL DEFAULT 1,
                 is_active INTEGER NOT NULL DEFAULT 1
@@ -306,21 +444,28 @@ def init_db():
                 user_id INTEGER,
                 vehicle_profile_id INTEGER,
                 service_id TEXT DEFAULT '',
+                booking_type TEXT NOT NULL DEFAULT 'specific_issues',
                 booking_code TEXT NOT NULL UNIQUE,
-                tracking_secret TEXT DEFAULT '',
-                completion_code TEXT NOT NULL,
+                client_request_id TEXT DEFAULT '',
+                tracking_secret TEXT NOT NULL DEFAULT '',
+                completion_code TEXT NOT NULL DEFAULT '',
                 otp_attempts INTEGER NOT NULL DEFAULT 0,
                 otp_verified INTEGER NOT NULL DEFAULT 0,
+                otp_used INTEGER NOT NULL DEFAULT 0,
                 customer_name TEXT NOT NULL,
                 customer_phone TEXT NOT NULL,
                 zone TEXT NOT NULL,
                 service_mode TEXT NOT NULL,
                 vehicle_type TEXT NOT NULL,
                 vehicle_model TEXT DEFAULT '',
+                vehicle_plate TEXT DEFAULT '',
+                odometer_km INTEGER,
                 issue_category TEXT NOT NULL,
                 issue_notes TEXT DEFAULT '',
+                reported_symptoms_json TEXT DEFAULT '[]',
                 inspection_findings TEXT DEFAULT '',
                 additional_problems TEXT DEFAULT '',
+                completion_notes TEXT DEFAULT '',
                 address_text TEXT NOT NULL,
                 landmark TEXT DEFAULT '',
                 lat REAL,
@@ -332,6 +477,8 @@ def init_db():
                 after_photo_path TEXT DEFAULT '',
                 current_quote_version INTEGER NOT NULL DEFAULT 1,
                 visit_fee INTEGER NOT NULL DEFAULT 0,
+                diagnosis_fee INTEGER NOT NULL DEFAULT 0,
+                additional_visit_fee INTEGER NOT NULL DEFAULT 0,
                 service_issue_price INTEGER NOT NULL DEFAULT 0,
                 parts_cost INTEGER NOT NULL DEFAULT 0,
                 labor_cost INTEGER NOT NULL DEFAULT 0,
@@ -344,14 +491,18 @@ def init_db():
                 platform_commission INTEGER NOT NULL DEFAULT 0,
                 quote_note TEXT DEFAULT '',
                 quote_status TEXT NOT NULL DEFAULT 'ESTIMATE',
+                repair_status TEXT NOT NULL DEFAULT 'NOT_STARTED',
                 bill_condition_accepted INTEGER NOT NULL DEFAULT 0,
                 escalated_to_shop INTEGER NOT NULL DEFAULT 0,
                 payment_method TEXT NOT NULL DEFAULT 'bKash_Manual',
-                payment_status TEXT NOT NULL DEFAULT 'UNPAID',
+                payment_status TEXT NOT NULL DEFAULT 'PAYMENT_PENDING',
+                workshop_cash_received INTEGER NOT NULL DEFAULT 0,
                 shop_payout_status TEXT NOT NULL DEFAULT 'PENDING',
                 assigned_shop_id INTEGER,
                 assigned_technician_id INTEGER,
                 assigned_mechanic_name TEXT DEFAULT '',
+                accepted_at TEXT DEFAULT '',
+                completed_repair_at TEXT DEFAULT '',
                 invoice_number TEXT DEFAULT '',
                 warranty_days INTEGER NOT NULL DEFAULT 3,
                 warranty_expires_at TEXT DEFAULT '',
@@ -359,10 +510,62 @@ def init_db():
                 rating_score INTEGER,
                 rating_comment TEXT DEFAULT '',
                 rated_at TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'REQUESTED',
+                is_review_public INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'SEARCHING_WORKSHOP',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (assigned_shop_id) REFERENCES partner_shops(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS booking_issues (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL,
+                problem_id TEXT NOT NULL,
+                problem_name_snapshot TEXT NOT NULL,
+                problem_name_bn_snapshot TEXT DEFAULT '',
+                customer_description TEXT DEFAULT '',
+                estimated_price_snapshot INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS diagnosis_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL,
+                shop_id INTEGER NOT NULL,
+                outcome_type TEXT NOT NULL,
+                findings TEXT NOT NULL,
+                checks_performed TEXT NOT NULL,
+                recommended_work TEXT NOT NULL,
+                required_parts TEXT DEFAULT '',
+                estimated_repair_cost INTEGER NOT NULL DEFAULT 0,
+                required_equipment TEXT DEFAULT '',
+                next_diagnostic_step TEXT DEFAULT '',
+                photo_paths_json TEXT DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS additional_visit_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL,
+                shop_id INTEGER NOT NULL,
+                quotation_version_id INTEGER,
+                reason_category TEXT NOT NULL,
+                fault_party TEXT NOT NULL DEFAULT 'GENUINE_PARTS_OR_EQUIPMENT',
+                required_parts_json TEXT DEFAULT '[]',
+                parts_total INTEGER NOT NULL DEFAULT 0,
+                additional_labor INTEGER NOT NULL DEFAULT 0,
+                additional_transport_fee INTEGER NOT NULL DEFAULT 0,
+                towing_transfer_fee INTEGER NOT NULL DEFAULT 0,
+                expected_return_slot TEXT NOT NULL,
+                explanation TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING_CUSTOMER',
+                customer_choice TEXT DEFAULT '',
+                customer_note TEXT DEFAULT '',
+                responded_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS booking_status_history (
@@ -384,6 +587,8 @@ def init_db():
                 version_num INTEGER NOT NULL,
                 previous_total INTEGER NOT NULL DEFAULT 0,
                 visit_fee INTEGER NOT NULL DEFAULT 0,
+                diagnosis_fee INTEGER NOT NULL DEFAULT 0,
+                additional_visit_fee INTEGER NOT NULL DEFAULT 0,
                 parts_cost INTEGER NOT NULL DEFAULT 0,
                 labor_cost INTEGER NOT NULL DEFAULT 0,
                 inspection_charge INTEGER NOT NULL DEFAULT 0,
@@ -409,6 +614,8 @@ def init_db():
                 quotation_version_id INTEGER NOT NULL,
                 item_type TEXT NOT NULL,
                 description TEXT NOT NULL,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                unit_price INTEGER NOT NULL DEFAULT 0,
                 amount INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (quotation_version_id) REFERENCES quotation_versions(id) ON DELETE CASCADE
             );
@@ -432,12 +639,12 @@ def init_db():
                 payment_method TEXT NOT NULL,
                 transaction_ref TEXT DEFAULT '',
                 amount INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'PENDING_VERIFICATION',
+                status TEXT NOT NULL DEFAULT 'PAYMENT_VERIFICATION_PENDING',
                 submitted_by_user_id INTEGER,
                 verified_by_admin_id INTEGER,
                 verification_note TEXT DEFAULT '',
-                created_at TEXT NOT NULL,
                 verified_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
@@ -449,8 +656,8 @@ def init_db():
                 reason TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'REFUND_PENDING',
                 processed_by_admin_id INTEGER,
-                created_at TEXT NOT NULL,
                 processed_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
@@ -458,16 +665,16 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 booking_id INTEGER NOT NULL UNIQUE,
                 shop_id INTEGER NOT NULL,
-                gross_amount INTEGER NOT NULL DEFAULT 0,
-                platform_commission INTEGER NOT NULL DEFAULT 0,
-                net_shop_payout INTEGER NOT NULL DEFAULT 0,
+                gross_amount INTEGER NOT NULL,
+                platform_commission INTEGER NOT NULL,
+                net_shop_payout INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'PENDING',
                 payout_reference TEXT DEFAULT '',
                 settled_by_admin_id INTEGER,
                 settled_at TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
-                FOREIGN KEY (shop_id) REFERENCES partner_shops(id) ON DELETE CASCADE
+                FOREIGN KEY (shop_id) REFERENCES partner_shops(id)
             );
 
             CREATE TABLE IF NOT EXISTS complaints (
@@ -479,8 +686,8 @@ def init_db():
                 status TEXT NOT NULL DEFAULT 'OPEN',
                 admin_resolution TEXT DEFAULT '',
                 resolved_by_admin_id INTEGER,
-                created_at TEXT NOT NULL,
                 resolved_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
@@ -491,19 +698,19 @@ def init_db():
                 issue_description TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'SUBMITTED',
                 admin_note TEXT DEFAULT '',
-                created_at TEXT NOT NULL,
                 resolved_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS ads (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                badge TEXT NOT NULL DEFAULT 'PROMO',
+                badge TEXT NOT NULL,
                 title TEXT NOT NULL,
                 subtitle TEXT NOT NULL,
                 cta_text TEXT NOT NULL DEFAULT 'Book Now',
                 target_filter TEXT NOT NULL DEFAULT 'all',
-                bg_style TEXT NOT NULL DEFAULT 'orange',
+                bg_style TEXT NOT NULL DEFAULT 'slate',
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL
             );
@@ -536,18 +743,6 @@ def init_db():
                 FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
             );
 
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                actor_user_id INTEGER,
-                actor_role TEXT NOT NULL,
-                actor_name TEXT DEFAULT '',
-                action TEXT NOT NULL,
-                target_type TEXT NOT NULL,
-                target_id TEXT NOT NULL,
-                details TEXT DEFAULT '',
-                created_at TEXT NOT NULL
-            );
-
             CREATE TABLE IF NOT EXISTS membership_subscriptions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -563,10 +758,22 @@ def init_db():
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_user_id INTEGER,
+                actor_role TEXT NOT NULL,
+                actor_name TEXT DEFAULT '',
+                action TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                details TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
             """
         )
 
-        # Safe migrations for legacy data.db schemas
+        # Safe column migrations for existing databases
         ensure_columns(conn, "users", [
             ("password_hash", "TEXT NOT NULL DEFAULT ''"),
             ("password", "TEXT DEFAULT ''"),
@@ -579,30 +786,48 @@ def init_db():
             ("membership_expires_at", "TEXT DEFAULT ''"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
         ])
+        ensure_columns(conn, "vehicle_profiles", [
+            ("odometer_km", "INTEGER DEFAULT 0"),
+        ])
         ensure_columns(conn, "partner_shops", [
             ("username", "TEXT DEFAULT ''"),
             ("password", "TEXT DEFAULT ''"),
-            ("lat", "REAL DEFAULT 23.8103"),
-            ("lng", "REAL DEFAULT 90.4125"),
+            ("lat", "REAL DEFAULT 23.8191"),
+            ("lng", "REAL DEFAULT 90.4368"),
             ("is_online", "INTEGER NOT NULL DEFAULT 0"),
             ("services_json", "TEXT DEFAULT '[]'"),
+            ("capabilities_json", "TEXT DEFAULT '[\"general_repair\",\"battery_electrical\",\"tire_puncture\",\"brake_clutch\",\"ac_cooling\",\"obd_diagnostics\"]'"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
             ("verification_status", "TEXT NOT NULL DEFAULT 'UNVERIFIED'"),
             ("verification_doc_note", "TEXT DEFAULT ''"),
+        ])
+        ensure_columns(conn, "service_catalog", [
+            ("image_path", "TEXT DEFAULT ''"),
+            ("required_capability", "TEXT DEFAULT 'general_repair'"),
+            ("display_order", "INTEGER NOT NULL DEFAULT 100"),
         ])
         ensure_columns(conn, "bookings", [
             ("user_id", "INTEGER"),
             ("vehicle_profile_id", "INTEGER"),
             ("service_id", "TEXT DEFAULT ''"),
+            ("booking_type", "TEXT NOT NULL DEFAULT 'specific_issues'"),
+            ("client_request_id", "TEXT DEFAULT ''"),
             ("tracking_secret", "TEXT DEFAULT ''"),
             ("otp_attempts", "INTEGER NOT NULL DEFAULT 0"),
             ("otp_verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("otp_used", "INTEGER NOT NULL DEFAULT 0"),
+            ("vehicle_plate", "TEXT DEFAULT ''"),
+            ("odometer_km", "INTEGER"),
+            ("reported_symptoms_json", "TEXT DEFAULT '[]'"),
             ("inspection_findings", "TEXT DEFAULT ''"),
             ("additional_problems", "TEXT DEFAULT ''"),
+            ("completion_notes", "TEXT DEFAULT ''"),
             ("landmark", "TEXT DEFAULT ''"),
             ("before_photo_path", "TEXT DEFAULT ''"),
             ("after_photo_path", "TEXT DEFAULT ''"),
             ("current_quote_version", "INTEGER NOT NULL DEFAULT 1"),
+            ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
+            ("additional_visit_fee", "INTEGER NOT NULL DEFAULT 0"),
             ("service_issue_price", "INTEGER NOT NULL DEFAULT 0"),
             ("inspection_charge", "INTEGER NOT NULL DEFAULT 0"),
             ("other_charges", "INTEGER NOT NULL DEFAULT 0"),
@@ -610,7 +835,11 @@ def init_db():
             ("voucher_discount", "INTEGER NOT NULL DEFAULT 0"),
             ("membership_discount", "INTEGER NOT NULL DEFAULT 0"),
             ("membership_free_visit_used", "INTEGER NOT NULL DEFAULT 0"),
+            ("repair_status", "TEXT NOT NULL DEFAULT 'NOT_STARTED'"),
+            ("workshop_cash_received", "INTEGER NOT NULL DEFAULT 0"),
             ("assigned_technician_id", "INTEGER"),
+            ("accepted_at", "TEXT DEFAULT ''"),
+            ("completed_repair_at", "TEXT DEFAULT ''"),
             ("invoice_number", "TEXT DEFAULT ''"),
             ("warranty_days", "INTEGER NOT NULL DEFAULT 3"),
             ("warranty_expires_at", "TEXT DEFAULT ''"),
@@ -622,7 +851,13 @@ def init_db():
             ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "quotation_versions", [
+            ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
+            ("additional_visit_fee", "INTEGER NOT NULL DEFAULT 0"),
             ("customer_consent_accepted", "INTEGER NOT NULL DEFAULT 0"),
+        ])
+        ensure_columns(conn, "quotation_items", [
+            ("quantity", "INTEGER NOT NULL DEFAULT 1"),
+            ("unit_price", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "vouchers", [
             ("usage_limit", "INTEGER NOT NULL DEFAULT 0"),
@@ -632,12 +867,14 @@ def init_db():
             ("expires_at", "TEXT DEFAULT ''"),
         ])
 
-        # Indexes created after column migrations
         conn.executescript(
             """
             CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
             CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
             CREATE INDEX IF NOT EXISTS idx_bookings_shop ON bookings(assigned_shop_id);
+            CREATE INDEX IF NOT EXISTS idx_issues_booking ON booking_issues(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_diag_booking ON diagnosis_reports(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_secvisit_booking ON additional_visit_requests(booking_id);
             CREATE INDEX IF NOT EXISTS idx_quotes_booking ON quotation_versions(booking_id);
             CREATE INDEX IF NOT EXISTS idx_hist_booking ON booking_status_history(booking_id);
             CREATE INDEX IF NOT EXISTS idx_photos_booking ON work_photos(booking_id);
@@ -645,74 +882,115 @@ def init_db():
             """
         )
 
+        # Enforce 3-Portal Architecture: disable any legacy technician logins & sessions
+        conn.execute("DELETE FROM sessions WHERE role NOT IN ('customer', 'workshop', 'admin')")
+        conn.execute("UPDATE users SET role = 'customer', is_suspended = 1 WHERE role = 'technician'")
+
         # Migrate legacy plaintext passwords in users table to scrypt hashes safely
-        for u in conn.execute("SELECT id, password, password_hash FROM users").fetchall():
+        for u in conn.execute("SELECT id, password, password_hash, phone FROM users").fetchall():
             if not u["password_hash"] and u["password"]:
-                conn.execute(
-                    "UPDATE users SET password_hash = ?, password = '' WHERE id = ?",
-                    (hash_password(u["password"]), u["id"]),
-                )
+                conn.execute("UPDATE users SET password_hash = ?, password = '' WHERE id = ?", (hash_password(u["password"]), u["id"]))
             elif u["password"]:
                 conn.execute("UPDATE users SET password = '' WHERE id = ?", (u["id"],))
+            norm_p, err_p = validate_bd_phone(u["phone"])
+            if not err_p and norm_p != u["phone"]:
+                conn.execute("UPDATE users SET phone = ? WHERE id = ?", (norm_p, u["id"]))
 
-        # Default platform settings
-        if not get_setting(conn, "visit_fees", None):
+        # Seed default platform settings
+        if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'visit_fees'").fetchone():
             set_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
-        if not get_setting(conn, "membership_plans", None):
+        if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'diagnosis_config'").fetchone():
+            set_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
+        if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'membership_plans'").fetchone():
             set_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
 
-        # Seed service_catalog if empty
-        if conn.execute("SELECT COUNT(*) FROM service_catalog").fetchone()[0] == 0:
-            conn.executemany(
-                """
-                INSERT INTO service_catalog
-                (id, vehicle, category_label, title, title_bn, description, description_bn, price, featured, tag, accent, icon, warranty_days, photos_required, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-                """,
-                DEFAULT_SERVICE_CATALOG,
-            )
+        # Seed / update service catalog (preserving admin edits on existing IDs)
+        needs_cap_backfill = not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'catalog_cap_backfill_v1'").fetchone()
+        for row in DEFAULT_SERVICE_CATALOG:
+            sid, veh, clbl, title, title_bn, desc, desc_bn, price, feat, tag, acc, icon, wdays, preq, cap, dord = row
+            if not conn.execute("SELECT 1 FROM service_catalog WHERE id = ?", (sid,)).fetchone():
+                conn.execute(
+                    """
+                    INSERT INTO service_catalog
+                    (id, vehicle, category_label, title, title_bn, description, description_bn, price, featured, tag, accent, icon, required_capability, display_order, warranty_days, photos_required, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    """,
+                    (sid, veh, clbl, title, title_bn, desc, desc_bn, price, feat, tag, acc, icon, cap, dord, wdays, preq),
+                )
+            elif needs_cap_backfill:
+                # One-time backfill of capability/display order on legacy rows that only received column defaults
+                conn.execute(
+                    "UPDATE service_catalog SET required_capability = ? WHERE id = ? AND (required_capability IS NULL OR required_capability = '' OR (required_capability = 'general_repair' AND ? != 'general_repair'))",
+                    (cap, sid, cap),
+                )
+                conn.execute(
+                    "UPDATE service_catalog SET display_order = ? WHERE id = ? AND display_order = 100",
+                    (dord, sid),
+                )
+        if needs_cap_backfill:
+            set_setting(conn, "catalog_cap_backfill_v1", True)
 
-        # Seed workshops if empty (preserved if already exists!)
+        # Seed partner workshops if empty
         if conn.execute("SELECT COUNT(*) FROM partner_shops").fetchone()[0] == 0:
             t = now_iso()
-            shops = [
-                ("Bismillah Auto Care & Parts", "Md. Rafiqul Islam", "01711-000101", "bashundhara", "Bashundhara Gate / Kuril Bishwa Road, Block A Edge", 1, 0, "[]", 1, 1, 0, "VERIFIED", "Trade License & NID Checked", "DBBL Bank / bKash Merchant", 23.8223, 90.4257, t),
-                ("300 Feet Bike & Quick Fix", "Sohel Rana", "01819-000102", "bashundhara", "Near Apollo / Evercare Link Road, Bashundhara R/A", 1, 1, "[]", 1, 1, 0, "VERIFIED", "Workshop Physical Audit Done", "bKash / Bank NPSB", 23.8145, 90.4310, t),
-                ("Dhanmondi Metro Motors", "Kamrul Hasan", "01712-000201", "dhanmondi", "Satmasjid Road (Near Road 9/A), Dhanmondi", 1, 0, "[]", 1, 0, 0, "PENDING_REVIEW", "Pending Document Audit", "City Bank / Nagad", 23.7461, 90.3742, t),
-                ("Jigatola Two-Wheeler Workshop", "Tariqul Alam", "01911-000202", "dhanmondi", "Jigatola Bus Stand / Road 5, Dhanmondi", 0, 1, "[]", 1, 0, 0, "UNVERIFIED", "", "bKash / Bank Transfer", 23.7385, 90.3735, t),
+            all_caps = json.dumps(ALL_WORKSHOP_CAPABILITIES)
+            bike_caps = json.dumps(["general_repair", "battery_electrical", "tire_puncture", "brake_clutch"])
+            shop_seeds = [
+                ("AutoTrust Service Point", "Mahmudul Hasan", "01712340911", "bashundhara", "Block F, Bashundhara R/A", 1, 1, all_caps, "VERIFIED", 23.8191, 90.4368, "shop1"),
+                ("300ft Rapid Moto & Car Rescue", "Kamrul Islam", "01819552210", "300ft", "300 Feet Purbachal Express Corridor", 1, 1, all_caps, "VERIFIED", 23.8286, 90.4570, "shop2"),
+                ("Madani 100ft Auto Care", "Ruhul Amin", "01911883322", "100ft", "100 Feet Madani Avenue, Vatara", 1, 1, bike_caps, "VERIFIED", 23.7984, 90.4426, "shop3"),
+                ("Dhanmondi Prime Garage", "Tariqul Alam", "01677990011", "dhanmondi", "Road 27, Dhanmondi", 1, 1, all_caps, "VERIFIED", 23.7461, 90.3742, "shop4"),
             ]
-            conn.executemany(
+            for sname, oname, ph, zn, addr, scar, sbike, caps, vstat, lt, lg, uname in shop_seeds:
+                cur = conn.execute(
+                    """
+                    INSERT INTO partner_shops
+                    (shop_name, owner_name, phone, zone, address, supports_car, supports_bike, capabilities_json,
+                     is_available, is_online, is_suspended, verification_status, payout_account, lat, lng, username, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, 'bKash / Bank', ?, ?, ?, ?)
+                    """,
+                    (sname, oname, ph, zn, addr, scar, sbike, caps, vstat, lt, lg, uname, t),
+                )
+                sid = cur.lastrowid
+                conn.execute(
+                    "INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, created_at) VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)",
+                    (oname, ph, uname, hash_password("mech123"), sid, t),
+                )
+        else:
+            existing_shops = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
+            for idx, sh in enumerate(existing_shops, start=1):
+                if sh["lat"] is None or sh["lng"] is None:
+                    z_lat, z_lng = ZONE_COORDS.get(sh["zone"], (23.8191, 90.4368))
+                    conn.execute("UPDATE partner_shops SET lat = ?, lng = ? WHERE id = ?", (z_lat, z_lng, sh["id"]))
+                if not sh["capabilities_json"]:
+                    conn.execute("UPDATE partner_shops SET capabilities_json = ? WHERE id = ?", (json.dumps(ALL_WORKSHOP_CAPABILITIES), sh["id"]))
+                norm_sp, sp_err = validate_bd_phone(sh["phone"])
+                if not sp_err and norm_sp != sh["phone"]:
+                    conn.execute("UPDATE partner_shops SET phone = ? WHERE id = ?", (norm_sp, sh["id"]))
+                ws_username = (sh["username"] or f"shop{idx}").lower()
+                if not conn.execute("SELECT id FROM users WHERE shop_id = ? AND role = 'workshop'", (sh["id"],)).fetchone():
+                    if not conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (ws_username,)).fetchone():
+                        conn.execute(
+                            "INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, created_at) VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)",
+                            (sh["owner_name"], norm_sp or sh["phone"], ws_username, hash_password(sh["password"] or "mech123"), sh["id"], now_iso()),
+                        )
+                if sh["password"]:
+                    conn.execute("UPDATE partner_shops SET password = '' WHERE id = ?", (sh["id"],))
+
+        # Seed default MECH Admin account if none exists in users table
+        if not conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone():
+            t = now_iso()
+            default_admin_pwd = os.environ.get("ADMIN_PASS", "").strip() or "admin123"
+            conn.execute(
                 """
-                INSERT INTO partner_shops
-                (shop_name, owner_name, phone, zone, address, supports_car, supports_bike, services_json,
-                 is_available, is_online, is_suspended, verification_status, verification_doc_note, payout_account, lat, lng, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO users (name, phone, email, username, password_hash, role, shop_id, membership_plan, created_at)
+                VALUES ('MECH Operations Admin', '01700000000', 'admin@mechbd.com', 'admin', ?, 'admin', NULL, 'free', ?)
                 """,
-                shops,
+                (hash_password(default_admin_pwd), t),
             )
 
-        # Ensure existing legacy shops have coordinates & hashed workshop owner user accounts
-        existing_shops = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
-        for idx, sh in enumerate(existing_shops, start=1):
-            if sh["lat"] is None or sh["lng"] is None:
-                z_lat, z_lng = ZONE_COORDS.get(sh["zone"], (23.8103, 90.4125))
-                conn.execute("UPDATE partner_shops SET lat = ?, lng = ? WHERE id = ?", (z_lat, z_lng, sh["id"]))
-            # Ensure a workshop login user exists if not present
-            ws_username = (sh["username"] or f"shop{idx}").lower()
-            if not conn.execute("SELECT id FROM users WHERE shop_id = ? AND role = 'workshop'", (sh["id"],)).fetchone():
-                if not conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (ws_username,)).fetchone():
-                    conn.execute(
-                        """
-                        INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, created_at)
-                        VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)
-                        """,
-                        (sh["owner_name"], sh["phone"], ws_username, hash_password(sh["password"] or "mech123"), sh["id"], now_iso()),
-                    )
-            if sh["password"]:
-                conn.execute("UPDATE partner_shops SET password = '' WHERE id = ?", (sh["id"],))
-
-        # Seed demo customer & demo technician if no customer/technician exists
-        if not conn.execute("SELECT id FROM users WHERE role = 'customer'").fetchone():
+        # Seed demo customer if none exists
+        if not conn.execute("SELECT id FROM users WHERE role = 'customer' AND is_suspended = 0").fetchone():
             t = now_iso()
             exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
             conn.execute(
@@ -720,49 +998,17 @@ def init_db():
                 INSERT INTO users (name, phone, email, default_zone, default_address, default_landmark, username, password_hash, role, shop_id, membership_plan, membership_since, membership_expires_at, created_at)
                 VALUES (?, ?, ?, 'bashundhara', 'House 14, Road 6, Block C, Bashundhara R/A', 'Near Evercare Gate', ?, ?, 'customer', NULL, 'silver', ?, ?, ?)
                 """,
-                ("Tanvir Ahmed", "01715-550112", "tanvir.ahmed@gmail.com", "customer1", hash_password("mech123"), t, exp, t),
+                ("Tanvir Ahmed", "01715550112", "tanvir.ahmed@gmail.com", "customer1", hash_password("mech123"), t, exp, t),
             )
             cust_id = conn.execute("SELECT id FROM users WHERE username = 'customer1'").fetchone()["id"]
             conn.execute(
-                "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, notes, created_at) VALUES (?, 'car', 'Toyota Premio', 'DM-GA-23-4512', '2016', 'Silver Sedan', ?)",
+                "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, odometer_km, notes, created_at) VALUES (?, 'car', 'Toyota Premio', 'DM-GA-23-4512', '2016', 64200, 'Silver Sedan', ?)",
                 (cust_id, t),
             )
             conn.execute(
-                "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, notes, created_at) VALUES (?, 'bike', 'Yamaha FZ-S V3', 'DM-LA-19-8821', '2022', 'Commuter Bike', ?)",
+                "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, odometer_km, notes, created_at) VALUES (?, 'bike', 'Yamaha FZ-S V3', 'DM-LA-19-8821', '2022', 14800, 'Commuter Motorcycle', ?)",
                 (cust_id, t),
             )
-        else:
-            c1 = conn.execute("SELECT id, email, default_address FROM users WHERE username = 'customer1'").fetchone()
-            if c1 and not c1["email"]:
-                conn.execute(
-                    "UPDATE users SET email = 'tanvir.ahmed@gmail.com', default_zone = 'bashundhara', default_address = COALESCE(NULLIF(default_address, ''), 'House 14, Road 6, Block C, Bashundhara R/A'), default_landmark = COALESCE(NULLIF(default_landmark, ''), 'Near Evercare Gate') WHERE id = ?",
-                    (c1["id"],),
-                )
-
-        if conn.execute("SELECT COUNT(*) FROM technician_profiles").fetchone()[0] == 0:
-            t = now_iso()
-            shop_rows = conn.execute("SELECT id, shop_name FROM partner_shops ORDER BY id ASC").fetchall()
-            if shop_rows:
-                s1_id = shop_rows[0]["id"]
-                s2_id = shop_rows[1]["id"] if len(shop_rows) > 1 else s1_id
-                tech_seeds = [
-                    ("Rashed Mia", "01711-223344", "tech1", s2_id, "car,bike", "Battery Jumpstart, Bike Puncture, Clutch Cable", 4, "VERIFIED"),
-                    ("Kamal Hossain", "01811-334455", "tech2", s1_id, "car", "Engine Diagnostics, Brake Service, AC Check", 6, "VERIFIED"),
-                ]
-                for name, phone, uname, sid, vtypes, skills, yrs, vstat in tech_seeds:
-                    if not conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (uname,)).fetchone():
-                        cur = conn.execute(
-                            "INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, created_at) VALUES (?, ?, ?, ?, 'technician', ?, 'free', ?)",
-                            (name, phone, uname, hash_password("mech123"), sid, t),
-                        )
-                        uid = cur.lastrowid
-                        conn.execute(
-                            """
-                            INSERT INTO technician_profiles (user_id, shop_id, name, phone, vehicle_types, skills, experience_years, verification_status, is_active, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-                            """,
-                            (uid, sid, name, phone, vtypes, skills, yrs, vstat, t),
-                        )
 
         # Seed vouchers
         if conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0] == 0:
@@ -777,86 +1023,114 @@ def init_db():
                 ],
             )
 
-        # Seed ads
+        # Seed homepage announcements
         if conn.execute("SELECT COUNT(*) FROM ads").fetchone()[0] == 0:
             t = now_iso()
             conn.executemany(
                 "INSERT INTO ads (badge, title, subtitle, cta_text, target_filter, bg_style, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
                 [
-                    ("BASHUNDHARA, 300FT & DHANMONDI", "Welcome to Mech — Transparent Vehicle Repair & Dispatch", "Verified workshops, customer-approved quotations before extra work, Before/After photo proof, and 4-digit OTP safety.", "Book a Service", "all", "slate", t),
-                    ("BIKE CARE SPECIAL", "Flat Tire, Clutch Cable & Master Bike Tune-Up from ৳200", "Use voucher MECH50 or join Mech Silver Rider for 10% off + free visit allowance.", "Explore Bike Services", "bike", "orange", t),
-                    ("CAR EMERGENCY & AC", "Car Dead Battery Jumpstart & AC Cooling Checkup", "Roadside SOS, Home Service, or zero-visit-fee In-Workshop bay.", "Explore Car Services", "car", "blue", t),
+                    ("DHAKA SERVICE AREAS", "Bashundhara R/A, 300ft, 100ft & Dhanmondi — 8:00 AM to 11:00 PM", "Verified partner workshops, upfront diagnosis & multi-problem estimates, and 4-digit OTP completion verification.", "Book a Service", "all", "slate", t),
+                    ("DIAGNOSIS FIRST", "Not sure what is wrong with your vehicle? Book a preliminary inspection", "Transparent visit and inspection charge with documented findings before you commit to any repair.", "Book Diagnosis", "diagnosis", "orange", t),
                 ],
             )
 
-        # Migrate legacy statuses & ensure quotation_versions + status_history exist for existing bookings!
+        # Migrate legacy bookings safely (status, payment_status, repair_status, booking_issues, quotation_versions)
         cust_row = conn.execute("SELECT id FROM users WHERE username = 'customer1'").fetchone()
         cust_id = cust_row["id"] if cust_row else None
+        for p_row in conn.execute("SELECT id, status FROM payments").fetchall():
+            if p_row["status"] in LEGACY_PAYMENT_MAP:
+                conn.execute("UPDATE payments SET status = ? WHERE id = ?", (LEGACY_PAYMENT_MAP[p_row["status"]], p_row["id"]))
+
         for b in conn.execute("SELECT * FROM bookings ORDER BY id ASC").fetchall():
             updates = {}
+            norm_cp, cp_err = validate_bd_phone(b["customer_phone"])
+            if not cp_err and norm_cp != b["customer_phone"]:
+                updates["customer_phone"] = norm_cp
+
             if b["status"] in LEGACY_STATUS_MAP:
                 updates["status"] = LEGACY_STATUS_MAP[b["status"]]
+            if b["payment_status"] in LEGACY_PAYMENT_MAP:
+                updates["payment_status"] = LEGACY_PAYMENT_MAP[b["payment_status"]]
+
+            eff_status = updates.get("status", b["status"])
+            eff_pay = updates.get("payment_status", b["payment_status"])
+            if not b["repair_status"] or b["repair_status"] == "NOT_STARTED":
+                if eff_status == "COMPLETED" or b["otp_verified"]:
+                    updates["repair_status"] = "REPAIR_COMPLETED"
+                    if eff_status not in ("COMPLETED", "CANCELLED", "DISPUTED", "CLOSED_WITHOUT_REPAIR") and eff_pay != "PAID":
+                        updates["status"] = "REPAIR_COMPLETED"
+                elif eff_status == "ACCEPTED":
+                    updates["repair_status"] = "ACCEPTED"
+                elif eff_status == "AWAITING_CUSTOMER_APPROVAL":
+                    updates["repair_status"] = "QUOTE_PENDING"
+                elif eff_status == "IN_PROGRESS":
+                    updates["repair_status"] = "REPAIR_IN_PROGRESS"
+
+            if b["otp_verified"] and not b["otp_used"]:
+                updates["otp_used"] = 1
+
             if not b["tracking_secret"]:
                 updates["tracking_secret"] = secrets.token_hex(12)
             if not b["invoice_number"]:
                 updates["invoice_number"] = f"INV-{b['booking_code']}"
-            if b["payment_status"] == "paid_to_platform":
-                updates["payment_status"] = "VERIFIED"
-            elif b["payment_status"] in ("unpaid", "on_hold", "ready_to_pay"):
-                updates["payment_status"] = "UNPAID"
             if b["quote_status"] in ("none", ""):
                 updates["quote_status"] = "ESTIMATE"
             elif b["quote_status"] == "pending":
                 updates["quote_status"] = "PENDING_CUSTOMER"
             elif b["quote_status"] == "approved":
                 updates["quote_status"] = "APPROVED"
-            if not b["user_id"] and cust_id and normalize_phone(b["customer_phone"]) == normalize_phone("01715-550112"):
+            if not b["user_id"] and cust_id and normalize_phone(b["customer_phone"]) == "01715550112":
                 updates["user_id"] = cust_id
 
             if updates:
                 set_sql = ", ".join(f"{k} = ?" for k in updates.keys())
                 conn.execute(f"UPDATE bookings SET {set_sql} WHERE id = ?", list(updates.values()) + [b["id"]])
 
+            # Backfill booking_issues snapshot for legacy single-issue bookings
+            if not conn.execute("SELECT 1 FROM booking_issues WHERE booking_id = ?", (b["id"],)).fetchone():
+                conn.execute(
+                    """
+                    INSERT INTO booking_issues (booking_id, problem_id, problem_name_snapshot, problem_name_bn_snapshot, customer_description, estimated_price_snapshot, created_at)
+                    VALUES (?, ?, ?, '', ?, ?, ?)
+                    """,
+                    (
+                        b["id"],
+                        b["service_id"] or "legacy-issue",
+                        b["issue_category"] or "General Service",
+                        b["issue_notes"] or "",
+                        int(b["service_issue_price"] or b["labor_cost"] or 0),
+                        b["created_at"],
+                    ),
+                )
+
             # Ensure initial quotation version V1 exists
             if not conn.execute("SELECT id FROM quotation_versions WHERE booking_id = ?", (b["id"],)).fetchone():
-                total = int(b["visit_fee"] or 0) + int(b["parts_cost"] or 0) + int(b["labor_cost"] or 0)
+                total = max(
+                    0,
+                    int(b["visit_fee"] or 0)
+                    + int(b["diagnosis_fee"] or 0)
+                    + int(b["parts_cost"] or 0)
+                    + int(b["labor_cost"] or 0)
+                    - int(b["membership_discount"] or 0)
+                    - int(b["voucher_discount"] or 0),
+                )
                 q_stat = updates.get("quote_status", b["quote_status"])
                 conn.execute(
                     """
                     INSERT INTO quotation_versions
-                    (booking_id, version_num, previous_total, visit_fee, parts_cost, labor_cost, inspection_charge, other_charges,
+                    (booking_id, version_num, previous_total, visit_fee, diagnosis_fee, additional_visit_fee, parts_cost, labor_cost, inspection_charge, other_charges,
                      membership_discount, voucher_discount, new_total, reason, status, created_by_role, created_by_name, created_at)
-                    VALUES (?, 1, 0, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, 'system', 'Initial Estimate', ?)
+                    VALUES (?, 1, 0, ?, ?, 0, ?, ?, 0, 0, ?, ?, ?, ?, ?, 'system', 'Initial Estimate', ?)
                     """,
                     (
-                        b["id"], b["visit_fee"], b["parts_cost"], b["labor_cost"],
+                        b["id"], b["visit_fee"], b["diagnosis_fee"] or 0, b["parts_cost"], b["labor_cost"],
                         b["membership_discount"] or 0, b["voucher_discount"] or 0,
                         total, b["quote_note"] or "Initial service estimate",
                         q_stat if q_stat in ("ESTIMATE", "PENDING_CUSTOMER", "APPROVED", "REJECTED") else "ESTIMATE",
                         b["created_at"],
                     ),
                 )
-            elif updates.get("quote_status", b["quote_status"]) in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED", "REJECTED"):
-                last_approved = conn.execute(
-                    "SELECT * FROM quotation_versions WHERE booking_id = ? AND status IN ('APPROVED', 'ADMIN_CORRECTION', 'ESTIMATE') ORDER BY version_num DESC LIMIT 1",
-                    (b["id"],),
-                ).fetchone()
-                if last_approved:
-                    conn.execute(
-                        """
-                        UPDATE bookings
-                        SET visit_fee = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
-                            membership_discount = ?, voucher_discount = ?
-                        WHERE id = ?
-                        """,
-                        (
-                            last_approved["visit_fee"], last_approved["parts_cost"], last_approved["labor_cost"],
-                            last_approved["inspection_charge"], last_approved["other_charges"],
-                            last_approved["membership_discount"], last_approved["voucher_discount"], b["id"],
-                        ),
-                    )
 
-            # Ensure initial status history exists
             if not conn.execute("SELECT id FROM booking_status_history WHERE booking_id = ?", (b["id"],)).fetchone():
                 final_st = updates.get("status", b["status"])
                 conn.execute(

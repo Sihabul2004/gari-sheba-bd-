@@ -1,23 +1,81 @@
 from datetime import datetime
-from db import DEFAULT_MEMBERSHIP_PLANS, get_setting, log_audit, normalize_phone, now_iso
+from db import (
+    DEFAULT_DIAGNOSIS_CONFIG,
+    DEFAULT_MEMBERSHIP_PLANS,
+    DEFAULT_VISIT_FEES,
+    get_setting,
+    log_audit,
+    normalize_phone,
+    now_iso,
+    parse_bdt_amount,
+    parse_positive_qty,
+)
 
 
-def compute_totals(visit_fee, parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount):
+def get_diagnosis_pricing(conn, vehicle_type, service_mode, zone):
+    """Return disclosed visit_fee, diagnosis_fee, included_minutes, and inspection_scope for vehicle/mode/zone."""
+    vtype = "car" if str(vehicle_type).lower() == "car" else "bike"
+    smode = str(service_mode or "home").lower()
+    if smode not in ("roadside", "home", "in_workshop"):
+        smode = "home"
+    zn = str(zone or "bashundhara").lower()
+
+    diag_cfg = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
+    visit_fees_cfg = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+
+    veh_block = diag_cfg.get(vtype) or DEFAULT_DIAGNOSIS_CONFIG[vtype]
+    mode_block = veh_block.get(smode) or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]
+    zone_adj_map = diag_cfg.get("zone_adjustments") or DEFAULT_DIAGNOSIS_CONFIG["zone_adjustments"]
+    zone_adj = max(0, int(zone_adj_map.get(zn, 0) or 0))
+
+    raw_visit = mode_block.get("visit_fee")
+    if raw_visit is None:
+        raw_visit = (visit_fees_cfg.get(smode) or DEFAULT_VISIT_FEES[smode]).get(vtype, 0)
+    base_visit = max(0, int(raw_visit or 0))
+    visit_fee = 0 if smode == "in_workshop" else (base_visit + zone_adj if base_visit > 0 else 0)
+    diagnosis_fee = max(0, int(mode_block.get("diagnosis_fee", 0) or 0))
+    included_minutes = max(10, int(mode_block.get("included_minutes", 30) or 30))
+    inspection_scope = str(mode_block.get("inspection_scope") or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]["inspection_scope"])
+
+    return {
+        "visit_fee": visit_fee,
+        "diagnosis_fee": diagnosis_fee,
+        "included_minutes": included_minutes,
+        "inspection_scope": inspection_scope,
+    }
+
+
+def compute_totals(
+    visit_fee=0,
+    parts_cost=0,
+    labor_cost=0,
+    inspection_charge=0,
+    other_charges=0,
+    membership_discount=0,
+    voucher_discount=0,
+    diagnosis_fee=0,
+    additional_visit_fee=0,
+):
     """Calculate subtotal, discounts, and final net total strictly on the backend."""
     vf = max(0, int(visit_fee or 0))
+    df = max(0, int(diagnosis_fee or 0))
+    avf = max(0, int(additional_visit_fee or 0))
     pc = max(0, int(parts_cost or 0))
     lc = max(0, int(labor_cost or 0))
     ic = max(0, int(inspection_charge or 0))
     oc = max(0, int(other_charges or 0))
     md = max(0, int(membership_discount or 0))
     vd = max(0, int(voucher_discount or 0))
-    subtotal = vf + pc + lc + ic + oc
+
+    subtotal = vf + df + avf + pc + lc + ic + oc
     applied_mem = min(subtotal, md)
     remaining_after_mem = max(0, subtotal - applied_mem)
     applied_vou = min(remaining_after_mem, vd)
     total = max(0, subtotal - applied_mem - applied_vou)
     return {
         "visit_fee": vf,
+        "diagnosis_fee": df,
+        "additional_visit_fee": avf,
         "parts_cost": pc,
         "labor_cost": lc,
         "inspection_charge": ic,
@@ -27,6 +85,22 @@ def compute_totals(visit_fee, parts_cost, labor_cost, inspection_charge, other_c
         "voucher_discount": applied_vou,
         "total": total,
     }
+
+
+def compute_booking_approved_totals(booking_row):
+    """Compute the currently approved total directly from a booking row."""
+    keys = booking_row.keys() if hasattr(booking_row, "keys") else booking_row
+    return compute_totals(
+        visit_fee=booking_row["visit_fee"],
+        diagnosis_fee=booking_row["diagnosis_fee"] if "diagnosis_fee" in keys else 0,
+        additional_visit_fee=booking_row["additional_visit_fee"] if "additional_visit_fee" in keys else 0,
+        parts_cost=booking_row["parts_cost"],
+        labor_cost=booking_row["labor_cost"],
+        inspection_charge=booking_row["inspection_charge"] if "inspection_charge" in keys else 0,
+        other_charges=booking_row["other_charges"] if "other_charges" in keys else 0,
+        membership_discount=booking_row["membership_discount"] if "membership_discount" in keys else 0,
+        voucher_discount=booking_row["voucher_discount"] if "voucher_discount" in keys else 0,
+    )
 
 
 def compute_voucher_discount(voucher_row, eligible_amount):
@@ -55,6 +129,8 @@ def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booki
     clean_code = str(code or "").strip().upper()
     if not clean_code:
         return None, 0, "Voucher code required."
+    if len(clean_code) > 32 or not clean_code.replace("-", "").replace("_", "").isalnum():
+        return None, 0, "Invalid voucher code format."
 
     v = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ? AND is_active = 1", (clean_code,)).fetchone()
     if not v:
@@ -64,6 +140,9 @@ def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booki
         today_str = datetime.now().strftime("%Y-%m-%d")
         if v["expires_at"][:10] < today_str:
             return None, 0, "This voucher has expired."
+
+    if int(v["discount_value"] or 0) <= 0:
+        return None, 0, "Invalid voucher discount configuration."
 
     if subtotal < int(v["min_bill"] or 0):
         return None, 0, f"Minimum bill of ৳{v['min_bill']} required for {v['code']}."
@@ -219,42 +298,141 @@ def get_user_membership_summary(conn, user_id):
     }
 
 
+def normalize_structured_quote_items(part_items=None, labor_items=None, raw_items=None):
+    """
+    Validate structured part_items ([{part_name, quantity, unit_price}]) and
+    labor_items ([{description, charge}]) strictly on the backend.
+    Returns (validated_items_list, computed_parts_total, computed_labor_total).
+    """
+    validated = []
+    parts_sum = 0
+    labor_sum = 0
+
+    if isinstance(part_items, list) and len(part_items) > 0:
+        for idx, p in enumerate(part_items, start=1):
+            if not isinstance(p, dict):
+                raise ValueError(f"Part item #{idx} is invalid.")
+            name = str(p.get("part_name") or p.get("description") or "").strip()
+            if not name:
+                raise ValueError(f"Part item #{idx} requires a part name.")
+            qty = parse_positive_qty(p.get("quantity", 1), field_label=f"Quantity for '{name}'", max_qty=500)
+            unit_price = parse_bdt_amount(p.get("unit_price", 0), field_label=f"Unit price for '{name}'", max_val=2_000_000, allow_zero=False)
+            line_amt = qty * unit_price
+            parts_sum += line_amt
+            validated.append(
+                {
+                    "item_type": "parts",
+                    "description": name[:200],
+                    "quantity": qty,
+                    "unit_price": unit_price,
+                    "amount": line_amt,
+                }
+            )
+
+    if isinstance(labor_items, list) and len(labor_items) > 0:
+        for idx, l_it in enumerate(labor_items, start=1):
+            if not isinstance(l_it, dict):
+                raise ValueError(f"Labour item #{idx} is invalid.")
+            desc = str(l_it.get("description") or "").strip()
+            if not desc:
+                raise ValueError(f"Labour item #{idx} requires a description.")
+            charge = parse_bdt_amount(l_it.get("charge", l_it.get("amount", 0)), field_label=f"Labour charge for '{desc}'", max_val=1_000_000, allow_zero=True)
+            labor_sum += charge
+            validated.append(
+                {
+                    "item_type": "labor",
+                    "description": desc[:200],
+                    "quantity": 1,
+                    "unit_price": charge,
+                    "amount": charge,
+                }
+            )
+
+    if not validated and isinstance(raw_items, list) and raw_items:
+        for idx, it in enumerate(raw_items, start=1):
+            if not isinstance(it, dict):
+                raise ValueError(f"Line item #{idx} is invalid.")
+            itype = str(it.get("item_type") or "other").strip().lower()[:30]
+            desc = str(it.get("description") or "Service Item").strip()[:200]
+            if not desc:
+                raise ValueError(f"Line item #{idx} description is required.")
+            qty = parse_positive_qty(it.get("quantity", 1), field_label=f"Quantity for '{desc}'", max_qty=500)
+            if "unit_price" in it and it.get("unit_price") not in (None, ""):
+                uprice = parse_bdt_amount(it.get("unit_price"), field_label=f"Unit price for '{desc}'", max_val=2_000_000)
+                amt = qty * uprice
+            else:
+                amt = parse_bdt_amount(it.get("amount", 0), field_label=f"Amount for '{desc}'", max_val=2_000_000)
+                uprice = amt // max(1, qty)
+            if itype == "parts":
+                parts_sum += amt
+            elif itype == "labor":
+                labor_sum += amt
+            validated.append(
+                {
+                    "item_type": itype,
+                    "description": desc,
+                    "quantity": qty,
+                    "unit_price": uprice,
+                    "amount": amt,
+                }
+            )
+
+    return validated, parts_sum, labor_sum
+
+
 def create_quotation_version(
     conn,
     booking_row,
     actor_user_id,
     actor_role,
     actor_name,
-    parts_cost,
-    labor_cost,
-    inspection_charge,
-    other_charges,
-    reason,
+    parts_cost=0,
+    labor_cost=0,
+    inspection_charge=0,
+    other_charges=0,
+    reason="",
     items=None,
+    part_items=None,
+    labor_items=None,
+    additional_visit_fee=None,
+    diagnosis_fee=None,
     is_admin_correction=False,
+    for_second_visit=False,
 ):
     """
     Append an immutable quotation version + line items.
     - Workshop proposals stay in quotation_versions as PENDING_CUSTOMER without overwriting
       the customer's currently approved bill on bookings until explicit customer consent!
     - Admin audited corrections apply immediately and supersede any pending workshop quote.
+    - Returns (next_ver, totals, qv_id).
     """
-    approved_totals = compute_totals(
-        booking_row["visit_fee"],
-        booking_row["parts_cost"],
-        booking_row["labor_cost"],
-        booking_row["inspection_charge"],
-        booking_row["other_charges"],
-        booking_row["membership_discount"],
-        booking_row["voucher_discount"],
-    )
+    approved_totals = compute_booking_approved_totals(booking_row)
     previous_total = approved_totals["total"]
 
     visit_fee = int(booking_row["visit_fee"] or 0)
-    pc = max(0, int(parts_cost or 0))
-    lc = max(0, int(labor_cost or 0))
-    ic = max(0, int(inspection_charge or 0))
-    oc = max(0, int(other_charges or 0))
+    b_diag = int(booking_row["diagnosis_fee"] or 0) if "diagnosis_fee" in booking_row.keys() else 0
+    b_add_visit = int(booking_row["additional_visit_fee"] or 0) if "additional_visit_fee" in booking_row.keys() else 0
+
+    df = b_diag if diagnosis_fee is None else parse_bdt_amount(diagnosis_fee, "Diagnosis fee", max_val=100_000)
+    avf = b_add_visit if additional_visit_fee is None else parse_bdt_amount(additional_visit_fee, "Additional visit/transport fee", max_val=200_000)
+    ic = parse_bdt_amount(inspection_charge, "Inspection charge", max_val=200_000)
+    oc = parse_bdt_amount(other_charges, "Other charges", max_val=500_000)
+
+    structured_items, items_parts_sum, items_labor_sum = normalize_structured_quote_items(
+        part_items=part_items,
+        labor_items=labor_items,
+        raw_items=items,
+    )
+
+    has_part_rows = bool(isinstance(part_items, list) and len(part_items) > 0) or any(x["item_type"] == "parts" for x in structured_items)
+    has_labor_rows = bool(isinstance(labor_items, list) and len(labor_items) > 0) or any(x["item_type"] == "labor" for x in structured_items)
+
+    pc = items_parts_sum if has_part_rows else parse_bdt_amount(parts_cost, "Parts cost", max_val=5_000_000)
+    lc = items_labor_sum if has_labor_rows else parse_bdt_amount(labor_cost, "Labour charge", max_val=2_000_000)
+
+    clean_reason = str(reason or "").strip()
+    if not clean_reason or len(clean_reason) < 4:
+        raise ValueError("Please provide a clear explanation for this quotation (at least 4 characters).")
 
     mem_disc = compute_membership_labor_discount(
         conn,
@@ -267,13 +445,15 @@ def create_quotation_version(
     if booking_row["voucher_code"]:
         v_row = conn.execute("SELECT * FROM vouchers WHERE UPPER(code) = ?", (booking_row["voucher_code"].upper(),)).fetchone()
         if v_row:
-            sub_before_v = max(0, visit_fee + pc + lc + ic + oc - mem_disc)
+            sub_before_v = max(0, visit_fee + df + avf + pc + lc + ic + oc - mem_disc)
             voucher_disc = compute_voucher_discount(v_row, sub_before_v)
         else:
             voucher_disc = 0
 
     totals = compute_totals(
         visit_fee=visit_fee,
+        diagnosis_fee=df,
+        additional_visit_fee=avf,
         parts_cost=pc,
         labor_cost=lc,
         inspection_charge=ic,
@@ -282,7 +462,7 @@ def create_quotation_version(
         voucher_discount=voucher_disc,
     )
 
-    # Supersede any prior unapproved quote versions so only one version is pending at a time
+    # Supersede any prior unapproved quote versions so only one version is pending at a time (all versions remain in history)
     conn.execute(
         """
         UPDATE quotation_versions
@@ -303,16 +483,19 @@ def create_quotation_version(
     cur = conn.execute(
         """
         INSERT INTO quotation_versions
-        (booking_id, version_num, previous_total, visit_fee, parts_cost, labor_cost, inspection_charge, other_charges,
+        (booking_id, version_num, previous_total, visit_fee, diagnosis_fee, additional_visit_fee,
+         parts_cost, labor_cost, inspection_charge, other_charges,
          membership_discount, voucher_discount, new_total, reason, status, created_by_user_id, created_by_role,
          created_by_name, customer_consent_accepted, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             booking_row["id"],
             next_ver,
             previous_total,
             totals["visit_fee"],
+            totals["diagnosis_fee"],
+            totals["additional_visit_fee"],
             totals["parts_cost"],
             totals["labor_cost"],
             totals["inspection_charge"],
@@ -320,7 +503,7 @@ def create_quotation_version(
             totals["membership_discount"],
             totals["voucher_discount"],
             totals["total"],
-            reason,
+            clean_reason,
             q_status,
             actor_user_id,
             actor_role,
@@ -331,50 +514,75 @@ def create_quotation_version(
     )
     qv_id = cur.lastrowid
 
-    line_items = items if isinstance(items, list) and items else []
-    if not line_items:
-        if totals["visit_fee"] > 0:
-            line_items.append({"item_type": "visit", "description": "Service Visit Charge", "amount": totals["visit_fee"]})
-        if totals["inspection_charge"] > 0:
-            line_items.append({"item_type": "inspection", "description": "Inspection Charge", "amount": totals["inspection_charge"]})
+    # Build complete transparent line items list for this version
+    line_items = []
+    if totals["visit_fee"] > 0:
+        line_items.append({"item_type": "visit", "description": "Initial Service Visit Charge", "quantity": 1, "unit_price": totals["visit_fee"], "amount": totals["visit_fee"]})
+    if totals["diagnosis_fee"] > 0:
+        line_items.append({"item_type": "diagnosis", "description": "Preliminary Diagnosis / Inspection Fee", "quantity": 1, "unit_price": totals["diagnosis_fee"], "amount": totals["diagnosis_fee"]})
+    if totals["additional_visit_fee"] > 0:
+        line_items.append({"item_type": "transport", "description": "Additional Visit / Transport Charge", "quantity": 1, "unit_price": totals["additional_visit_fee"], "amount": totals["additional_visit_fee"]})
+    if totals["inspection_charge"] > 0:
+        line_items.append({"item_type": "inspection", "description": "Specialist Inspection Charge", "quantity": 1, "unit_price": totals["inspection_charge"], "amount": totals["inspection_charge"]})
+
+    if structured_items:
+        for st_it in structured_items:
+            if st_it["item_type"] not in ("visit", "diagnosis", "transport", "inspection"):
+                line_items.append(st_it)
+    else:
         if totals["parts_cost"] > 0:
-            line_items.append({"item_type": "parts", "description": "Spare Parts", "amount": totals["parts_cost"]})
+            line_items.append({"item_type": "parts", "description": "Spare Parts", "quantity": 1, "unit_price": totals["parts_cost"], "amount": totals["parts_cost"]})
         if totals["labor_cost"] > 0:
-            line_items.append({"item_type": "labor", "description": "Repair Labor", "amount": totals["labor_cost"]})
-        if totals["other_charges"] > 0:
-            line_items.append({"item_type": "other", "description": "Other Authorised Charges", "amount": totals["other_charges"]})
+            line_items.append({"item_type": "labor", "description": "Repair Labour Charge", "quantity": 1, "unit_price": totals["labor_cost"], "amount": totals["labor_cost"]})
+
+    if totals["other_charges"] > 0 and not any(x["item_type"] == "other" for x in structured_items):
+        line_items.append({"item_type": "other", "description": "Other Authorised Charges", "quantity": 1, "unit_price": totals["other_charges"], "amount": totals["other_charges"]})
 
     for it in line_items:
         conn.execute(
-            "INSERT INTO quotation_items (quotation_version_id, item_type, description, amount) VALUES (?, ?, ?, ?)",
+            """
+            INSERT INTO quotation_items (quotation_version_id, item_type, description, quantity, unit_price, amount)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
             (
                 qv_id,
                 str(it.get("item_type", "other"))[:30],
                 str(it.get("description", "Item"))[:200],
+                max(1, int(it.get("quantity") or 1)),
+                max(0, int(it.get("unit_price") or 0)),
                 max(0, int(it.get("amount") or 0)),
             ),
         )
 
     if is_admin_correction:
-        new_booking_status = (
-            "QUOTE_APPROVED" if booking_row["status"] == "QUOTE_PENDING_CUSTOMER" else booking_row["status"]
+        was_waiting = booking_row["status"] == "AWAITING_CUSTOMER_APPROVAL"
+        new_booking_status = "IN_PROGRESS" if was_waiting else booking_row["status"]
+        new_repair_status = (
+            "QUOTE_APPROVED"
+            if booking_row["repair_status"] in ("QUOTE_PENDING", "SECOND_VISIT_APPROVAL_PENDING")
+            else booking_row["repair_status"]
         )
         conn.execute(
             """
             UPDATE bookings
-            SET current_quote_version = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
-                membership_discount = ?, voucher_discount = ?, quote_note = ?, quote_status = 'APPROVED', status = ?, updated_at = ?
+            SET current_quote_version = ?, diagnosis_fee = ?, additional_visit_fee = ?,
+                parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
+                membership_discount = ?, voucher_discount = ?, quote_note = ?,
+                quote_status = 'APPROVED', repair_status = ?, status = ?, updated_at = ?
             WHERE id = ?
             """,
             (
                 next_ver,
+                totals["diagnosis_fee"],
+                totals["additional_visit_fee"],
                 totals["parts_cost"],
                 totals["labor_cost"],
                 totals["inspection_charge"],
                 totals["other_charges"],
                 totals["membership_discount"],
                 totals["voucher_discount"],
-                reason,
+                clean_reason,
+                new_repair_status,
                 new_booking_status,
                 t,
                 booking_row["id"],
@@ -387,24 +595,34 @@ def create_quotation_version(
             )
     else:
         # Keep bookings' approved cost fields untouched until customer confirms updated consent!
-        new_booking_status = "QUOTE_PENDING_CUSTOMER"
+        new_booking_status = "AWAITING_CUSTOMER_APPROVAL"
+        new_repair_status = "SECOND_VISIT_APPROVAL_PENDING" if for_second_visit else "QUOTE_PENDING"
         conn.execute(
             """
             UPDATE bookings
-            SET current_quote_version = ?, quote_note = ?, quote_status = 'PENDING_CUSTOMER', status = ?, updated_at = ?
+            SET current_quote_version = ?, quote_note = ?, quote_status = 'PENDING_CUSTOMER',
+                repair_status = ?, status = ?, updated_at = ?
             WHERE id = ?
             """,
-            (next_ver, reason, new_booking_status, t, booking_row["id"]),
+            (next_ver, clean_reason, new_repair_status, new_booking_status, t, booking_row["id"]),
         )
 
-    if new_booking_status != booking_row["status"]:
-        conn.execute(
-            """
-            INSERT INTO booking_status_history (booking_id, from_status, to_status, changed_by_user_id, changed_by_role, changed_by_name, note, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (booking_row["id"], booking_row["status"], new_booking_status, actor_user_id, actor_role, actor_name, f"Quotation V{next_ver}: {reason}", t),
-        )
+    conn.execute(
+        """
+        INSERT INTO booking_status_history (booking_id, from_status, to_status, changed_by_user_id, changed_by_role, changed_by_name, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            booking_row["id"],
+            booking_row["status"],
+            new_booking_status,
+            actor_user_id,
+            actor_role,
+            actor_name,
+            f"Quotation V{next_ver} (৳{totals['total']}): {clean_reason}",
+            t,
+        ),
+    )
 
     log_audit(
         conn,
@@ -414,9 +632,9 @@ def create_quotation_version(
         "QUOTATION_REVISED" if not is_admin_correction else "ADMIN_BILL_CORRECTION",
         "booking",
         booking_row["booking_code"],
-        f"V{next_ver}: ৳{previous_total} -> ৳{totals['total']} | Reason: {reason}",
+        f"V{next_ver}: ৳{previous_total} -> ৳{totals['total']} | Reason: {clean_reason}",
     )
-    return next_ver, totals
+    return next_ver, totals, qv_id
 
 
 def approve_pending_quotation(conn, booking_row, actor_user_id, actor_name, note=""):
@@ -442,17 +660,30 @@ def approve_pending_quotation(conn, booking_row, actor_user_id, actor_name, note
         (actor_user_id, t, note, qv["id"]),
     )
 
-    next_status = "CUSTOMER_CONFIRMATION_PENDING" if booking_row["otp_verified"] else "QUOTE_APPROVED"
+    if booking_row["otp_verified"] or booking_row["repair_status"] == "REPAIR_COMPLETED":
+        next_repair = "REPAIR_COMPLETED"
+        next_status = "COMPLETED" if booking_row["payment_status"] == "PAID" else "REPAIR_COMPLETED"
+    elif booking_row["repair_status"] == "SECOND_VISIT_APPROVAL_PENDING":
+        next_repair = "SECOND_VISIT_SCHEDULED"
+        next_status = "IN_PROGRESS"
+    else:
+        next_repair = "QUOTE_APPROVED"
+        next_status = "IN_PROGRESS"
+
     conn.execute(
         """
         UPDATE bookings
-        SET current_quote_version = ?, visit_fee = ?, parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
-            membership_discount = ?, voucher_discount = ?, quote_note = ?, quote_status = 'APPROVED', status = ?, updated_at = ?
+        SET current_quote_version = ?, visit_fee = ?, diagnosis_fee = ?, additional_visit_fee = ?,
+            parts_cost = ?, labor_cost = ?, inspection_charge = ?, other_charges = ?,
+            membership_discount = ?, voucher_discount = ?, quote_note = ?,
+            quote_status = 'APPROVED', repair_status = ?, status = ?, updated_at = ?
         WHERE id = ?
         """,
         (
             qv["version_num"],
             qv["visit_fee"],
+            qv["diagnosis_fee"],
+            qv["additional_visit_fee"],
             qv["parts_cost"],
             qv["labor_cost"],
             qv["inspection_charge"],
@@ -460,6 +691,7 @@ def approve_pending_quotation(conn, booking_row, actor_user_id, actor_name, note
             qv["membership_discount"],
             qv["voucher_discount"],
             qv["reason"],
+            next_repair,
             next_status,
             t,
             booking_row["id"],
@@ -482,7 +714,7 @@ def approve_pending_quotation(conn, booking_row, actor_user_id, actor_name, note
             next_status,
             actor_user_id,
             actor_name,
-            f"Customer confirmed updated billing consent for V{qv['version_num']} (৳{qv['new_total']}) {note}".strip(),
+            f"Customer approved Quotation V{qv['version_num']} (৳{qv['new_total']}) {note}".strip(),
             t,
         ),
     )
