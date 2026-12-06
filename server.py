@@ -341,11 +341,15 @@ def shop_meets_booking_capabilities(conn, shop_row, booking_row):
     return True, ""
 
 
+DEFAULT_GOOGLE_CLIENT_ID = "626024783843-nkgcj7slpb5vse6sugfeqpinvqabtqcj.apps.googleusercontent.com"
+
+
 def get_google_client_id(conn):
     env_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
     if env_cid:
         return env_cid
-    return str(get_setting(conn, "google_client_id", "") or "").strip()
+    saved = str(get_setting(conn, "google_client_id", "") or "").strip()
+    return saved or DEFAULT_GOOGLE_CLIENT_ID
 
 
 def derive_unique_username(conn, raw_hint):

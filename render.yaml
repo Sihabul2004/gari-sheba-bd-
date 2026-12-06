@@ -10,3 +10,5 @@ services:
         value: admin
       - key: ADMIN_PASS
         generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        value: 626024783843-nkgcj7slpb5vse6sugfeqpinvqabtqcj.apps.googleusercontent.com
