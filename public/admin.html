@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261206" />
+  <link rel="stylesheet" href="/styles.css?v=20261207" />
 </head>
 <body>
   <header class="navbar">
@@ -133,6 +133,15 @@
           </div>
         </div>
         <div class="card" style="margin-bottom:20px;">
+          <h3 style="margin:0 0 10px;">Membership Subscription Verification (Silver &amp; Gold)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>ID</th><th>Customer</th><th>Plan &amp; Fee</th><th>Method &amp; TX Ref</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="membershipSubsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:20px;">
           <h3 style="margin:0 0 10px;">Workshop Settlements</h3>
           <div class="table-wrap">
             <table class="data-table">
@@ -171,7 +180,7 @@
           <h3 style="margin:0 0 10px;">Registered Users &amp; Role Management</h3>
           <div class="table-wrap">
             <table class="data-table">
-              <thead><tr><th>User &amp; Phone</th><th>Username</th><th>Membership</th><th>Role</th><th>Change Role / Zone</th></tr></thead>
+              <thead><tr><th>User, Phone &amp; Gmail</th><th>Username</th><th>Membership</th><th>Role</th><th>Update Role, Plan &amp; Zone</th></tr></thead>
               <tbody id="usersTableBody"></tbody>
             </table>
           </div>
@@ -215,6 +224,15 @@
               <button type="submit" class="btn btn-dark btn-sm">Save Service Item</button>
             </form>
           </div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px;">
+          <h3 style="margin:0 0 6px;">Google Sign-In Configuration (Free OAuth Client ID)</h3>
+          <p style="margin:0 0 12px; font-size:13px; color:var(--ink-secondary);">Paste a free Google Cloud Web OAuth Client ID (<code>*.apps.googleusercontent.com</code>) to enable one-click Google popup login alongside Gmail/password sign-in.</p>
+          <form id="googleAuthForm" style="display:flex; gap:10px; flex-wrap:wrap;">
+            <input type="text" id="googleClientIdInput" placeholder="e.g. 1234567890-abcdefg.apps.googleusercontent.com" style="flex:1; min-width:260px;" />
+            <button type="submit" class="btn btn-primary btn-sm">Save Google Client ID</button>
+          </form>
         </div>
 
         <div class="card">
@@ -293,6 +311,6 @@
     </div>
   </div>
 
-  <script src="/admin.js?v=20261206"></script>
+  <script src="/admin.js?v=20261207"></script>
 </body>
 </html>

@@ -7,7 +7,10 @@ import random
 import re
 import secrets
 import sqlite3
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +21,7 @@ from billing import (
     compute_voucher_discount,
     create_quotation_version,
     get_membership_benefits,
+    get_user_membership_summary,
     sync_voucher_used_count,
     validate_voucher,
 )
@@ -112,7 +116,27 @@ def sanitize_user(row):
     d = dict(row)
     d.pop("password_hash", None)
     d.pop("password", None)
+    d.pop("google_sub", None)
     return d
+
+
+def get_google_client_id(conn):
+    env_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    if env_cid:
+        return env_cid
+    return str(get_setting(conn, "google_client_id", "") or "").strip()
+
+
+def derive_unique_username(conn, raw_hint):
+    base = re.sub(r"[^a-z0-9_.-]", "", str(raw_hint or "").lower().split("@")[0])[:24]
+    if len(base) < 3 or base == ADMIN_USER.lower():
+        base = f"user_{secrets.token_hex(3)}"
+    cand = base
+    suffix = 1
+    while conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (cand,)).fetchone():
+        suffix += 1
+        cand = f"{base[:20]}_{suffix}"
+    return cand
 
 
 def sanitize_shop(row):
@@ -539,22 +563,85 @@ class AppHandler(SimpleHTTPRequestHandler):
                 ).fetchall()
                 return self.send_json({"ads": [dict(r) for r in rows]})
 
+        if path == "/api/auth/config":
+            with get_conn() as conn:
+                return self.send_json({"google_client_id": get_google_client_id(conn)})
+
+        if path == "/api/reviews":
+            with get_conn() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT b.id, b.booking_code, b.customer_name, b.vehicle_type, b.vehicle_model,
+                           b.issue_category, b.service_mode, b.zone, b.rating_score, b.rating_comment,
+                           b.rated_at, b.created_at, ps.shop_name
+                    FROM bookings b
+                    LEFT JOIN partner_shops ps ON ps.id = b.assigned_shop_id
+                    WHERE b.status = 'COMPLETED' AND b.rating_score IS NOT NULL AND COALESCE(b.is_review_public, 1) = 1
+                    ORDER BY b.rated_at DESC, b.id DESC
+                    LIMIT 30
+                    """
+                ).fetchall()
+                all_scores = conn.execute(
+                    "SELECT rating_score FROM bookings WHERE status = 'COMPLETED' AND rating_score IS NOT NULL AND COALESCE(is_review_public, 1) = 1"
+                ).fetchall()
+                dist = {"5": 0, "4": 0, "3": 0, "2": 0, "1": 0}
+                total_rev = len(all_scores)
+                score_sum = 0
+                for sr in all_scores:
+                    sc = max(1, min(5, int(sr["rating_score"])))
+                    dist[str(sc)] += 1
+                    score_sum += sc
+                avg_rating = round(score_sum / total_rev, 1) if total_rev > 0 else 0.0
+
+                reviews = []
+                for r in rows:
+                    parts = str(r["customer_name"] or "Customer").strip().split()
+                    disp_name = f"{parts[0]} {parts[1][0]}." if len(parts) > 1 else parts[0]
+                    reviews.append({
+                        "booking_code": r["booking_code"],
+                        "customer_name": disp_name,
+                        "vehicle_type": r["vehicle_type"],
+                        "vehicle_model": r["vehicle_model"] or "",
+                        "issue_category": r["issue_category"],
+                        "service_mode": r["service_mode"],
+                        "zone": r["zone"],
+                        "shop_name": r["shop_name"] or "Mech Partner Workshop",
+                        "rating_score": int(r["rating_score"]),
+                        "rating_comment": r["rating_comment"] or "",
+                        "rated_at": (r["rated_at"] or r["created_at"] or "")[:10],
+                    })
+                return self.send_json({
+                    "reviews": reviews,
+                    "total_reviews": total_rev,
+                    "average_rating": avg_rating,
+                    "distribution": dist,
+                })
+
         if path == "/api/me":
             with get_conn() as conn:
                 plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+                g_cid = get_google_client_id(conn)
                 if not sess:
-                    return self.send_json({"authenticated": False, "role": None, "membership_plans": plans})
+                    return self.send_json({
+                        "authenticated": False,
+                        "role": None,
+                        "membership_plans": plans,
+                        "membership_status": get_user_membership_summary(conn, None),
+                        "google_client_id": g_cid,
+                    })
 
                 user_data = None
                 vehicles = []
                 history = []
                 active_booking = None
+                mem_status = get_user_membership_summary(conn, None)
                 if sess.get("user_id"):
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
                     if u:
                         if sess["role"] == "customer":
                             link_customer_bookings_by_phone(conn, u["id"], u["phone"])
                         user_data = sanitize_user(u)
+                        mem_status = get_user_membership_summary(conn, u["id"])
                         vehicles = [
                             dict(v)
                             for v in conn.execute("SELECT * FROM vehicle_profiles WHERE user_id = ? ORDER BY id DESC", (u["id"],)).fetchall()
@@ -579,9 +666,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "vehicles": vehicles,
                     "services_taken": len(history),
                     "completed_count": sum(1 for h in history if h["status"] == "COMPLETED"),
+                    "unrated_completed": [
+                        {"booking_code": h["booking_code"], "issue_category": h["issue_category"], "vehicle_type": h["vehicle_type"], "vehicle_model": h.get("vehicle_model") or "", "shop_name": h.get("assigned_shop", {}).get("shop_name") if h.get("assigned_shop") else ""}
+                        for h in history
+                        if h["status"] == "COMPLETED" and not h.get("rating_score")
+                    ],
                     "active_booking": active_booking,
                     "history": history,
                     "membership_plans": plans,
+                    "membership_status": mem_status,
+                    "google_client_id": g_cid,
                 })
 
         if path == "/api/bookings/track":
@@ -765,7 +859,23 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "SELECT rf.*, b.booking_code FROM refunds rf JOIN bookings b ON b.id = rf.booking_id ORDER BY rf.id DESC"
                     ).fetchall()
                 ]
-                return self.send_json({"payments": pays, "refunds": refs})
+                mem_subs = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT ms.*, u.name AS customer_name, u.phone AS customer_phone, u.email AS customer_email, u.username
+                        FROM membership_subscriptions ms
+                        JOIN users u ON u.id = ms.user_id
+                        ORDER BY ms.id DESC
+                        """
+                    ).fetchall()
+                ]
+                return self.send_json({
+                    "payments": pays,
+                    "refunds": refs,
+                    "membership_subscriptions": mem_subs,
+                    "google_client_id": get_google_client_id(conn),
+                })
 
         if path == "/api/admin/analytics":
             with get_conn() as conn:
@@ -819,7 +929,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
 
         # Enforce CSRF for authenticated cookie sessions on state-changing API calls
-        if path not in ("/api/login", "/api/register") and sess:
+        if path not in ("/api/login", "/api/register", "/api/auth/google") and sess:
             if not self._check_csrf_if_authenticated(sess):
                 return
 
@@ -830,41 +940,66 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
 
-        # ── Registration (Always role = 'customer') ──────────────────────────
+        # ── Registration (Always role = 'customer', supports Gmail/Email or Username) ──
         if path == "/api/register":
             name = str(data.get("name", "")).strip()
             phone = str(data.get("phone", "")).strip()
-            username = str(data.get("username", "")).strip().lower()
+            email = str(data.get("email", "")).strip().lower()
+            raw_username = str(data.get("username", "")).strip().lower()
             password = str(data.get("password", "")).strip()
-            if not name or not phone or not re.match(r"^[a-z0-9_.-]{3,32}$", username) or len(password) < 6:
+            def_zone = str(data.get("default_zone", "bashundhara")).strip().lower()
+            def_addr = str(data.get("default_address", "")).strip()
+
+            if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                return self.send_json({"error": "Please enter a valid email / Gmail address."}, HTTPStatus.BAD_REQUEST)
+            if not name or not phone or len(password) < 6:
                 return self.send_json(
-                    {"error": "Valid name, phone, username (3-32 chars), and password (min 6 chars) are required."},
+                    {"error": "Full name, mobile number, and a password (min 6 characters) are required."},
                     HTTPStatus.BAD_REQUEST,
                 )
-            if username == ADMIN_USER.lower():
-                return self.send_json({"error": "Username is reserved."}, HTTPStatus.CONFLICT)
 
             with get_conn() as conn:
-                if conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone():
-                    return self.send_json({"error": "Username already taken."}, HTTPStatus.CONFLICT)
+                if email and conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND email != ''", (email,)).fetchone():
+                    return self.send_json({"error": "An account with this email / Gmail already exists. Please sign in."}, HTTPStatus.CONFLICT)
+
+                if raw_username:
+                    if not re.match(r"^[a-z0-9_.-]{3,32}$", raw_username):
+                        return self.send_json({"error": "Username must be 3-32 letters, numbers, dots, or underscores."}, HTTPStatus.BAD_REQUEST)
+                    if raw_username == ADMIN_USER.lower() or conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (raw_username,)).fetchone():
+                        return self.send_json({"error": "Username is already taken."}, HTTPStatus.CONFLICT)
+                    username = raw_username
+                else:
+                    username = derive_unique_username(conn, email or name)
+
+                t = now_iso()
                 cur = conn.execute(
                     """
-                    INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, membership_since, created_at)
-                    VALUES (?, ?, ?, ?, 'customer', NULL, 'free', ?, ?)
+                    INSERT INTO users (name, phone, email, default_zone, default_address, username, password_hash, role, shop_id, membership_plan, membership_since, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'customer', NULL, 'free', ?, ?)
                     """,
-                    (name, phone, username, hash_password(password), now_iso(), now_iso()),
+                    (
+                        name,
+                        phone,
+                        email,
+                        def_zone if def_zone in VALID_ZONES else "bashundhara",
+                        def_addr,
+                        username,
+                        hash_password(password),
+                        t,
+                        t,
+                    ),
                 )
                 uid = cur.lastrowid
                 link_customer_bookings_by_phone(conn, uid, phone)
                 user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
-            token, csrf = self._create_session("customer", user_id=uid, username=username)
+                token, csrf = self._create_session("customer", user_id=uid, username=username, conn=conn)
             return self.send_json_with_cookie({"user": user, "role": "customer", "csrf_token": csrf, "redirect": "/"}, token, csrf, HTTPStatus.CREATED)
 
-        # ── Unified Login with Rate Limiting ─────────────────────────────────
+        # ── Unified Login (Username, Gmail/Email, or Phone) with Rate Limiting ──
         if path == "/api/login":
-            username = str(data.get("username", "")).strip()
+            identifier = str(data.get("username", "")).strip()
             password = str(data.get("password", "")).strip()
-            ip_key = f"{self._client_ip()}:{username.lower()}"
+            ip_key = f"{self._client_ip()}:{identifier.lower()}"
 
             with get_conn() as conn:
                 att = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (ip_key,)).fetchone()
@@ -872,16 +1007,27 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "Too many failed login attempts. Try again in 5 minutes."}, HTTPStatus.TOO_MANY_REQUESTS)
 
             # 1. Super-Admin env credentials
-            if ADMIN_PASS and username == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
+            if ADMIN_PASS and identifier == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
                 with get_conn() as conn:
                     conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
-                token, csrf = self._create_session("admin", username=username)
+                token, csrf = self._create_session("admin", username=identifier)
                 return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": "/admin"}, token, csrf)
 
-            # 2. Users table (customer / technician / workshop / admin)
-            if username and password:
+            # 2. Users table (customer / technician / workshop / admin — match username, Gmail/email, or phone)
+            if identifier and password:
                 with get_conn() as conn:
-                    u = conn.execute("SELECT * FROM users WHERE LOWER(username) = ?", (username.lower(),)).fetchone()
+                    ident_low = identifier.lower()
+                    norm_ph = normalize_phone(identifier)
+                    u = conn.execute(
+                        "SELECT * FROM users WHERE LOWER(username) = ? OR (email != '' AND LOWER(email) = ?) LIMIT 1",
+                        (ident_low, ident_low),
+                    ).fetchone()
+                    if not u and len(norm_ph) >= 10:
+                        for cand_u in conn.execute("SELECT * FROM users WHERE phone != '' ORDER BY id ASC").fetchall():
+                            if normalize_phone(cand_u["phone"]) == norm_ph:
+                                u = cand_u
+                                break
+
                     if u and not u["is_suspended"] and verify_password(password, u["password_hash"]):
                         conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
                         if u["role"] == "customer":
@@ -902,7 +1048,6 @@ class AppHandler(SimpleHTTPRequestHandler):
                             csrf,
                         )
 
-                    # Record failed attempt
                     prev_cnt = att["attempts"] if att else 0
                     new_cnt = prev_cnt + 1
                     locked = (datetime.now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
@@ -912,7 +1057,76 @@ class AppHandler(SimpleHTTPRequestHandler):
                         (ip_key, new_cnt, locked, now_iso(), new_cnt, locked, now_iso()),
                     )
 
-            return self.send_json({"error": "Invalid username or password."}, HTTPStatus.UNAUTHORIZED)
+            return self.send_json({"error": "Invalid email, username, or password."}, HTTPStatus.UNAUTHORIZED)
+
+        # ── Official Google Sign-In (OAuth ID Token Verification) ────────────
+        if path == "/api/auth/google":
+            cred = str(data.get("credential", "")).strip()
+            if not cred:
+                return self.send_json({"error": "Google credential token required."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                g_cid = get_google_client_id(conn)
+                if not g_cid:
+                    return self.send_json(
+                        {"error": "Google OAuth Client ID is not configured yet. Sign in with your Gmail & password, or set GOOGLE_CLIENT_ID in Admin Settings."},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+            try:
+                verify_url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + urllib.parse.quote(cred)
+                with urllib.request.urlopen(verify_url, timeout=8) as g_resp:
+                    g_info = json.loads(g_resp.read().decode("utf-8"))
+            except Exception:
+                return self.send_json({"error": "Invalid or expired Google credential."}, HTTPStatus.UNAUTHORIZED)
+
+            if (
+                g_info.get("aud") != g_cid
+                or g_info.get("iss") not in ("accounts.google.com", "https://accounts.google.com")
+                or str(g_info.get("email_verified", "")).lower() != "true"
+                or int(g_info.get("exp") or 0) < int(time.time())
+            ):
+                return self.send_json({"error": "Google credential verification failed."}, HTTPStatus.UNAUTHORIZED)
+
+            g_sub = str(g_info.get("sub", "")).strip()
+            g_email = str(g_info.get("email", "")).strip().lower()
+            g_name = str(g_info.get("name") or g_email.split("@")[0] or "Customer").strip()
+            g_pic = str(g_info.get("picture", "")).strip()
+
+            with get_conn() as conn:
+                u = conn.execute(
+                    "SELECT * FROM users WHERE (google_sub != '' AND google_sub = ?) OR (email != '' AND LOWER(email) = ?) LIMIT 1",
+                    (g_sub, g_email),
+                ).fetchone()
+                if u:
+                    if u["is_suspended"]:
+                        return self.send_json({"error": "Account is suspended."}, HTTPStatus.FORBIDDEN)
+                    conn.execute(
+                        "UPDATE users SET google_sub = ?, email = ?, avatar_url = COALESCE(NULLIF(?, ''), avatar_url) WHERE id = ?",
+                        (g_sub, g_email, g_pic, u["id"]),
+                    )
+                    u = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
+                else:
+                    uname = derive_unique_username(conn, g_email)
+                    t = now_iso()
+                    cur = conn.execute(
+                        """
+                        INSERT INTO users (name, phone, email, google_sub, avatar_url, default_zone, username, password_hash, role, membership_plan, membership_since, created_at)
+                        VALUES (?, '', ?, ?, ?, 'bashundhara', ?, ?, 'customer', 'free', ?, ?)
+                        """,
+                        (g_name, g_email, g_sub, g_pic, uname, hash_password(secrets.token_hex(16)), t, t),
+                    )
+                    u = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+
+                tech_id = None
+                if u["role"] == "technician":
+                    tp = conn.execute("SELECT id FROM technician_profiles WHERE user_id = ?", (u["id"],)).fetchone()
+                    tech_id = tp["id"] if tp else None
+                redirect = {"admin": "/admin", "workshop": "/workshop", "technician": "/technician"}.get(u["role"], "/")
+                token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], technician_id=tech_id, username=u["username"], conn=conn)
+                return self.send_json_with_cookie(
+                    {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
+                    token,
+                    csrf,
+                )
 
         # ── Customer Vehicles ────────────────────────────────────────────────
         if path == "/api/customer/vehicles":
@@ -934,24 +1148,81 @@ class AppHandler(SimpleHTTPRequestHandler):
                 vp = dict(conn.execute("SELECT * FROM vehicle_profiles WHERE id = ?", (cur.lastrowid,)).fetchone())
                 return self.send_json({"vehicle": vp}, HTTPStatus.CREATED)
 
-        # ── Customer Membership Update ───────────────────────────────────────
+        # ── Customer Membership Subscription & Payment Verification ──────────
         if path == "/api/customer/membership":
             s = self._require_role({"customer"})
             if not s:
                 return
             plan = str(data.get("plan", "")).strip().lower()
+            method = str(data.get("payment_method", "bKash_Manual")).strip()
+            tx_ref = str(data.get("transaction_ref", "")).strip()
+            sender_phone = str(data.get("sender_phone", "")).strip()
+
             with get_conn() as conn:
                 plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
                 if plan not in plans:
                     return self.send_json({"error": "Invalid membership plan."}, HTTPStatus.BAD_REQUEST)
-                exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds") if plan != "free" else ""
+
+                plan_cfg = plans[plan]
+                price = int(plan_cfg.get("price", 0))
+
+                if plan == "free" or price <= 0:
+                    conn.execute(
+                        "UPDATE users SET membership_plan = 'free', membership_since = ?, membership_expires_at = '' WHERE id = ?",
+                        (now_iso(), s["user_id"]),
+                    )
+                    conn.execute(
+                        "UPDATE membership_subscriptions SET status = 'CANCELLED' WHERE user_id = ? AND status = 'PENDING_VERIFICATION'",
+                        (s["user_id"],),
+                    )
+                    u = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone())
+                    log_audit(conn, s["user_id"], "customer", u["username"], "MEMBERSHIP_DOWNGRADED_FREE", "user", s["user_id"], "Switched to Free plan")
+                    return self.send_json({
+                        "user": u,
+                        "plan": plan_cfg,
+                        "status": "ACTIVE",
+                        "membership_status": get_user_membership_summary(conn, s["user_id"]),
+                    })
+
+                if method not in ("bKash_Manual", "Nagad_Manual", "Rocket_Manual", "Cash_Next_Visit"):
+                    return self.send_json({"error": "Please select a valid payment method."}, HTTPStatus.BAD_REQUEST)
+                if method != "Cash_Next_Visit" and len(tx_ref) < 4:
+                    return self.send_json({"error": "Please enter your bKash/Nagad/Rocket Transaction ID for verification."}, HTTPStatus.BAD_REQUEST)
+
+                # Replace any previous unverified request so user doesn't create duplicates
                 conn.execute(
-                    "UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?",
-                    (plan, now_iso(), exp, s["user_id"]),
+                    "UPDATE membership_subscriptions SET status = 'SUPERSEDED' WHERE user_id = ? AND status = 'PENDING_VERIFICATION'",
+                    (s["user_id"],),
+                )
+                cur = conn.execute(
+                    """
+                    INSERT INTO membership_subscriptions
+                    (user_id, plan_id, amount, payment_method, sender_phone, transaction_ref, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'PENDING_VERIFICATION', ?)
+                    """,
+                    (s["user_id"], plan, price, method, sender_phone, tx_ref or "PAY_ON_VISIT", now_iso()),
                 )
                 u = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone())
-                log_audit(conn, s["user_id"], "customer", u["username"], "MEMBERSHIP_CHANGED", "user", s["user_id"], f"Switched to {plan}")
-                return self.send_json({"user": u, "plan": plans[plan]})
+                log_audit(
+                    conn,
+                    s["user_id"],
+                    "customer",
+                    u["username"],
+                    "MEMBERSHIP_SUBSCRIPTION_SUBMITTED",
+                    "membership_subscription",
+                    cur.lastrowid,
+                    f"{plan} (৳{price}) via {method} TX={tx_ref or 'PAY_ON_VISIT'}",
+                )
+                return self.send_json(
+                    {
+                        "user": u,
+                        "plan": plan_cfg,
+                        "status": "PENDING_VERIFICATION",
+                        "subscription_id": cur.lastrowid,
+                        "membership_status": get_user_membership_summary(conn, s["user_id"]),
+                    },
+                    HTTPStatus.CREATED,
+                )
 
         # ── Voucher Validate ─────────────────────────────────────────────────
         if path == "/api/vouchers/validate":
@@ -964,16 +1235,29 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": err}, HTTPStatus.BAD_REQUEST)
                 return self.send_json({"voucher": dict(v), "discount": disc})
 
-        # ── Create Booking (Server-side pricing + V1 quote + single-active lock) ─
+        # ── Create Booking (Requires Customer Login + Server-side pricing + V1 quote) ─
         if path == "/api/bookings":
-            uid = sess.get("user_id") if sess else None
+            if not sess or not sess.get("user_id"):
+                return self.send_json(
+                    {"error": "Please sign in or create your customer account to confirm and request a mechanic.", "login_required": True},
+                    HTTPStatus.UNAUTHORIZED,
+                )
+            if sess["role"] != "customer":
+                return self.send_json(
+                    {"error": f"Signed in as {sess['role']} ({sess['username']}). Please sign in with a Customer account to request a mechanic."},
+                    HTTPStatus.FORBIDDEN,
+                )
+
+            uid = sess["user_id"]
             customer_name = str(data.get("customer_name", "")).strip()
             customer_phone = str(data.get("customer_phone", "")).strip()
             zone = str(data.get("zone", "")).strip().lower()
             service_mode = str(data.get("service_mode", "")).strip().lower()
             vehicle_type = str(data.get("vehicle_type", "")).strip().lower()
             vehicle_model = str(data.get("vehicle_model", "")).strip()
+            vehicle_plate = str(data.get("vehicle_plate", "")).strip()
             vehicle_profile_id = data.get("vehicle_profile_id")
+            save_to_garage = bool(data.get("save_vehicle_to_garage", False))
             service_id = str(data.get("service_id", "")).strip()
             issue_category = str(data.get("issue_category", "")).strip()
             issue_notes = str(data.get("issue_notes", "")).strip()
@@ -987,14 +1271,46 @@ class AppHandler(SimpleHTTPRequestHandler):
             lat = data.get("lat")
             lng = data.get("lng")
 
-            if not customer_name or not customer_phone or not address_text or not (issue_category or service_id):
-                return self.send_json({"error": "Name, phone, issue, and location are required."}, HTTPStatus.BAD_REQUEST)
-            if not bill_condition_accepted:
-                return self.send_json({"error": "You must accept that final repair cost may change after inspection."}, HTTPStatus.BAD_REQUEST)
-            if zone not in VALID_ZONES or service_mode not in VALID_MODES or vehicle_type not in VALID_VEHICLES:
-                return self.send_json({"error": "Invalid zone, service mode, or vehicle type."}, HTTPStatus.BAD_REQUEST)
-
             with get_conn() as conn:
+                u_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+                if not customer_name and u_row:
+                    customer_name = u_row["name"]
+                if not customer_phone and u_row:
+                    customer_phone = u_row["phone"]
+
+                if not customer_name or not customer_phone or not address_text or not (issue_category or service_id):
+                    return self.send_json({"error": "Name, phone, issue, and location are required."}, HTTPStatus.BAD_REQUEST)
+                if not bill_condition_accepted:
+                    return self.send_json({"error": "You must accept that final repair cost may change after inspection."}, HTTPStatus.BAD_REQUEST)
+                if zone not in VALID_ZONES or service_mode not in VALID_MODES or vehicle_type not in VALID_VEHICLES:
+                    return self.send_json({"error": "Invalid zone, service mode, or vehicle type."}, HTTPStatus.BAD_REQUEST)
+
+                # Save missing profile phone / default address back to customer profile automatically
+                if u_row:
+                    upd_phone = u_row["phone"] or customer_phone
+                    upd_addr = u_row["default_address"] or address_text
+                    upd_land = u_row["default_landmark"] or landmark
+                    conn.execute(
+                        "UPDATE users SET phone = ?, default_zone = ?, default_address = ?, default_landmark = ? WHERE id = ?",
+                        (upd_phone, zone, upd_addr, upd_land, uid),
+                    )
+
+                # If customer chose a saved vehicle, verify ownership and pull model if blank
+                resolved_vp_id = None
+                if vehicle_profile_id:
+                    vp_row = conn.execute("SELECT * FROM vehicle_profiles WHERE id = ? AND user_id = ?", (int(vehicle_profile_id), uid)).fetchone()
+                    if vp_row:
+                        resolved_vp_id = vp_row["id"]
+                        vehicle_type = vp_row["vehicle_type"]
+                        if not vehicle_model:
+                            vehicle_model = f"{vp_row['brand_model']}{' (' + vp_row['plate_number'] + ')' if vp_row['plate_number'] else ''}"
+                elif save_to_garage and vehicle_model:
+                    vp_cur = conn.execute(
+                        "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, notes, created_at) VALUES (?, ?, ?, ?, '', '', ?)",
+                        (uid, vehicle_type, vehicle_model, vehicle_plate, now_iso()),
+                    )
+                    resolved_vp_id = vp_cur.lastrowid
+
                 active_existing = find_active_unpaid_booking(conn, user_id=uid, phone=customer_phone)
                 if active_existing:
                     return self.send_json(
@@ -1063,7 +1379,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     """,
                     (
                         uid,
-                        int(vehicle_profile_id) if vehicle_profile_id else None,
+                        resolved_vp_id,
                         final_svc_id,
                         booking_code,
                         tracking_secret,
@@ -1865,6 +2181,32 @@ class AppHandler(SimpleHTTPRequestHandler):
         if data is None:
             return self.send_json({"error": "Request body required."}, HTTPStatus.BAD_REQUEST)
 
+        # ── Customer Profile Update ──────────────────────────────────────────
+        if path == "/api/customer/profile":
+            s = self._require_role({"customer"})
+            if not s:
+                return
+            name = str(data.get("name", "")).strip()
+            phone = str(data.get("phone", "")).strip()
+            email = str(data.get("email", "")).strip().lower()
+            def_zone = str(data.get("default_zone", "bashundhara")).strip().lower()
+            def_addr = str(data.get("default_address", "")).strip()
+            def_land = str(data.get("default_landmark", "")).strip()
+            if not name or not phone:
+                return self.send_json({"error": "Name and mobile number are required."}, HTTPStatus.BAD_REQUEST)
+            if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                return self.send_json({"error": "Please enter a valid email address."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                if email and conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND id != ? AND email != ''", (email, s["user_id"])).fetchone():
+                    return self.send_json({"error": "Email is already linked to another account."}, HTTPStatus.CONFLICT)
+                conn.execute(
+                    "UPDATE users SET name = ?, phone = ?, email = ?, default_zone = ?, default_address = ?, default_landmark = ? WHERE id = ?",
+                    (name, phone, email, def_zone if def_zone in VALID_ZONES else "bashundhara", def_addr, def_land, s["user_id"]),
+                )
+                link_customer_bookings_by_phone(conn, s["user_id"], phone)
+                u = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone())
+                return self.send_json({"user": u})
+
         # ── Workshop Status & Job Progress ───────────────────────────────────
         if path == "/api/workshop/status":
             s = self._require_role({"workshop"})
@@ -1943,11 +2285,53 @@ class AppHandler(SimpleHTTPRequestHandler):
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "MEMBERSHIP_UPDATED", "settings", "membership_plans", json.dumps(plans))
                 return self.send_json({"membership_plans": plans})
 
+        if path == "/api/admin/settings/google-auth":
+            g_cid = str(data.get("google_client_id", "")).strip()
+            with get_conn() as conn:
+                set_setting(conn, "google_client_id", g_cid)
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "GOOGLE_AUTH_UPDATED", "settings", "google_client_id", "Updated Google Client ID" if g_cid else "Cleared Google Client ID")
+                return self.send_json({"google_client_id": g_cid})
+
+        match_memsub_verify = re.match(r"^/api/admin/membership-subscriptions/(\d+)$", path)
+        if match_memsub_verify:
+            ms_id = int(match_memsub_verify.group(1))
+            new_st = str(data.get("status", "")).strip().upper()
+            note = str(data.get("admin_note", "")).strip()
+            if new_st not in ("VERIFIED", "REJECTED"):
+                return self.send_json({"error": "Status must be VERIFIED or REJECTED."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                ms = conn.execute("SELECT * FROM membership_subscriptions WHERE id = ?", (ms_id,)).fetchone()
+                if not ms:
+                    return self.send_json({"error": "Subscription request not found."}, HTTPStatus.NOT_FOUND)
+                t = now_iso()
+                conn.execute(
+                    "UPDATE membership_subscriptions SET status = ?, admin_note = ?, reviewed_by_admin_id = ?, reviewed_at = ? WHERE id = ?",
+                    (new_st, note, s.get("user_id"), t, ms_id),
+                )
+                if new_st == "VERIFIED":
+                    exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
+                    conn.execute(
+                        "UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?",
+                        (ms["plan_id"], t, exp, ms["user_id"]),
+                    )
+                log_audit(conn, s.get("user_id"), "admin", s["username"], f"MEMBERSHIP_SUB_{new_st}", "membership_subscription", ms_id, f"plan={ms['plan_id']} {note}".strip())
+                return self.send_json({"subscription": dict(conn.execute("SELECT * FROM membership_subscriptions WHERE id = ?", (ms_id,)).fetchone())})
+
+        match_rev_mod = re.match(r"^/api/admin/reviews/([^/]+)$", path)
+        if match_rev_mod:
+            code = urllib.parse.unquote(match_rev_mod.group(1)).upper()
+            pub = 1 if data.get("is_review_public", True) else 0
+            with get_conn() as conn:
+                conn.execute("UPDATE bookings SET is_review_public = ? WHERE UPPER(booking_code) = ?", (pub, code))
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "REVIEW_VISIBILITY_CHANGED", "booking", code, f"public={pub}")
+                return self.send_json({"ok": True})
+
         match_user_role = re.match(r"^/api/admin/users/(\d+)/role$", path)
         if match_user_role:
             uid = int(match_user_role.group(1))
             new_role = str(data.get("role", "")).strip().lower()
             zone = str(data.get("zone", "bashundhara")).strip().lower()
+            mem_plan = str(data.get("membership_plan", "")).strip().lower()
             if new_role not in VALID_ROLES:
                 return self.send_json({"error": "Invalid role."}, HTTPStatus.BAD_REQUEST)
             with get_conn() as conn:
@@ -1969,7 +2353,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                     shop_id_val = cur.lastrowid
                 conn.execute("UPDATE users SET role = ?, shop_id = ? WHERE id = ?", (new_role, shop_id_val, uid))
                 conn.execute("UPDATE sessions SET role = ?, shop_id = ? WHERE user_id = ?", (new_role, shop_id_val, uid))
-                log_audit(conn, s.get("user_id"), "admin", s["username"], "USER_ROLE_CHANGED", "user", uid, f"{u['username']} -> {new_role}")
+                if mem_plan in ("free", "silver", "gold") and mem_plan != (u["membership_plan"] or "free"):
+                    exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds") if mem_plan != "free" else ""
+                    conn.execute("UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?", (mem_plan, now_iso(), exp, uid))
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "USER_ROLE_CHANGED", "user", uid, f"{u['username']} -> role={new_role}, plan={mem_plan or u['membership_plan']}")
                 return self.send_json({"user": sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())})
 
         match_shop_verify = re.match(r"^/api/admin/shops/(\d+)/verify$", path)
@@ -2123,12 +2510,28 @@ class AppHandler(SimpleHTTPRequestHandler):
         return self.send_json({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)
 
     def do_DELETE(self):
-        sess = self._require_role({"admin"})
+        parsed = urllib.parse.urlparse(self.path)
+        sess = self._get_session()
         if not sess:
-            return
+            return self.send_json({"error": "Authentication required."}, HTTPStatus.UNAUTHORIZED)
         if not self._check_csrf_if_authenticated(sess):
             return
-        parsed = urllib.parse.urlparse(self.path)
+
+        match_cust_veh = re.match(r"^/api/customer/vehicles/(\d+)$", parsed.path)
+        if match_cust_veh:
+            if sess["role"] != "customer":
+                return self.send_json({"error": "Customer role required."}, HTTPStatus.FORBIDDEN)
+            vid = int(match_cust_veh.group(1))
+            with get_conn() as conn:
+                vp = conn.execute("SELECT id FROM vehicle_profiles WHERE id = ? AND user_id = ?", (vid, sess["user_id"])).fetchone()
+                if not vp:
+                    return self.send_json({"error": "Vehicle not found."}, HTTPStatus.NOT_FOUND)
+                conn.execute("UPDATE bookings SET vehicle_profile_id = NULL WHERE vehicle_profile_id = ?", (vid,))
+                conn.execute("DELETE FROM vehicle_profiles WHERE id = ? AND user_id = ?", (vid, sess["user_id"]))
+                return self.send_json({"deleted": True})
+
+        if sess["role"] != "admin":
+            return self.send_json({"error": "Admin authorisation required."}, HTTPStatus.FORBIDDEN)
         match_ad = re.match(r"^/api/ads/(\d+)$", parsed.path)
         if match_ad:
             with get_conn() as conn:

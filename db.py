@@ -196,7 +196,13 @@ def init_db():
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
-                phone TEXT NOT NULL,
+                phone TEXT NOT NULL DEFAULT '',
+                email TEXT DEFAULT '',
+                google_sub TEXT DEFAULT '',
+                avatar_url TEXT DEFAULT '',
+                default_zone TEXT DEFAULT 'bashundhara',
+                default_address TEXT DEFAULT '',
+                default_landmark TEXT DEFAULT '',
                 username TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL DEFAULT '',
                 role TEXT NOT NULL DEFAULT 'customer',
@@ -541,6 +547,22 @@ def init_db():
                 details TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS membership_subscriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                plan_id TEXT NOT NULL,
+                amount INTEGER NOT NULL DEFAULT 0,
+                payment_method TEXT NOT NULL DEFAULT 'bKash_Manual',
+                sender_phone TEXT DEFAULT '',
+                transaction_ref TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'PENDING_VERIFICATION',
+                admin_note TEXT DEFAULT '',
+                reviewed_by_admin_id INTEGER,
+                reviewed_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
             """
         )
 
@@ -548,6 +570,12 @@ def init_db():
         ensure_columns(conn, "users", [
             ("password_hash", "TEXT NOT NULL DEFAULT ''"),
             ("password", "TEXT DEFAULT ''"),
+            ("email", "TEXT DEFAULT ''"),
+            ("google_sub", "TEXT DEFAULT ''"),
+            ("avatar_url", "TEXT DEFAULT ''"),
+            ("default_zone", "TEXT DEFAULT 'bashundhara'"),
+            ("default_address", "TEXT DEFAULT ''"),
+            ("default_landmark", "TEXT DEFAULT ''"),
             ("membership_expires_at", "TEXT DEFAULT ''"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
         ])
@@ -590,6 +618,7 @@ def init_db():
             ("rating_score", "INTEGER"),
             ("rating_comment", "TEXT DEFAULT ''"),
             ("rated_at", "TEXT DEFAULT ''"),
+            ("is_review_public", "INTEGER NOT NULL DEFAULT 1"),
             ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "quotation_versions", [
@@ -612,6 +641,7 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_quotes_booking ON quotation_versions(booking_id);
             CREATE INDEX IF NOT EXISTS idx_hist_booking ON booking_status_history(booking_id);
             CREATE INDEX IF NOT EXISTS idx_photos_booking ON work_photos(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_memsub_user ON membership_subscriptions(user_id);
             """
         )
 
@@ -687,16 +717,27 @@ def init_db():
             exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
             conn.execute(
                 """
-                INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, membership_since, membership_expires_at, created_at)
-                VALUES (?, ?, ?, ?, 'customer', NULL, 'silver', ?, ?, ?)
+                INSERT INTO users (name, phone, email, default_zone, default_address, default_landmark, username, password_hash, role, shop_id, membership_plan, membership_since, membership_expires_at, created_at)
+                VALUES (?, ?, ?, 'bashundhara', 'House 14, Road 6, Block C, Bashundhara R/A', 'Near Evercare Gate', ?, ?, 'customer', NULL, 'silver', ?, ?, ?)
                 """,
-                ("Tanvir Ahmed", "01715-550112", "customer1", hash_password("mech123"), t, exp, t),
+                ("Tanvir Ahmed", "01715-550112", "tanvir.ahmed@gmail.com", "customer1", hash_password("mech123"), t, exp, t),
             )
             cust_id = conn.execute("SELECT id FROM users WHERE username = 'customer1'").fetchone()["id"]
             conn.execute(
                 "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, notes, created_at) VALUES (?, 'car', 'Toyota Premio', 'DM-GA-23-4512', '2016', 'Silver Sedan', ?)",
                 (cust_id, t),
             )
+            conn.execute(
+                "INSERT INTO vehicle_profiles (user_id, vehicle_type, brand_model, plate_number, year, notes, created_at) VALUES (?, 'bike', 'Yamaha FZ-S V3', 'DM-LA-19-8821', '2022', 'Commuter Bike', ?)",
+                (cust_id, t),
+            )
+        else:
+            c1 = conn.execute("SELECT id, email, default_address FROM users WHERE username = 'customer1'").fetchone()
+            if c1 and not c1["email"]:
+                conn.execute(
+                    "UPDATE users SET email = 'tanvir.ahmed@gmail.com', default_zone = 'bashundhara', default_address = COALESCE(NULLIF(default_address, ''), 'House 14, Road 6, Block C, Bashundhara R/A'), default_landmark = COALESCE(NULLIF(default_landmark, ''), 'Near Evercare Gate') WHERE id = ?",
+                    (c1["id"],),
+                )
 
         if conn.execute("SELECT COUNT(*) FROM technician_profiles").fetchone()[0] == 0:
             t = now_iso()

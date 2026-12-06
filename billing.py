@@ -161,6 +161,64 @@ def get_membership_benefits(conn, user_id, base_visit_fee, labor_and_service_cos
     }
 
 
+def get_user_membership_summary(conn, user_id):
+    """Return full membership status, monthly free-visit balance, and pending subscription request."""
+    plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    free_cfg = plans.get("free", DEFAULT_MEMBERSHIP_PLANS["free"])
+    if not user_id:
+        return {
+            "effective_plan": "free",
+            "plan_name": free_cfg.get("name", "Basic (Free)"),
+            "discount_pct": 0,
+            "free_visits_total": 0,
+            "free_visits_used_this_month": 0,
+            "free_visits_remaining": 0,
+            "warranty_days": int(free_cfg.get("warranty_days", 3)),
+            "expires_at": "",
+            "is_expired": False,
+            "pending_subscription": None,
+        }
+
+    u = conn.execute("SELECT membership_plan, membership_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    raw_plan = (u["membership_plan"] if u else "free") or "free"
+    exp = (u["membership_expires_at"] if u else "") or ""
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    is_expired = bool(raw_plan != "free" and exp and exp[:10] < today_str)
+    eff_plan = "free" if is_expired else raw_plan
+    cfg = plans.get(eff_plan, free_cfg)
+
+    month_prefix = datetime.now().strftime("%Y-%m")
+    used_month = conn.execute(
+        """
+        SELECT COUNT(*) FROM bookings
+        WHERE user_id = ? AND membership_free_visit_used = 1 AND status != 'CANCELLED' AND created_at LIKE ?
+        """,
+        (user_id, f"{month_prefix}%"),
+    ).fetchone()[0]
+
+    total_fv = int(cfg.get("free_visits", 0))
+    rem_fv = max(0, total_fv - used_month)
+
+    pending_sub = conn.execute(
+        "SELECT * FROM membership_subscriptions WHERE user_id = ? AND status = 'PENDING_VERIFICATION' ORDER BY id DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+
+    return {
+        "effective_plan": eff_plan,
+        "stored_plan": raw_plan,
+        "plan_name": cfg.get("name", eff_plan.title()),
+        "discount_pct": int(cfg.get("discount_pct", 0)),
+        "free_visits_total": total_fv,
+        "free_visits_used_this_month": used_month,
+        "free_visits_remaining": rem_fv,
+        "warranty_days": int(cfg.get("warranty_days", 3)),
+        "expires_at": exp[:10] if exp else "",
+        "is_expired": is_expired,
+        "pending_subscription": dict(pending_sub) if pending_sub else None,
+    }
+
+
 def create_quotation_version(
     conn,
     booking_row,

@@ -3,239 +3,310 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mech — Vehicle Repair &amp; Technician Dispatch Platform</title>
+  <title>Mech — Vehicle Repair &amp; Technician Dispatch in Dhaka</title>
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=20261206" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=20261207" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div class="announcement">
     <div class="container announcement-inner">
       <div class="live-pill">
         <span class="live-dot"></span>
-        <span data-i18n="top_hours">Open Daily: 8:00 AM – 11:00 PM • 25 km Workshop Dispatch</span>
+        <span data-i18n="top_hours">Open daily 8:00 AM – 11:00 PM • 25 km workshop dispatch</span>
       </div>
-      <div data-i18n="top_zones">Bashundhara, 300ft &amp; Dhanmondi • SOS, Home &amp; In-Workshop</div>
+      <div data-i18n="top_zones">Bashundhara R/A, 300 Feet &amp; Dhanmondi</div>
     </div>
   </div>
 
-  <!-- Clean Top Navbar -->
+  <!-- Quiet Navigation -->
   <header class="navbar">
     <div class="container nav-inner">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <button type="button" class="hamburger-btn" id="openDrawerBtn" aria-label="Open menu">☰</button>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <button type="button" class="hamburger-btn" id="openDrawerBtn" aria-label="Open menu">
+          <svg class="icon icon-18" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
         <a href="/" class="brand">
-          <img src="/logo.jpg" alt="Mech Logo" class="brand-logo" />
+          <img src="/logo.jpg" alt="Mech" class="brand-logo" />
           <span data-i18n="brand_name">Mech</span>
         </a>
+        <nav class="nav-links" style="margin-left:12px;">
+          <a href="#issue-catalog" data-i18n="nav_services">Services</a>
+          <a href="#book" data-i18n="nav_book">Book</a>
+          <a href="#trackerCard" data-i18n="nav_track">Track</a>
+          <a href="#reviewsSection" data-i18n="nav_reviews">Reviews</a>
+          <a href="#membership" data-i18n="nav_membership">Membership</a>
+        </nav>
       </div>
 
       <div class="nav-search-wrap">
-        <input type="text" id="catalogSearch" placeholder="Search bike or car issues..." />
-        <button type="button" class="nav-search-btn" id="catalogSearchBtn" title="Search">🔍</button>
+        <input type="text" id="catalogSearch" placeholder="Search issues" />
+        <button type="button" class="nav-search-btn" id="catalogSearchBtn" aria-label="Search">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
       </div>
 
       <div class="nav-actions">
         <button id="langToggle" class="btn btn-outline btn-sm" type="button">বাংলা</button>
-        <button type="button" class="cart-btn" id="cartScrollBtn" title="Booking &amp; Billing">
-          <span>🔧</span>
-          <span class="cart-count" id="cartCount">1</span>
-        </button>
-        <a href="/login" id="headerLoginBtn" class="btn btn-dark btn-sm" data-i18n="nav_login">Login</a>
-        <div id="headerUserBox" style="display:none; align-items:center; gap:6px;">
-          <button type="button" id="headerAccountBtn" class="btn btn-primary btn-sm">My Panel</button>
-          <button type="button" id="headerLogoutBtn" class="btn btn-outline btn-sm" title="Logout">⏻</button>
+        <button type="button" id="headerLoginBtn" class="nav-text-link" data-i18n="nav_login">Sign in</button>
+        <a href="#book" id="headerBookCta" class="btn btn-primary btn-sm" data-i18n="nav_book_cta">Book mechanic</a>
+        <div id="headerUserBox" style="display:none; align-items:center; gap:8px;">
+          <button type="button" id="headerAccountBtn" class="btn btn-outline btn-sm">Account</button>
+          <button type="button" id="headerLogoutBtn" class="btn btn-ghost btn-sm" title="Sign out" aria-label="Sign out">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
         </div>
       </div>
     </div>
 
     <div class="mobile-search-bar">
       <div class="container">
-        <input type="text" id="mobileCatalogSearch" placeholder="🔍 Search bike or car issues..." style="padding:8px 12px; font-size:13.5px;" />
+        <input type="text" id="mobileCatalogSearch" placeholder="Search issues" style="padding:8px 12px; font-size:13.5px;" />
       </div>
     </div>
   </header>
 
-  <!-- Slide-Out Side Panel -->
+  <!-- Mobile Side Drawer -->
   <div class="side-drawer-backdrop" id="drawerBackdrop"></div>
   <aside class="side-drawer" id="sideDrawer">
     <div class="drawer-header">
       <a href="/" class="brand">
         <img src="/logo.jpg" alt="Mech" class="brand-logo" />
-        <span>Mech Menu</span>
+        <span>Mech</span>
       </a>
-      <button type="button" class="btn btn-outline btn-sm" id="closeDrawerBtn">✕</button>
+      <button type="button" class="btn btn-outline btn-sm" id="closeDrawerBtn" aria-label="Close menu">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
 
-    <div id="drawerUserSummary" class="card-compact" style="background:var(--bg); margin-bottom:14px; padding:14px;">
-      <div style="font-size:13px; color:var(--muted); margin-bottom:8px;">Sign in as Customer, Workshop, Technician, or Admin.</div>
-      <a href="/login" class="btn btn-primary btn-sm" style="width:100%;">Login / Register →</a>
+    <div id="drawerUserSummary" class="card-compact" style="background:var(--bg); margin-bottom:16px; padding:16px;">
+      <div style="font-size:13px; color:var(--ink-secondary); margin-bottom:10px;">Sign in as Customer, Workshop, Technician, or Admin</div>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;" onclick="closeDrawer(); openAuthModal('login')">Sign in or register</button>
     </div>
 
     <nav class="drawer-nav">
-      <button type="button" class="drawer-link" data-drawer-cat="all">🏠 Home &amp; All Services</button>
-      <button type="button" class="drawer-link" data-drawer-cat="bike">🏍️ Bike Service Issues</button>
-      <button type="button" class="drawer-link" data-drawer-cat="car">🚗 Car Service Issues</button>
-      <a href="#most-taken" class="drawer-link drawer-anchor">⭐ Most Taken Services</a>
-      <a href="#book" class="drawer-link drawer-anchor">🔧 Book Mechanic</a>
-      <a href="#trackerCard" class="drawer-link drawer-anchor">📦 Track, Quotes &amp; Pay</a>
-      <a href="#membership" class="drawer-link drawer-anchor">👑 Mech Membership Plans</a>
-      <a href="#pricing" class="drawer-link drawer-anchor">💳 Service Visit Fees</a>
-      <a href="/login" class="drawer-link" id="drawerPortalLink">🔐 Portal Login</a>
+      <button type="button" class="drawer-link" data-drawer-cat="all">All services</button>
+      <button type="button" class="drawer-link" data-drawer-cat="bike">Bike service issues</button>
+      <button type="button" class="drawer-link" data-drawer-cat="car">Car service issues</button>
+      <a href="#book" class="drawer-link drawer-anchor">Book mechanic</a>
+      <a href="#trackerCard" class="drawer-link drawer-anchor">Track order &amp; quotes</a>
+      <a href="#reviewsSection" class="drawer-link drawer-anchor">Customer reviews</a>
+      <a href="#membership" class="drawer-link drawer-anchor">Membership plans</a>
+      <a href="#pricing" class="drawer-link drawer-anchor">Visit fees</a>
+      <a href="/login" class="drawer-link" id="drawerPortalLink">Portal sign in</a>
     </nav>
   </aside>
 
-  <!-- Customer Logged-In Account Panel (History, Saved Vehicles, Membership Stats) -->
-  <section class="section" id="customerPanelSection" style="display:none; padding: 20px 0 6px;">
+  <!-- Asymmetric Split Hero with Real Dispatch Ticket Moment -->
+  <section class="hero-split-section" id="heroSection">
+    <div class="container hero-split-grid">
+      <div>
+        <div class="hero-meta">
+          <span class="live-dot"></span>
+          <span data-i18n="hero_eyebrow">Managed vehicle repair • Dhaka pilot zones</span>
+        </div>
+        <h1 class="hero-headline" data-i18n="hero_title">Verified mechanics dispatched to your spot or workshop bay</h1>
+        <p class="hero-subhead" data-i18n="hero_sub">Upfront starting estimates for bikes and cars. Any revised parts or labor quote after inspection requires your explicit consent before repair begins.</p>
+        <div class="hero-actions">
+          <a href="#book" class="btn btn-primary btn-lg" data-i18n="hero_cta_primary">Book a mechanic</a>
+          <a href="#trackerCard" class="btn btn-outline btn-lg" data-i18n="hero_cta_secondary">Track active order</a>
+        </div>
+      </div>
+
+      <!-- Product Moment: Stamped Dispatch Job Sheet -->
+      <div class="job-ticket-preview" aria-label="Sample dispatch job sheet">
+        <div class="ticket-top">
+          <div class="ticket-code">
+            <span class="live-dot"></span>
+            <span>MECH-1004 • Quote V2 approved</span>
+          </div>
+          <span class="ticket-plate">DM-GA-23-4512</span>
+        </div>
+        <div class="ticket-row"><span>Vehicle &amp; issue</span><strong>Toyota Premio • Dead battery</strong></div>
+        <div class="ticket-row"><span>Dispatch mode</span><strong>Roadside SOS • Bashundhara</strong></div>
+        <div class="ticket-row"><span>Visit callout</span><span class="mono">৳600</span></div>
+        <div class="ticket-row"><span>Jumpstart &amp; terminal clamp</span><span class="mono">৳650</span></div>
+        <div class="ticket-row"><span>Silver member (-10% labor)</span><span class="mono" style="color:#4ade80;">-৳50</span></div>
+        <div class="ticket-total-row">
+          <div>
+            <div style="font-size:12px; color:#a1a1aa;">Consented payable bill</div>
+            <div style="font-size:11.5px; color:#71717a;">Before &amp; after photos attached</div>
+          </div>
+          <div class="ticket-total-val">৳1,200</div>
+        </div>
+        <div class="ticket-otp-strip">
+          <div>
+            <div style="font-size:12px; color:#ededed; font-weight:500;">Customer completion OTP</div>
+            <div style="font-size:11.5px; color:#a1a1aa;">Shared only after inspecting finished work</div>
+          </div>
+          <div class="keycap-group" aria-hidden="true">
+            <span class="keycap">4</span><span class="keycap">8</span><span class="keycap">2</span><span class="keycap">9</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Customer Account, Profile & Multi-Vehicle Garage Console -->
+  <section class="section" id="customerPanelSection" style="display:none; padding: 28px 0 8px;">
     <div class="container">
       <div class="customer-panel-bar">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
           <div>
-            <div style="font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:#fed7aa; font-weight:700;">Customer Account</div>
-            <h2 style="margin:2px 0 4px; font-size:22px;" id="custWelcomeName">Welcome back!</h2>
-            <div style="font-size:13.5px; color:#cbd5e1;" id="custMetaLine">Loading stats...</div>
+            <div class="mono" style="font-size:11.5px; color:#a1a1aa; margin-bottom:4px;">Customer workspace</div>
+            <h2 style="margin:0 0 4px; font-size:22px; font-weight:500;" id="custWelcomeName">Account</h2>
+            <div style="font-size:13px; color:#a1a1aa;" id="custMetaLine">Loading profile</div>
           </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <div style="background:rgba(255,255,255,0.1); padding:10px 16px; border-radius:12px; text-align:center;">
-              <div style="font-size:11px; color:#cbd5e1;">Services Taken</div>
-              <div style="font-size:22px; font-weight:800;" id="custTotalCount">0</div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <div style="background:#1f1f22; border:1px solid rgba(255,255,255,0.08); padding:10px 16px; border-radius:8px;">
+              <div style="font-size:11.5px; color:#a1a1aa;">Services taken</div>
+              <div class="mono" style="font-size:20px; font-weight:500; margin-top:2px;" id="custTotalCount">0</div>
             </div>
-            <div style="background:rgba(255,255,255,0.1); padding:10px 16px; border-radius:12px; text-align:center;">
-              <div style="font-size:11px; color:#cbd5e1;">Membership</div>
-              <div style="font-size:15px; font-weight:800; color:#fb923c;" id="custPlanBadge">Free</div>
+            <div style="background:#1f1f22; border:1px solid rgba(255,255,255,0.08); padding:10px 16px; border-radius:8px;">
+              <div style="font-size:11.5px; color:#a1a1aa;">Membership</div>
+              <div style="font-size:14px; font-weight:500; color:#fb923c; margin-top:4px;" id="custPlanBadge">Basic</div>
+            </div>
+            <div style="background:#1f1f22; border:1px solid rgba(255,255,255,0.08); padding:10px 16px; border-radius:8px;">
+              <div style="font-size:11.5px; color:#a1a1aa;">Free visits left (month)</div>
+              <div class="mono" style="font-size:20px; font-weight:500; margin-top:2px;" id="custFreeVisitsLeft">0 / 0</div>
             </div>
           </div>
         </div>
-        <div id="custActiveNotice" style="display:none; margin-top:14px; background:rgba(251,191,36,0.16); border:1px solid rgba(251,191,36,0.4); border-radius:10px; padding:11px 14px; font-size:13px;"></div>
+        <div id="custActiveNotice" style="display:none; margin-top:16px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); border-radius:8px; padding:12px 16px; font-size:13px;"></div>
+        <div id="custUnratedBanner" style="display:none; margin-top:12px; background:rgba(194,65,12,0.2); border:1px solid rgba(251,146,60,0.4); border-radius:8px; padding:12px 16px; font-size:13px;"></div>
       </div>
 
-      <div class="form-row" style="margin-bottom:16px;">
-        <!-- Saved Vehicles -->
-        <div class="card-compact">
-          <h3 style="margin:0 0 8px; font-size:17px;">🚘 My Saved Vehicles</h3>
-          <form id="addVehicleForm" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-            <select id="vehAddType" style="width:auto; padding:7px 10px;">
+      <div class="card-compact">
+        <div class="account-tabs" id="custTabs">
+          <button type="button" class="account-tab-btn active" data-ctab="garage">My garage (<span id="garageCountBadge">0</span>)</button>
+          <button type="button" class="account-tab-btn" data-ctab="profile">Profile &amp; saved address</button>
+          <button type="button" class="account-tab-btn" data-ctab="history">Service history &amp; reviews</button>
+        </div>
+
+        <!-- Tab 1: Multi-Vehicle Garage -->
+        <div id="custTabGarage">
+          <p style="margin:0 0 12px; font-size:13px; color:var(--ink-secondary);">Save your cars and motorcycles ahead of time. During booking you can pick any saved vehicle in one click or enter another vehicle manually.</p>
+          <form id="addVehicleForm" style="display:grid; grid-template-columns: 110px 1.2fr 1fr 90px auto; gap:8px; margin-bottom:16px; align-items:center;">
+            <select id="vehAddType">
               <option value="car">Car</option>
               <option value="bike">Bike</option>
             </select>
-            <input type="text" id="vehAddModel" placeholder="Model (e.g. Premio 2016)" style="flex:1; min-width:130px; padding:7px 10px;" required />
-            <input type="text" id="vehAddPlate" placeholder="Plate (optional)" style="width:120px; padding:7px 10px;" />
-            <button type="submit" class="btn btn-dark btn-sm">+ Save</button>
+            <input type="text" id="vehAddModel" placeholder="Brand &amp; model (e.g. Toyota Premio)" required />
+            <input type="text" id="vehAddPlate" placeholder="Plate (e.g. DM-GA-23-4512)" />
+            <input type="text" id="vehAddYear" placeholder="Year" />
+            <button type="submit" class="btn btn-dark" style="height:40px;">Add vehicle</button>
           </form>
-          <div id="custVehiclesList" style="display:grid; gap:6px;"></div>
+          <div id="custVehiclesList" class="garage-grid"></div>
         </div>
 
-        <!-- Service History & Invoices -->
-        <div class="card-compact">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <h3 style="margin:0; font-size:17px;">📜 Service History &amp; Invoices</h3>
-            <a href="#membership" class="btn btn-outline btn-sm">Membership →</a>
-          </div>
+        <!-- Tab 2: Profile & Default Address -->
+        <div id="custTabProfile" style="display:none;">
+          <p style="margin:0 0 12px; font-size:13px; color:var(--ink-secondary);">Your saved contact and location details automatically pre-fill the booking form whenever you request a mechanic.</p>
+          <div id="profileToast" class="notice-box notice-success" style="display:none;"></div>
+          <form id="profileForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Full name</label>
+                <input type="text" id="profName" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Mobile number</label>
+                <input type="tel" id="profPhone" placeholder="017XX-XXXXXX" required />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Gmail / Email address</label>
+                <input type="email" id="profEmail" placeholder="you@gmail.com" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Default service area</label>
+                <select id="profZone">
+                  <option value="bashundhara">Bashundhara R/A &amp; 300 Feet Corridor</option>
+                  <option value="dhanmondi">Dhanmondi &amp; Satmasjid Road</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Default home / parking address</label>
+                <input type="text" id="profAddress" placeholder="House, road, block" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Default landmark</label>
+                <input type="text" id="profLandmark" placeholder="Nearby gate or mosque" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save profile details</button>
+          </form>
+        </div>
+
+        <!-- Tab 3: Service History & Reviews -->
+        <div id="custTabHistory" style="display:none;">
           <div id="custHistoryList"></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- 1. Home Page Ads Carousel -->
+  <!-- Quiet Offers / Announcements Strip -->
   <section class="ad-section">
     <div class="container">
       <div class="ad-carousel" id="adCarousel"></div>
       <div class="ad-controls">
         <div class="ad-dots" id="adDots"></div>
         <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-outline btn-sm" id="adPrevBtn">←</button>
-          <button type="button" class="btn btn-outline btn-sm" id="adNextBtn">→</button>
+          <button type="button" class="btn btn-outline btn-sm" id="adPrevBtn" aria-label="Previous offer">←</button>
+          <button type="button" class="btn btn-outline btn-sm" id="adNextBtn" aria-label="Next offer">→</button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- 2. Browse by Category -->
-  <section class="section" style="padding: 24px 0 16px;">
+  <!-- Most Requested Services -->
+  <section class="section" id="most-taken" style="padding: 40px 0 24px;">
     <div class="container">
-      <div class="section-header" style="margin-bottom: 16px;">
-        <h2 data-i18n="cat_heading">Browse by Category</h2>
-        <p data-i18n="cat_sub">Choose your vehicle category to view issues, descriptions, and transparent starting estimates.</p>
-      </div>
-      <div class="category-grid">
-        <button type="button" class="category-card" id="catBikeCard">
-          <div class="category-thumb" style="background: linear-gradient(135deg, #232d3b 0%, #3f4f63 100%);">
-            <svg viewBox="0 0 220 120" width="180" height="100" fill="none">
-              <circle cx="58" cy="86" r="24" stroke="#fff" stroke-width="6"/>
-              <circle cx="58" cy="86" r="8" fill="#d95b26"/>
-              <circle cx="164" cy="86" r="24" stroke="#fff" stroke-width="6"/>
-              <circle cx="164" cy="86" r="8" fill="#d95b26"/>
-              <path d="M58 86 L96 48 L136 48 L164 86 M96 48 L84 32 M122 48 L108 82 L58 86 M136 48 L152 34 L168 34" stroke="#fb923c" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <rect x="88" y="39" width="38" height="12" rx="6" fill="#fff"/>
-            </svg>
-          </div>
-          <div class="category-body">
-            <span data-i18n="cat_bike">🏍️ Bike Service</span>
-            <span style="font-size:12.5px; color:var(--primary);" id="catBikeCount">8 issues →</span>
-          </div>
-        </button>
-
-        <button type="button" class="category-card" id="catCarCard">
-          <div class="category-thumb" style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);">
-            <svg viewBox="0 0 220 120" width="185" height="100" fill="none">
-              <path d="M34 76 L48 44 C52 36 60 32 70 32 H144 C154 32 162 37 167 45 L184 72 C192 74 196 80 196 86 H24 C24 79 28 76 34 76 Z" fill="#fff" fill-opacity="0.16" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/>
-              <path d="M62 44 H146 L160 66 H50 L62 44 Z" fill="#fff" fill-opacity="0.24"/>
-              <circle cx="64" cy="88" r="17" fill="#232d3b" stroke="#fff" stroke-width="5"/>
-              <circle cx="64" cy="88" r="5" fill="#d95b26"/>
-              <circle cx="158" cy="88" r="17" fill="#232d3b" stroke="#fff" stroke-width="5"/>
-              <circle cx="158" cy="88" r="5" fill="#d95b26"/>
-            </svg>
-          </div>
-          <div class="category-body">
-            <span data-i18n="cat_car">🚗 Car Service</span>
-            <span style="font-size:12.5px; color:var(--blue);" id="catCarCount">8 issues →</span>
-          </div>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 3. Most Taken Services -->
-  <section class="section" id="most-taken" style="padding: 22px 0 18px;">
-    <div class="container">
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-bottom:20px;">
         <div class="section-header" style="margin-bottom:0;">
-          <h2 data-i18n="feat_heading">Most Taken Services</h2>
-          <p data-i18n="feat_sub">Our highest-requested Bike &amp; Car emergency and workshop repairs.</p>
+          <h2 data-i18n="feat_heading">Common repair requests</h2>
+          <p data-i18n="feat_sub">Starting service estimates for frequent roadside and workshop jobs</p>
         </div>
-        <a href="#issue-catalog" class="btn btn-outline btn-sm" data-i18n="see_all">See all issues ↓</a>
+        <div class="category-grid" style="grid-template-columns: repeat(2, auto);">
+          <button type="button" class="btn btn-outline btn-sm" id="catBikeCard" data-i18n="cat_bike">Bike service (<span id="catBikeCount">8</span>)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="catCarCard" data-i18n="cat_car">Car service (<span id="catCarCount">8</span>)</button>
+        </div>
       </div>
       <div class="service-grid" id="featuredGrid"></div>
     </div>
   </section>
 
-  <!-- 4. Full Bike & Car Issue Catalog -->
-  <section class="section" id="issue-catalog" style="padding: 24px 0 34px; background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+  <!-- Full Bike & Car Service Catalog -->
+  <section class="section" id="issue-catalog" style="background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
     <div class="container">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:24px;">
         <div class="section-header" style="margin-bottom:0;">
-          <h2 data-i18n="catalog_heading">Bike &amp; Car Issues &amp; Pricing</h2>
-          <p data-i18n="catalog_sub">Pick an exact issue. Any revised parts/labor after inspection requires your approval first.</p>
+          <h2 data-i18n="catalog_heading">Service catalog &amp; starting estimates</h2>
+          <p data-i18n="catalog_sub">Choose an issue to load it into your request. Extra parts or labor require your consent after inspection.</p>
         </div>
         <div class="chip-grid" id="catalogFilterChips">
-          <button type="button" class="chip active" data-vfilter="all" data-i18n="filter_all">All Issues</button>
-          <button type="button" class="chip" data-vfilter="bike" data-i18n="filter_bike">🏍️ Bike Service</button>
-          <button type="button" class="chip" data-vfilter="car" data-i18n="filter_car">🚗 Car Service</button>
+          <button type="button" class="chip active" data-vfilter="all" data-i18n="filter_all">All issues</button>
+          <button type="button" class="chip" data-vfilter="bike" data-i18n="filter_bike">Bike service</button>
+          <button type="button" class="chip" data-vfilter="car" data-i18n="filter_car">Car service</button>
         </div>
       </div>
       <div class="service-grid" id="catalogGrid"></div>
     </div>
   </section>
 
-  <!-- 5. Booking Wizard + Quotation Approval & Tracker -->
+  <!-- Booking Workspace + Live Order Tracker -->
   <section class="section" id="book">
     <div class="container">
       <div class="section-header">
-        <h2 data-i18n="book_heading">Book Mech Technician in 3 Simple Steps</h2>
-        <p data-i18n="book_sub">Initial price is an estimate. After mechanic inspection, any revised quotation requires your approval before repair begins.</p>
+        <h2 data-i18n="book_heading">Request a mechanic</h2>
+        <p data-i18n="book_sub">Fill in your vehicle and location details below. Sign in is required when confirming your request.</p>
       </div>
 
       <div id="activeOrderLockBanner" class="notice-box notice-warn" style="display:none;"></div>
@@ -243,72 +314,91 @@
       <div class="booking-layout">
         <div class="card">
           <div class="stepper" id="wizardStepper">
-            <button type="button" class="step-pill active" data-step="1"><span class="step-num">1</span><span data-i18n="step_1_lbl">Service &amp; Vehicle</span></button>
-            <button type="button" class="step-pill" data-step="2"><span class="step-num">2</span><span data-i18n="step_2_lbl">Location &amp; Photo</span></button>
-            <button type="button" class="step-pill" data-step="3"><span class="step-num">3</span><span data-i18n="step_3_lbl">Contact &amp; Confirm</span></button>
+            <button type="button" class="step-pill active" data-step="1"><span class="step-num">1</span><span data-i18n="step_1_lbl">Service &amp; vehicle</span></button>
+            <button type="button" class="step-pill" data-step="2"><span class="step-num">2</span><span data-i18n="step_2_lbl">Location &amp; photo</span></button>
+            <button type="button" class="step-pill" data-step="3"><span class="step-num">3</span><span data-i18n="step_3_lbl">Contact &amp; confirm</span></button>
           </div>
 
           <form id="bookingForm" novalidate>
             <!-- STEP 1 -->
             <div class="wizard-step active" id="step1">
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_mode">Choose Service Type</label>
+                <label class="form-label" data-i18n="lbl_mode">Service mode</label>
                 <div class="choice-grid-3">
                   <button type="button" class="choice-card selected-sos" id="cardModeRoadside">
-                    <span class="choice-title" data-i18n="mode_roadside">🚨 Roadside SOS</span>
-                    <span class="choice-sub" data-i18n="mode_roadside_sub">Urgent spot rescue (Bashundhara, 300ft, Dhanmondi)</span>
+                    <span class="choice-title" data-i18n="mode_roadside">Roadside SOS</span>
+                    <span class="choice-sub" data-i18n="mode_roadside_sub">Spot dispatch in Bashundhara, 300ft &amp; Dhanmondi</span>
                   </button>
                   <button type="button" class="choice-card" id="cardModeHome">
-                    <span class="choice-title" data-i18n="mode_home">🏠 Home Service</span>
-                    <span class="choice-sub" data-i18n="mode_home_sub">Scheduled visit at home/office parking</span>
+                    <span class="choice-title" data-i18n="mode_home">Home service</span>
+                    <span class="choice-sub" data-i18n="mode_home_sub">Scheduled visit at home or office parking</span>
                   </button>
                   <button type="button" class="choice-card" id="cardModeWorkshop">
-                    <span class="choice-title" data-i18n="mode_workshop">🏪 In Workshop Service</span>
-                    <span class="choice-sub" data-i18n="mode_workshop_sub">Visit partner workshop bay directly (৳0 visit fee)</span>
+                    <span class="choice-title" data-i18n="mode_workshop">In-workshop bay</span>
+                    <span class="choice-sub" data-i18n="mode_workshop_sub">Visit partner workshop directly (৳0 visit fee)</span>
                   </button>
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_zone">Service Area</label>
-                  <select id="zoneSelect">
-                    <option value="bashundhara">Bashundhara R/A &amp; 300 Feet Corridor</option>
-                    <option value="dhanmondi">Dhanmondi &amp; Satmasjid Road</option>
-                  </select>
-                </div>
-                <div class="form-group" id="savedVehPickerWrap" style="display:none;">
-                  <label class="form-label">Use Saved Vehicle (Optional)</label>
-                  <select id="savedVehPicker"></select>
-                </div>
-                <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_model">Vehicle Model</label>
-                  <input type="text" id="vehicleModel" placeholder="e.g., Toyota Corolla / Yamaha FZ-S" />
                 </div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_vehicle">Vehicle Type</label>
-                <div class="choice-grid">
-                  <button type="button" class="choice-card selected" id="cardVehCar">
-                    <span class="choice-title" data-i18n="veh_car">🚗 Car Service</span>
-                    <span class="choice-sub" data-i18n="veh_car_sub">Sedan, SUV, Microbus</span>
-                  </button>
-                  <button type="button" class="choice-card" id="cardVehBike">
-                    <span class="choice-title" data-i18n="veh_bike">🏍️ Bike Service</span>
-                    <span class="choice-sub" data-i18n="veh_bike_sub">Commuter, Sports, Scooter</span>
-                  </button>
+                <label class="form-label" data-i18n="lbl_zone">Service area</label>
+                <select id="zoneSelect">
+                  <option value="bashundhara">Bashundhara R/A &amp; 300 Feet Corridor</option>
+                  <option value="dhanmondi">Dhanmondi &amp; Satmasjid Road</option>
+                </select>
+              </div>
+
+              <!-- Saved Garage Vehicles vs Manual Entry -->
+              <div class="form-group" id="bookingGarageBlock" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label class="form-label" style="margin-bottom:0;">Choose from your saved garage or enter another vehicle</label>
+                  <button type="button" class="nav-text-link" style="font-size:12px; padding:2px 6px;" onclick="openGarageTab()">Manage garage</button>
+                </div>
+                <div id="bookingGarageCards" class="garage-grid"></div>
+              </div>
+
+              <div id="manualVehicleFields">
+                <div class="form-group">
+                  <label class="form-label" data-i18n="lbl_vehicle">Vehicle type</label>
+                  <div class="choice-grid">
+                    <button type="button" class="choice-card selected" id="cardVehCar">
+                      <span class="choice-title" data-i18n="veh_car">Car service</span>
+                      <span class="choice-sub" data-i18n="veh_car_sub">Sedan, SUV, hatchback, microbus</span>
+                    </button>
+                    <button type="button" class="choice-card" id="cardVehBike">
+                      <span class="choice-title" data-i18n="veh_bike">Bike service</span>
+                      <span class="choice-sub" data-i18n="veh_bike_sub">Commuter, sports, scooter</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" data-i18n="lbl_model">Vehicle brand &amp; model</label>
+                    <input type="text" id="vehicleModel" placeholder="e.g. Toyota Corolla / Yamaha FZ-S" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Registration plate (optional)</label>
+                    <input type="text" id="vehiclePlate" placeholder="e.g. DM-GA-23-4512" />
+                  </div>
+                </div>
+
+                <div class="form-group" id="saveToGarageCheckWrap" style="margin-top:-4px;">
+                  <label style="display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--ink-secondary); cursor:pointer;">
+                    <input type="checkbox" id="saveVehicleToGarageChk" style="width:15px; height:15px; accent-color:var(--primary);" />
+                    <span>Save this vehicle to my garage for future bookings</span>
+                  </label>
                 </div>
               </div>
 
               <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" data-i18n="lbl_issue">Select Specific Issue (Estimated Price)</label>
+                <label class="form-label" data-i18n="lbl_issue">Specific issue (starting estimate)</label>
                 <div class="chip-grid" id="issueChips"></div>
               </div>
 
               <div class="wizard-nav">
                 <span></span>
-                <button type="button" class="btn btn-primary" id="toStep2Btn" data-i18n="btn_next">Continue →</button>
+                <button type="button" class="btn btn-primary" id="toStep2Btn" data-i18n="btn_next">Continue</button>
               </div>
             </div>
 
@@ -316,11 +406,11 @@
             <div class="wizard-step" id="step2">
               <div id="homeScheduleRow" class="form-row" style="display: none;">
                 <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_date">Preferred Date</label>
+                  <label class="form-label" data-i18n="lbl_date">Preferred date</label>
                   <input type="date" id="scheduledDate" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_slot">Time Slot (8:00 AM – 11:00 PM)</label>
+                  <label class="form-label" data-i18n="lbl_slot">Time window (8:00 AM – 11:00 PM)</label>
                   <select id="scheduledSlot">
                     <option value="08:00 AM - 10:00 AM">08:00 AM - 10:00 AM</option>
                     <option value="10:00 AM - 12:00 PM">10:00 AM - 12:00 PM</option>
@@ -335,135 +425,131 @@
 
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_address">Road, House &amp; Exact Address *</label>
-                  <input type="text" id="addressText" placeholder="e.g., House 12, Road 4, Block C, Bashundhara" />
+                  <label class="form-label" data-i18n="lbl_address">Road, house &amp; exact location *</label>
+                  <input type="text" id="addressText" placeholder="House 14, Road 6, Block C, Bashundhara" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">Nearby Landmark (Optional)</label>
-                  <input type="text" id="landmarkInput" placeholder="e.g., Near Apollo Gate / Masjid" />
+                  <label class="form-label">Landmark (optional)</label>
+                  <input type="text" id="landmarkInput" placeholder="Near Evercare Gate" />
                 </div>
               </div>
 
               <div class="form-group">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                  <button type="button" class="btn btn-outline btn-sm" id="detectGpsBtn" data-i18n="btn_gps">📍 Detect My GPS Pin</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="demoPinBtn" data-i18n="btn_demo_pin">🎯 Use Sample Zone Pin</button>
-                  <span id="gpsStatus" style="font-size:12.5px; color:var(--muted);"></span>
+                  <button type="button" class="btn btn-outline btn-sm" id="detectGpsBtn" data-i18n="btn_gps">Detect GPS pin</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="demoPinBtn" data-i18n="btn_demo_pin">Use zone pin</button>
+                  <span id="gpsStatus" class="mono" style="font-size:12px; color:var(--muted);"></span>
                 </div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_photo">Customer Issue Photo (Optional)</label>
+                <label class="form-label" data-i18n="lbl_photo">Issue photo (optional)</label>
                 <div class="upload-box">
                   <div>
-                    <div style="font-size:13px; font-weight:600;" data-i18n="photo_hint_title">Upload a photo of the problem</div>
-                    <div style="font-size:12px; color:var(--muted);" data-i18n="photo_hint_sub">Protected privately with your booking record.</div>
+                    <div style="font-size:13px; font-weight:500;" data-i18n="photo_hint_title">Attach a photo of the issue</div>
+                    <div style="font-size:12px; color:var(--muted);" data-i18n="photo_hint_sub">Stored privately with your booking record</div>
                     <input type="file" id="photoInput" accept="image/*" style="margin-top:8px; max-width:100%;" />
                   </div>
-                  <img id="photoPreview" class="photo-preview" alt="Preview" />
+                  <img id="photoPreview" class="photo-preview" alt="Issue preview" />
                 </div>
               </div>
 
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" data-i18n="lbl_notes">Additional Notes (Optional)</label>
-                <textarea id="issueNotes" rows="2" placeholder="Describe sounds, warning lights, or gate instructions..."></textarea>
+                <label class="form-label" data-i18n="lbl_notes">Notes for technician (optional)</label>
+                <textarea id="issueNotes" rows="2" placeholder="Dashboard warning lights, symptoms, or parking gate notes"></textarea>
               </div>
 
               <div class="wizard-nav">
-                <button type="button" class="btn btn-outline" id="backTo1Btn" data-i18n="btn_back">← Back</button>
-                <button type="button" class="btn btn-primary" id="toStep3Btn" data-i18n="btn_next">Continue →</button>
+                <button type="button" class="btn btn-outline" id="backTo1Btn" data-i18n="btn_back">Back</button>
+                <button type="button" class="btn btn-primary" id="toStep3Btn" data-i18n="btn_next">Continue</button>
               </div>
             </div>
 
             <!-- STEP 3 -->
             <div class="wizard-step" id="step3">
+              <div id="profileAutofillHint" class="notice-box notice-info" style="display:none;"></div>
+
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_name">Your Full Name</label>
-                  <input type="text" id="customerName" placeholder="e.g., Tanvir Ahmed" />
+                  <label class="form-label" data-i18n="lbl_name">Full name</label>
+                  <input type="text" id="customerName" placeholder="Tanvir Ahmed" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label" data-i18n="lbl_phone">Mobile Number</label>
+                  <label class="form-label" data-i18n="lbl_phone">Mobile number</label>
                   <input type="tel" id="customerPhone" placeholder="017XX-XXXXXX" />
                 </div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_voucher">Voucher / Promo Code (Optional — Try MECH50 or MECH10)</label>
+                <label class="form-label" data-i18n="lbl_voucher">Promo voucher (optional — MECH50 or MECH10)</label>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <input type="text" id="voucherInput" placeholder="Enter voucher code" style="flex:1; min-width:160px; text-transform:uppercase;" />
-                  <button type="button" class="btn btn-dark btn-sm" id="applyVoucherBtn">Apply Voucher</button>
+                  <input type="text" id="voucherInput" placeholder="Voucher code" style="flex:1; min-width:160px; text-transform:uppercase;" />
+                  <button type="button" class="btn btn-outline" id="applyVoucherBtn">Apply</button>
                 </div>
                 <div id="voucherStatus" style="font-size:12.5px; margin-top:6px;"></div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" data-i18n="lbl_payment">Preferred Payment Method (Paid After Repair &amp; OTP Verification)</label>
+                <label class="form-label" data-i18n="lbl_payment">Preferred payment method (settled after completion &amp; OTP)</label>
                 <select id="paymentMethod">
-                  <option value="bKash_Manual">bKash (Manual Transaction Verification)</option>
-                  <option value="Nagad_Manual">Nagad (Manual Transaction Verification)</option>
+                  <option value="bKash_Manual">bKash (manual transaction verification)</option>
+                  <option value="Nagad_Manual">Nagad (manual transaction verification)</option>
                   <option value="Cash">Cash after completion</option>
                 </select>
               </div>
 
               <div class="radio-policy-box">
-                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#92400e; margin-bottom:6px;" data-i18n="bill_policy_heading">
-                  Mandatory Billing Terms *
-                </div>
+                <div style="font-size:13px; font-weight:500; color:var(--ink); margin-bottom:6px;" data-i18n="bill_policy_heading">Billing &amp; consent policy *</div>
                 <label class="radio-policy-label">
-                  <input type="radio" name="billConditionAgree" id="billConditionRadio" value="agree" required />
-                  <span data-i18n="bill_policy_text">
-                    I understand this is an initial estimate and the final repair price may change after technician inspection. Any extra charge requires my explicit approval before work begins.
-                  </span>
+                  <input type="checkbox" id="billConditionRadio" value="agree" required />
+                  <span data-i18n="bill_policy_text">I understand this is an initial starting estimate and final repair charges may change after inspection. Any revised amount requires my explicit consent before work begins.</span>
                 </label>
               </div>
 
-              <div class="notice-box notice-info" data-i18n="otp_notice">
-                You will receive a private 4-digit completion OTP. Share it with the technician only after inspecting the finished work.
+              <div id="loginGateNotice" class="notice-box notice-warn" style="display:none;">
+                Customer sign-in is required to dispatch a mechanic. Clicking confirm below will let you sign in with Google or Gmail while keeping every detail you entered.
               </div>
 
               <div id="formError" class="notice-box notice-warn" style="display: none;"></div>
 
               <div class="wizard-nav">
-                <button type="button" class="btn btn-outline" id="backTo2Btn" data-i18n="btn_back">← Back</button>
-                <button type="submit" class="btn btn-sos btn-lg" id="submitBtn" data-i18n="btn_submit">Confirm &amp; Request Mechanic</button>
+                <button type="button" class="btn btn-outline" id="backTo2Btn" data-i18n="btn_back">Back</button>
+                <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" data-i18n="btn_submit">Confirm &amp; request mechanic</button>
               </div>
             </div>
           </form>
         </div>
 
-        <!-- Sticky Summary + Live Quotation Approval & Tracker -->
+        <!-- Sticky Summary + Live Order Tracker -->
         <aside class="summary-sticky">
           <div class="card-compact">
-            <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); margin-bottom:8px;" data-i18n="summary_title">Initial Estimate Summary</div>
-            <div class="summary-row"><span data-i18n="sum_mode">Service Type</span><strong id="sumMode">Roadside SOS</strong></div>
+            <div style="font-size:13px; font-weight:500; color:var(--ink); margin-bottom:10px;" data-i18n="summary_title">Starting estimate summary</div>
+            <div class="summary-row"><span data-i18n="sum_mode">Service mode</span><strong id="sumMode">Roadside SOS</strong></div>
             <div class="summary-row"><span data-i18n="sum_zone">Area</span><strong id="sumZone">Bashundhara / 300ft</strong></div>
-            <div class="summary-row"><span data-i18n="sum_vehicle">Vehicle</span><strong id="sumVehicle">Car Service</strong></div>
+            <div class="summary-row"><span data-i18n="sum_vehicle">Vehicle</span><strong id="sumVehicle">Car service</strong></div>
             <div class="summary-row"><span data-i18n="sum_issue">Issue</span><strong id="sumIssue">Car Dead Battery / Jumpstart</strong></div>
-            <div class="summary-row"><span data-i18n="sum_issue_bill">Est. Service Charge</span><strong id="sumIssuePrice">৳500</strong></div>
-            <div class="summary-row"><span data-i18n="fee_label">Visit / Callout Fee</span><strong id="visitFeeDisplay">৳600</strong></div>
-            <div class="summary-row" id="sumMembershipRow" style="display:none; color:var(--teal);"><span>Membership Discount</span><strong id="sumMembershipDisc">-৳0</strong></div>
-            <div class="summary-row" id="sumVoucherRow" style="display:none; color:var(--teal);"><span>Voucher Discount</span><strong id="sumVoucherDisc">-৳0</strong></div>
-            <div class="summary-row" style="padding-top:12px; font-size:16px;">
-              <strong data-i18n="sum_est_total">Estimated Total</strong>
-              <strong id="estimatedTotalDisplay" style="color:var(--primary); font-size:21px;">৳1,100</strong>
+            <div class="summary-row"><span data-i18n="sum_issue_bill">Est. service charge</span><strong id="sumIssuePrice" class="mono">৳500</strong></div>
+            <div class="summary-row"><span data-i18n="fee_label">Visit / callout fee</span><strong id="visitFeeDisplay" class="mono">৳600</strong></div>
+            <div class="summary-row" id="sumMembershipRow" style="display:none; color:var(--teal);"><span>Membership benefit</span><strong id="sumMembershipDisc" class="mono">-৳0</strong></div>
+            <div class="summary-row" id="sumVoucherRow" style="display:none; color:var(--teal);"><span>Voucher discount</span><strong id="sumVoucherDisc" class="mono">-৳0</strong></div>
+            <div class="summary-row" style="padding-top:12px; font-size:15px;">
+              <strong data-i18n="sum_est_total">Estimated total</strong>
+              <strong id="estimatedTotalDisplay" class="mono" style="color:var(--primary); font-size:22px; font-weight:500;">৳1,100</strong>
             </div>
-            <div style="font-size:12px; color:var(--muted); margin-top:4px;" data-i18n="fee_note">Final amount is confirmed via versioned quotations after inspection.</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:6px;" data-i18n="fee_note">Final payable bill is locked only after inspection &amp; quotation consent</div>
           </div>
 
           <div class="card-compact" id="trackerCard">
-            <h3 style="margin:0 0 4px; font-size:17px;" data-i18n="track_title">Track Order, Quotations &amp; Pay</h3>
-            <p style="margin:0 0 12px; font-size:13px; color:var(--muted);" data-i18n="track_sub">Approve revised quotations, verify 4-digit OTP, view before/after photos, and submit payment.</p>
+            <h3 style="margin:0 0 4px; font-size:16px; font-weight:500;" data-i18n="track_title">Order tracker, consent &amp; payment</h3>
+            <p style="margin:0 0 12px; font-size:13px; color:var(--ink-secondary);" data-i18n="track_sub">Approve revised quotations, view 4-digit OTP, inspect before/after photos, and leave reviews</p>
 
-            <div style="display:flex; gap:8px; margin-bottom:10px;">
-              <input type="text" id="trackInput" placeholder="MECH-1001 or phone" />
-              <button type="button" class="btn btn-dark btn-sm" id="trackBtn" data-i18n="btn_track">Track</button>
+            <div style="display:flex; gap:8px; margin-bottom:12px;">
+              <input type="text" id="trackInput" placeholder="MECH-1001 or mobile" />
+              <button type="button" class="btn btn-dark" style="height:40px;" id="trackBtn" data-i18n="btn_track">Track</button>
             </div>
 
             <div id="trackerResult">
-              <div class="notice-box notice-info" style="margin-bottom:0;" data-i18n="track_empty">
-                Submit a booking or log in to manage live quotations, photos, OTP, invoices, and complaints.
-              </div>
+              <div class="notice-box notice-info" style="margin-bottom:0;" data-i18n="track_empty">Sign in or enter your booking code to manage live quotations, photos, OTP, and invoices</div>
             </div>
           </div>
         </aside>
@@ -471,33 +557,59 @@
     </div>
   </section>
 
-  <!-- 6. Mech Membership Plans -->
-  <section class="section" id="membership" style="padding: 36px 0; background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+  <!-- Public Verified Customer Reviews Section (Visible Without Login) -->
+  <section class="section" id="reviewsSection" style="background: var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <div class="container">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:24px;">
+        <div class="section-header" style="margin-bottom:0;">
+          <h2 data-i18n="rev_heading">Verified service reviews</h2>
+          <p data-i18n="rev_sub">Ratings published directly by customers after OTP-verified repair completion</p>
+        </div>
+        <div class="chip-grid" id="reviewFilterChips">
+          <button type="button" class="chip active" data-rfilter="all">All reviews</button>
+          <button type="button" class="chip" data-rfilter="car">Car repairs</button>
+          <button type="button" class="chip" data-rfilter="bike">Bike repairs</button>
+        </div>
+      </div>
+
+      <div class="reviews-layout">
+        <div class="reviews-summary-card" id="reviewsSummaryCard">
+          <div class="rating-big" id="revAvgNumber">—</div>
+          <div style="font-size:13px; color:var(--muted); margin:6px 0 16px;" id="revCountLabel">0 verified service reviews</div>
+          <div id="revDistributionBars"></div>
+        </div>
+        <div id="publicReviewsGrid" class="reviews-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Membership Plans -->
+  <section class="section" id="membership">
     <div class="container">
       <div class="section-header">
-        <h2 data-i18n="mem_heading">👑 Mech Membership Plans</h2>
-        <p data-i18n="mem_sub">Monthly free visit allowances, automatic labor discounts, and extended workmanship warranty.</p>
+        <h2 data-i18n="mem_heading">Membership plans</h2>
+        <p data-i18n="mem_sub">Monthly free callout allowances, automatic labor discounts, and extended workmanship warranty</p>
       </div>
       <div id="membershipToast" class="notice-box notice-success" style="display:none;"></div>
       <div class="membership-grid" id="membershipGrid"></div>
     </div>
   </section>
 
-  <!-- 7. Pricing Overview -->
-  <section class="section" id="pricing" style="padding: 36px 0;">
+  <!-- Visit Fees Overview -->
+  <section class="section" id="pricing" style="padding-top:0;">
     <div class="container">
       <div class="section-header">
-        <h2 data-i18n="price_heading">Service Modes &amp; Visit Fees</h2>
-        <p data-i18n="price_sub">Configurable callout charges across Bashundhara, 300 Feet &amp; Dhanmondi (8:00 AM – 11:00 PM).</p>
+        <h2 data-i18n="price_heading">Service modes &amp; callout fees</h2>
+        <p data-i18n="price_sub">Standard callout charges across Bashundhara, 300 Feet &amp; Dhanmondi (8:00 AM – 11:00 PM)</p>
       </div>
       <div class="table-wrap">
         <table class="pricing-table" id="visitFeesTable">
           <thead>
             <tr>
-              <th data-i18n="pt_service">Service Type</th>
-              <th data-i18n="pt_car">Car Visit Fee</th>
-              <th data-i18n="pt_bike">Bike Visit Fee</th>
-              <th data-i18n="pt_includes">What's Included</th>
+              <th data-i18n="pt_service">Service mode</th>
+              <th data-i18n="pt_car">Car callout</th>
+              <th data-i18n="pt_bike">Bike callout</th>
+              <th data-i18n="pt_includes">Coverage</th>
             </tr>
           </thead>
           <tbody id="visitFeesTbody"></tbody>
@@ -506,17 +618,155 @@
     </div>
   </section>
 
-  <!-- Invoice Modal -->
+  <!-- Inline Sign-In / Register / Google Auth Modal (Preserves Booking Form State) -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-panel" style="max-width: 440px;">
+      <div class="modal-header">
+        <div>
+          <h2 style="margin:0; font-size:19px; font-weight:500;" id="authModalTitle">Sign in to Mech</h2>
+          <div style="font-size:13px; color:var(--ink-secondary); margin-top:2px;" id="authModalSub">Sign in with Google, Gmail, or mobile to continue</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeAuthModalBtn">Close</button>
+      </div>
+
+      <!-- Official Google Button or Instant Gmail Assist -->
+      <div id="googleBtnWrap" style="margin-bottom:8px;">
+        <div id="googleGsiRender"></div>
+        <button type="button" class="btn-google" id="fallbackGoogleBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/>
+          </svg>
+          <span>Continue with Gmail / Google</span>
+        </button>
+      </div>
+
+      <div class="auth-divider">or continue with credentials</div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--surface-muted); padding:4px; border-radius:8px; margin-bottom:16px;">
+        <button type="button" class="btn btn-sm btn-dark" id="modalTabLoginBtn">Sign in</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="modalTabRegBtn">Create account</button>
+      </div>
+
+      <div id="modalAuthErr" class="notice-box notice-warn" style="display:none;"></div>
+
+      <form id="modalLoginForm" novalidate>
+        <div class="form-group">
+          <label class="form-label">Gmail, username, or mobile number</label>
+          <input type="text" id="mLoginIdentifier" placeholder="you@gmail.com or customer1" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="mLoginPassword" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="mLoginSubmitBtn">Sign in &amp; continue</button>
+      </form>
+
+      <form id="modalRegForm" style="display:none;" novalidate>
+        <div class="form-group">
+          <label class="form-label">Full name</label>
+          <input type="text" id="mRegName" placeholder="Tanvir Ahmed" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Mobile number</label>
+            <input type="tel" id="mRegPhone" placeholder="017XXXXXXXX" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gmail address</label>
+            <input type="email" id="mRegEmail" placeholder="you@gmail.com" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password (minimum 6 characters)</label>
+          <input type="password" id="mRegPassword" placeholder="Create password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="mRegSubmitBtn">Create account &amp; continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Membership Subscription & Payment Modal -->
+  <div class="modal-backdrop" id="membershipModal">
+    <div class="modal-panel" style="max-width: 480px;">
+      <div class="modal-header">
+        <div>
+          <h2 style="margin:0; font-size:19px; font-weight:500;" id="memModalTitle">Activate membership</h2>
+          <div style="font-size:13px; color:var(--ink-secondary); margin-top:2px;" id="memModalSub">30-day cycle • Verified manually by Mech operations</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeMemModalBtn">Close</button>
+      </div>
+      <div id="memModalErr" class="notice-box notice-warn" style="display:none;"></div>
+      <form id="memCheckoutForm">
+        <input type="hidden" id="memPlanInput" />
+        <div class="notice-box notice-info" id="memPaymentInstructions">
+          Send the exact plan fee via bKash or Nagad to Mech Merchant <strong>01700-000000</strong>, then submit your Transaction ID below for activation.
+        </div>
+        <div class="form-group">
+          <label class="form-label">Payment method</label>
+          <select id="memPayMethod">
+            <option value="bKash_Manual">bKash Send Money / Payment</option>
+            <option value="Nagad_Manual">Nagad Send Money / Payment</option>
+            <option value="Rocket_Manual">Rocket Transfer</option>
+            <option value="Cash_Next_Visit">Pay cash during next technician visit</option>
+          </select>
+        </div>
+        <div class="form-row" id="memTxFields">
+          <div class="form-group">
+            <label class="form-label">Sender mobile number</label>
+            <input type="tel" id="memSenderPhone" placeholder="017XXXXXXXX" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Transaction ID *</label>
+            <input type="text" id="memTxRef" placeholder="e.g. BKS94821A" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="memSubmitBtn">Submit membership request</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Post-Service Review Modal -->
+  <div class="modal-backdrop" id="reviewModal">
+    <div class="modal-panel" style="max-width: 460px;">
+      <div class="modal-header">
+        <div>
+          <h2 style="margin:0; font-size:19px; font-weight:500;" id="revModalTitle">Rate completed service</h2>
+          <div style="font-size:13px; color:var(--ink-secondary); margin-top:2px;" id="revModalSub">Published on public customer reviews</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeRevModalBtn">Close</button>
+      </div>
+      <form id="reviewModalForm">
+        <input type="hidden" id="revBookingCode" />
+        <div class="form-group">
+          <label class="form-label">Rating</label>
+          <div class="star-picker" id="modalStarPicker">
+            <button type="button" class="star-pick-btn" data-score="1">1★</button>
+            <button type="button" class="star-pick-btn" data-score="2">2★</button>
+            <button type="button" class="star-pick-btn" data-score="3">3★</button>
+            <button type="button" class="star-pick-btn" data-score="4">4★</button>
+            <button type="button" class="star-pick-btn active" data-score="5">5★</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">How was the technician &amp; billing transparency?</label>
+          <textarea id="revModalComment" rows="3" placeholder="Share details about the repair, punctuality, and quotation process" required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Publish verified review</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Printable Invoice Modal -->
   <div class="modal-backdrop" id="invoiceModal">
     <div class="modal-panel" style="max-width: 680px;">
       <div class="modal-header">
         <div>
-          <h2 style="margin:0; font-size:20px;" id="invModalTitle">Mech Service Invoice</h2>
+          <h2 style="margin:0; font-size:19px; font-weight:500;" id="invModalTitle">Service invoice</h2>
           <div style="font-size:13px; color:var(--muted);" id="invModalSub"></div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Print / Save PDF</button>
-          <button type="button" class="btn btn-dark btn-sm" id="closeInvoiceBtn">✕ Close</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Print / Save PDF</button>
+          <button type="button" class="btn btn-dark btn-sm" id="closeInvoiceBtn">Close</button>
         </div>
       </div>
       <div id="invoiceBody"></div>
@@ -527,12 +777,12 @@
     <div class="container" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
       <div style="display:flex; align-items:center; gap:10px;">
         <img src="/logo.jpg" alt="Mech" style="width:28px; height:28px; border-radius:6px; object-fit:contain; background:#fff;" />
-        <span><strong style="color:#fff;">Mech</strong> — Bike &amp; Car Repair Dispatch Platform</span>
+        <span><strong style="color:#ededed; font-weight:500;">Mech</strong> — Managed vehicle repair &amp; dispatch</span>
       </div>
       <div data-i18n="footer_note">Daily 8:00 AM – 11:00 PM • Bashundhara, 300ft &amp; Dhanmondi</div>
     </div>
   </footer>
 
-  <script src="/app.js?v=20261206"></script>
+  <script src="/app.js?v=20261207"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ let allUsers = [];
 let allVouchers = [];
 let allPayments = [];
 let allRefunds = [];
+let allMemSubs = [];
 let allComplaints = [];
 let allClaims = [];
 let analytics = {};
@@ -79,6 +80,10 @@ async function fetchData(fromPoll = false) {
     const pd = await payR.json();
     allPayments = pd.payments || [];
     allRefunds = pd.refunds || [];
+    allMemSubs = pd.membership_subscriptions || [];
+    if (!fromPoll && el("googleClientIdInput")) {
+      el("googleClientIdInput").value = pd.google_client_id || "";
+    }
   }
   allComplaints = compR && compR.ok ? (await compR.json()).complaints || [] : [];
   allClaims = claimR && claimR.ok ? (await claimR.json()).claims || [] : [];
@@ -116,7 +121,8 @@ function renderStats() {
   el("statTotal").textContent = String(analytics.total_bookings ?? allBookings.length);
   el("statCompleted").textContent = String(analytics.completed ?? 0);
   el("statRevenue").textContent = `৳${analytics.verified_revenue ?? 0}`;
-  el("statAlerts").textContent = `${analytics.pending_payments ?? 0} / ${analytics.open_complaints ?? 0}`;
+  const pendingMem = allMemSubs.filter((m) => m.status === "PENDING_VERIFICATION").length;
+  el("statAlerts").textContent = `${(analytics.pending_payments ?? 0) + pendingMem} / ${analytics.open_complaints ?? 0}`;
   el("navPendingCount").textContent = String(searching);
   el("navShopCount").textContent = String(allShops.length);
   el("navDisputeCount").textContent = String((analytics.open_complaints ?? 0) + allClaims.filter((c) => c.status === "SUBMITTED").length);
@@ -475,6 +481,30 @@ function renderPaymentsAndSettlements() {
         .join("")
     : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No submitted payment records yet.</td></tr>`;
 
+  if (el("membershipSubsBody")) {
+    el("membershipSubsBody").innerHTML = allMemSubs.length
+      ? allMemSubs
+          .map(
+            (m) => `
+            <tr>
+              <td>#${m.id}</td>
+              <td><strong>${m.customer_name}</strong><div style="font-size:11.5px;color:var(--muted);">${m.customer_phone || ""} ${m.customer_email ? `• ${m.customer_email}` : ""}</div></td>
+              <td><strong>${m.plan_id.toUpperCase()}</strong> • ৳${m.amount}</td>
+              <td>${m.payment_method}<div style="font-size:11.5px;">TX: <code>${m.transaction_ref}</code> ${m.sender_phone ? `(${m.sender_phone})` : ""}</div></td>
+              <td><span class="badge ${m.status === "VERIFIED" ? "badge-completed" : m.status === "REJECTED" ? "badge-cancelled" : "badge-pending"}">${m.status}</span></td>
+              <td>
+                ${
+                  m.status === "PENDING_VERIFICATION"
+                    ? `<div style="display:flex;gap:6px;"><button class="btn btn-primary btn-sm" onclick="verifyMemSub(${m.id},'VERIFIED')">Activate</button><button class="btn btn-outline btn-sm" onclick="verifyMemSub(${m.id},'REJECTED')">Reject</button></div>`
+                    : m.admin_note || "-"
+                }
+              </td>
+            </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No membership subscription requests yet.</td></tr>`;
+  }
+
   const assigned = allBookings.filter((b) => b.assigned_shop_id && b.status !== "CANCELLED");
   el("settlementsBody").innerHTML = assigned.length
     ? assigned
@@ -505,6 +535,19 @@ function renderPaymentsAndSettlements() {
         .join("")
     : `<div style="color:var(--muted);font-size:13px;">No refunds initiated.</div>`;
 }
+
+window.verifyMemSub = async function (id, status) {
+  const admin_note = status === "REJECTED" ? prompt("Reason for rejecting membership payment:", "Invalid Transaction ID") || "Rejected" : "Verified & activated 30-day plan";
+  const res = await authFetch(`/api/admin/membership-subscriptions/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status, admin_note }),
+  });
+  if (res && res.ok) {
+    showToast(`Membership request #${id} ${status === "VERIFIED" ? "activated" : "rejected"}.`);
+    fetchData(false);
+  }
+};
 
 window.verifyPayment = async function (pid, status) {
   const note = status === "REJECTED" ? prompt("Reason for rejecting payment:", "TX ID not received") || "Rejected" : "Verified by Admin";
@@ -592,7 +635,7 @@ function renderUsers() {
     .map(
       (u) => `
       <tr>
-        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">${u.phone}</div></td>
+        <td><strong>${u.name}</strong><div style="font-size:12px;color:var(--muted);">${u.phone || "-"} ${u.email ? `• ${u.email}` : ""}</div></td>
         <td><code>${u.username}</code></td>
         <td>${(u.membership_plan || "free").toUpperCase()}</td>
         <td><span class="badge badge-confirmed">${u.role.toUpperCase()}</span></td>
@@ -604,8 +647,13 @@ function renderUsers() {
               <option value="technician" ${u.role === "technician" ? "selected" : ""}>Technician</option>
               <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
             </select>
+            <select id="uPlan-${u.id}" style="width:auto;padding:6px;">
+              <option value="free" ${(u.membership_plan || "free") === "free" ? "selected" : ""}>Basic (Free)</option>
+              <option value="silver" ${u.membership_plan === "silver" ? "selected" : ""}>Silver</option>
+              <option value="gold" ${u.membership_plan === "gold" ? "selected" : ""}>Gold</option>
+            </select>
             <select id="uZone-${u.id}" style="width:auto;padding:6px;"><option value="bashundhara">Bashundhara</option><option value="dhanmondi">Dhanmondi</option></select>
-            <button class="btn btn-primary btn-sm" onclick="changeUserRole(${u.id})">Update</button>
+            <button class="btn btn-primary btn-sm" onclick="changeUserRole(${u.id})">Save</button>
           </div>
         </td>
       </tr>`
@@ -617,11 +665,15 @@ window.changeUserRole = async function (uid) {
   const res = await authFetch(`/api/admin/users/${uid}/role`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role: el(`uRole-${uid}`).value, zone: el(`uZone-${uid}`).value }),
+    body: JSON.stringify({
+      role: el(`uRole-${uid}`).value,
+      membership_plan: el(`uPlan-${uid}`).value,
+      zone: el(`uZone-${uid}`).value,
+    }),
   });
   if (res && res.ok) {
-    showToast("User role updated!");
-    fetchData();
+    showToast("Updated user role & membership.");
+    fetchData(false);
   }
 };
 
@@ -844,6 +896,20 @@ document.addEventListener("DOMContentLoaded", () => {
       fetchData();
     }
   };
+
+  if (el("googleAuthForm")) {
+    el("googleAuthForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await authFetch("/api/admin/settings/google-auth", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ google_client_id: el("googleClientIdInput").value.trim() }),
+      });
+      if (res && res.ok) {
+        showToast("Saved Google Sign-In Client ID.");
+      }
+    };
+  }
 
   el("logoutBtn").onclick = async () => {
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
