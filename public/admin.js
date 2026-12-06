@@ -256,26 +256,29 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Recent system audit trail</h3>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>
-            </thead>
-            <tbody>
-              ${(a.audit_logs || []).slice(0, 15).map((l) => `
-                <tr>
-                  <td class="mono" style="font-size:12px;">${esc((l.created_at || "").replace("T", " "))}</td>
-                  <td>${esc(l.actor_name)} (${esc(l.actor_role)})</td>
-                  <td class="mono">${esc(l.action)}</td>
-                  <td class="mono">${esc(l.target_id)}</td>
-                  <td>${esc(l.details)}</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
+      <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+        <h3 class="card-title">Recent system audit trail</h3>
+        <span style="font-size:12px;color:var(--muted);">Latest 15 security &amp; operational events</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>
+          </thead>
+          <tbody>
+            ${(a.audit_logs || []).length === 0
+              ? `<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px;">No audit events recorded yet.</td></tr>`
+              : (a.audit_logs || []).slice(0, 15).map((l) => `
+              <tr>
+                <td class="mono" style="font-size:12px;">${esc((l.created_at || "").replace("T", " "))}</td>
+                <td>${esc(l.actor_name)} (${esc(l.actor_role)})</td>
+                <td class="mono">${esc(l.action)}</td>
+                <td class="mono">${esc(l.target_id)}</td>
+                <td>${esc(l.details)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
       </div>
     `;
   }
