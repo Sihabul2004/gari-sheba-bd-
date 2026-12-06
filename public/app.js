@@ -2278,7 +2278,7 @@
                 <div class="mono" style="font-size:18px;font-weight:600;">${esc(b.invoice_number || "INV-" + b.booking_code)}</div>
                 <div class="card-sub">Customer: ${esc(b.customer_name)} (${esc(b.customer_phone)}) · Workshop: ${esc(b.assigned_shop ? b.assigned_shop.shop_name : "Unassigned")}</div>
               </div>
-              <button type="button" class="btn btn-charcoal btn-sm" onclick="window.print()">Print invoice</button>
+              <button type="button" class="btn btn-charcoal btn-sm" id="printInvoiceBtn">Print invoice</button>
             </div>
             <div class="jobsheet-ledger">
               <div class="ledger-row"><span>Initial Visit Fee</span><span class="num">${bdt(b.visit_fee)}</span></div>
@@ -2292,6 +2292,7 @@
             </div>
           </div>
         `;
+        document.getElementById("printInvoiceBtn")?.addEventListener("click", () => window.print());
       };
     });
   }

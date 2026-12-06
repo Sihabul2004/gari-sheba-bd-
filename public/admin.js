@@ -441,7 +441,7 @@
               </select>
             </div>
             <div class="field"><label>Login username</label><input type="text" name="username" placeholder="e.g. shop5" /></div>
-            <div class="field"><label>Initial password</label><input type="text" name="password" value="mech123" /></div>
+            <div class="field"><label>Initial password (min 8 chars)</label><input type="password" name="password" minlength="8" required placeholder="Strong password (8+ chars)" /></div>
           </div>
           <div class="field"><label>Full workshop address</label><input type="text" name="address" required placeholder="Street, block & road" /></div>
           <button type="submit" class="btn btn-primary">Create workshop account</button>

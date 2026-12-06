@@ -186,16 +186,23 @@ def hash_password(password):
 
 
 def verify_password(password, stored_hash):
-    if not password or not stored_hash:
+    """Strictly verify scrypt-hashed passwords using constant-time comparison (no plaintext fallback)."""
+    if not password or not stored_hash or not str(stored_hash).startswith("scrypt$"):
         return False
-    if stored_hash.startswith("scrypt$"):
-        parts = stored_hash.split("$")
-        if len(parts) != 3:
-            return False
-        _, salt, expected_hex = parts
-        dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32)
-        return hmac.compare_digest(dk.hex(), expected_hex)
-    return hmac.compare_digest(password, stored_hash)
+    parts = str(stored_hash).split("$")
+    if len(parts) != 3:
+        return False
+    _, salt, expected_hex = parts
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32)
+    return hmac.compare_digest(dk.hex(), expected_hex)
+
+
+def sanitize_text(val, max_len=300):
+    """Strip unsafe ASCII control characters and enforce max length on user input."""
+    if val is None:
+        return ""
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(val))
+    return s.strip()[:max_len]
 
 
 # ── Strict Bangladesh Phone & Financial Validators ───────────────────────────
@@ -285,6 +292,7 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
     try:
         yield conn
         conn.commit()
@@ -333,6 +341,7 @@ def log_audit(conn, actor_user_id, actor_role, actor_name, action, target_type, 
 def init_db():
     os.makedirs(UPLOADS_DIR, exist_ok=True)
     with get_conn() as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS platform_settings (
@@ -977,17 +986,21 @@ def init_db():
                 if sh["password"]:
                     conn.execute("UPDATE partner_shops SET password = '' WHERE id = ?", (sh["id"],))
 
-        # Seed default MECH Admin account if none exists in users table
-        if not conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone():
+        # Seed local-only dev Admin account if NOT on Render and ADMIN_PASS env var is unset
+        is_prod = bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL"))
+        env_admin_pass = os.environ.get("ADMIN_PASS", "").strip()
+        if not is_prod and not env_admin_pass and not conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone():
             t = now_iso()
-            default_admin_pwd = os.environ.get("ADMIN_PASS", "").strip() or "admin123"
             conn.execute(
                 """
                 INSERT INTO users (name, phone, email, username, password_hash, role, shop_id, membership_plan, created_at)
                 VALUES ('MECH Operations Admin', '01700000000', 'admin@mechbd.com', 'admin', ?, 'admin', NULL, 'free', ?)
                 """,
-                (hash_password(default_admin_pwd), t),
+                (hash_password("admin123"), t),
             )
+        elif is_prod and env_admin_pass:
+            # In production, enforce ADMIN_PASS env var exclusively and remove any stale weak DB admin row
+            conn.execute("DELETE FROM users WHERE LOWER(username) = 'admin' AND role = 'admin'")
 
         # Seed demo customer if none exists
         if not conn.execute("SELECT id FROM users WHERE role = 'customer' AND is_suspended = 0").fetchone():
@@ -1140,6 +1153,14 @@ def init_db():
                     """,
                     (b["id"], final_st, b["created_at"]),
                 )
+
+
+        # Restrict database file permissions on POSIX hosts (Linux/Render)
+        if os.name != "nt" and os.path.exists(DB_PATH):
+            try:
+                os.chmod(DB_PATH, 0o600)
+            except OSError:
+                pass
 
 
 def build_backup_zip_bytes():

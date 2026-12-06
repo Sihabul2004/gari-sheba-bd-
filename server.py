@@ -7,6 +7,7 @@ import random
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -55,10 +56,69 @@ from db import (
     verify_password,
 )
 
-PUBLIC_DIR = os.path.join(BASE_DIR, "public")
+PUBLIC_DIR = os.path.realpath(os.path.join(BASE_DIR, "public"))
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
+ADMIN_PATH = "/" + os.environ.get("ADMIN_PATH", "admin").strip("/")
+if ADMIN_PATH in ("/", "/login", "/workshop", "/api"):
+    ADMIN_PATH = "/admin"
+ALLOWED_ORIGINS = {
+    o.strip().rstrip("/").lower()
+    for o in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+}
 IS_EPHEMERAL_ENV = bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL"))
+
+CSP_HEADER = (
+    "default-src 'self'; "
+    "script-src 'self' https://accounts.google.com/gsi/client; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data: https://*.googleusercontent.com; "
+    "connect-src 'self' https://accounts.google.com/gsi/; "
+    "frame-src https://accounts.google.com/gsi/; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+
+STATIC_MIME_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
+
+
+class RateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter keyed by (bucket, ip)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._hits = {}
+
+    def allow(self, bucket, ip, max_requests, window_seconds):
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        key = (bucket, ip)
+        with self._lock:
+            arr = [ts for ts in self._hits.get(key, ()) if ts > cutoff]
+            if len(arr) >= max_requests:
+                retry_after = max(1, int(arr[0] + window_seconds - now))
+                self._hits[key] = arr
+                return False, retry_after
+            arr.append(now)
+            self._hits[key] = arr
+            if len(self._hits) > 5000:
+                self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > cutoff}
+            return True, 0
+
+
+RATE_LIMITER = RateLimiter()
 
 VALID_ZONES = {"bashundhara", "300ft", "100ft", "dhanmondi"}
 VALID_MODES = {"home", "roadside", "in_workshop"}
@@ -400,12 +460,17 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
         data.pop("tracking_secret", None)
 
     if viewer_role == "public" and not is_owner:
+        data["customer_name"] = "Customer"
         data["customer_phone"] = "***"
         data["address_text"] = f"{ZONE_LABELS.get(data.get('zone', ''), data.get('zone', '').upper())}"
 
     if data.get("assigned_shop_id"):
         sh = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (data["assigned_shop_id"],)).fetchone()
-        data["assigned_shop"] = sanitize_shop(sh)
+        sh_clean = sanitize_shop(sh)
+        if sh_clean and viewer_role == "public" and not is_owner:
+            sh_clean["phone"] = "***"
+            sh_clean["address"] = ZONE_LABELS.get(sh_clean.get("zone", ""), "")
+        data["assigned_shop"] = sh_clean
     else:
         data["assigned_shop"] = None
 
@@ -541,12 +606,64 @@ class AppHandler(SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def version_string(self):
+        return "MECH"
+
+    def send_error(self, code, message=None, explain=None):
+        """Return minimal JSON error without leaking Python server version or tracebacks."""
+        self.send_json({"error": message or HTTPStatus(code).phrase}, status=code)
+
     def _client_ip(self):
         fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
         return fwd or (self.client_address[0] if self.client_address else "local")
 
     def _is_https(self):
         return self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+
+    def _is_origin_allowed(self, origin):
+        if not origin:
+            return True
+        clean_origin = origin.strip().rstrip("/").lower()
+        if clean_origin in ALLOWED_ORIGINS:
+            return True
+        host = (self.headers.get("Host") or "").strip().lower()
+        if not host:
+            return False
+        parsed = urllib.parse.urlparse(clean_origin)
+        return parsed.scheme in ("http", "https") and parsed.netloc == host
+
+    def _check_origin(self):
+        origin = self.headers.get("Origin", "").strip()
+        if origin and not self._is_origin_allowed(origin):
+            self.send_json({"error": "Cross-origin request blocked by CORS policy."}, HTTPStatus.FORBIDDEN)
+            return False
+        return True
+
+    def _check_rate_limit(self, bucket, max_requests, window_seconds):
+        allowed, retry_after = RATE_LIMITER.allow(bucket, self._client_ip(), max_requests, window_seconds)
+        if not allowed:
+            body = json.dumps({"error": "Too many requests. Please slow down and try again shortly."}).encode("utf-8")
+            self.send_response(HTTPStatus.TOO_MANY_REQUESTS)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Retry-After", str(retry_after))
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return False
+        return True
+
+    def do_OPTIONS(self):
+        origin = self.headers.get("Origin", "").strip()
+        if origin and not self._is_origin_allowed(origin):
+            return self.send_json({"error": "Origin not allowed."}, HTTPStatus.FORBIDDEN)
+        self.send_response(HTTPStatus.NO_CONTENT)
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
+            self.send_header("Vary", "Origin")
+        self.end_headers()
 
     def _get_session(self):
         cookie_header = self.headers.get("Cookie", "")
@@ -601,10 +718,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             return False
         return True
 
-    def _require_role(self, allowed_roles):
+    def _require_role(self, allowed_roles, hide_as_not_found=False):
         sess = self._get_session()
         if sess and sess["role"] in allowed_roles:
             return sess
+        if hide_as_not_found:
+            self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+            return None
         accept = self.headers.get("Accept", "")
         if "text/html" in accept and self.command == "GET":
             self.send_response(HTTPStatus.FOUND)
@@ -626,9 +746,23 @@ class AppHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if not getattr(self, "_has_cache_control", False):
             clean = urllib.parse.urlparse(self.path).path.lower()
-            if clean in ("", "/", "/login", "/workshop", "/admin") or clean.endswith((".html", ".js", ".css")):
+            if clean in ("", "/", "/login", "/workshop", ADMIN_PATH.lower()) or clean.endswith((".html", ".js", ".css")):
                 self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
                 self.send_header("Pragma", "no-cache")
+        # Universal security headers on every response
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+        self.send_header("Content-Security-Policy", CSP_HEADER)
+        if self._is_https():
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        origin = self.headers.get("Origin", "").strip()
+        if origin and self._is_origin_allowed(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
         super().end_headers()
 
     def send_json(self, payload, status=HTTPStatus.OK):
@@ -660,18 +794,62 @@ class AppHandler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
-    def translate_path(self, path):
-        clean_path = urllib.parse.urlparse(path).path
-        if clean_path in ("/admin", "/admin.html"):
-            return os.path.join(PUBLIC_DIR, "admin.html")
-        if clean_path in ("/workshop", "/workshop.html"):
-            return os.path.join(PUBLIC_DIR, "workshop.html")
-        if clean_path in ("/login", "/login.html"):
-            return os.path.join(PUBLIC_DIR, "login.html")
-        if clean_path in ("/", ""):
-            return os.path.join(PUBLIC_DIR, "index.html")
-        rel = clean_path.lstrip("/").replace("/", os.sep)
-        return os.path.join(PUBLIC_DIR, rel)
+    def _serve_allowlisted_static(self, clean_path, sess):
+        """Serve ONLY explicitly allowlisted static files inside PUBLIC_DIR (blocks path traversal & exposed files)."""
+        public_map = {
+            "": "index.html",
+            "/": "index.html",
+            "/index.html": "index.html",
+            "/login": "login.html",
+            "/login.html": "login.html",
+            "/login.js": "login.js",
+            "/styles.css": "styles.css",
+            "/app.js": "app.js",
+            "/logo.jpg": "logo.jpg",
+            "/favicon.ico": "logo.jpg",
+        }
+        workshop_map = {
+            "/workshop": "workshop.html",
+            "/workshop.html": "workshop.html",
+            "/workshop.js": "workshop.js",
+        }
+        admin_map = {
+            ADMIN_PATH: "admin.html",
+            "/admin.js": "admin.js",
+        }
+        if ADMIN_PATH == "/admin":
+            admin_map["/admin.html"] = "admin.html"
+
+        target_name = None
+        if clean_path in public_map:
+            target_name = public_map[clean_path]
+        elif clean_path in workshop_map:
+            if not self._require_role({"workshop"}):
+                return
+            target_name = workshop_map[clean_path]
+        elif clean_path in admin_map:
+            # Hide admin routes with 404 for unauthenticated / non-admin requests (unless HTML browser w/ admin session)
+            if not sess or sess["role"] != "admin":
+                return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+            target_name = admin_map[clean_path]
+        else:
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+
+        real_target = os.path.realpath(os.path.join(PUBLIC_DIR, target_name))
+        if not real_target.startswith(PUBLIC_DIR + os.sep) or not os.path.isfile(real_target):
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+
+        ext = os.path.splitext(real_target)[1].lower()
+        ctype = STATIC_MIME_TYPES.get(ext, "application/octet-stream")
+        with open(real_target, "rb") as f:
+            raw = f.read()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico"):
+            self.send_header("Cache-Control", "public, max-age=3600")
+        self.end_headers()
+        self.wfile.write(raw)
 
     def _can_view_upload(self, filename, sess, tracking_secret):
         rel = f"/uploads/{filename}"
@@ -712,19 +890,27 @@ class AppHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
+
+        if path.startswith("/api/"):
+            if not self._check_rate_limit("api_get", 240, 60):
+                return
+        if path == "/api/bookings/track":
+            if not self._check_rate_limit("track", 40, 300):
+                return
+
         sess = self._get_session()
 
         # Block any separate technician portal or API strictly (3 portals only)
         if path in ("/technician", "/technician.html", "/technician.js") or path.startswith("/api/technician"):
-            return self.send_json({"error": "MECH operates strictly with Customer, Workshop, and Admin portals only."}, HTTPStatus.NOT_FOUND)
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
 
         if path.startswith("/uploads/"):
             fname = os.path.basename(path[len("/uploads/"):])
             t_sec = qs.get("secret", [""])[0]
             if not self._can_view_upload(fname, sess, t_sec):
                 return self.send_json({"error": "Not authorised to view this file."}, HTTPStatus.FORBIDDEN)
-            full_file = os.path.join(UPLOADS_DIR, fname)
-            if not os.path.isfile(full_file):
+            full_file = os.path.realpath(os.path.join(UPLOADS_DIR, fname))
+            if not full_file.startswith(os.path.realpath(UPLOADS_DIR) + os.sep) or not os.path.isfile(full_file):
                 return self.send_json({"error": "File not found."}, HTTPStatus.NOT_FOUND)
             ext = os.path.splitext(fname)[1].lower()
             ctype = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
@@ -738,10 +924,11 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
-        if path in ("/admin", "/admin.html") or path.startswith("/api/admin/") or path in ("/api/bookings", "/api/shops"):
-            if not self._require_role({"admin"}):
+        # Hide admin API routes with 404 for unauthenticated/non-admin callers
+        if path.startswith("/api/admin/") or path in ("/api/bookings", "/api/shops"):
+            if not self._require_role({"admin"}, hide_as_not_found=True):
                 return
-        if path in ("/workshop", "/workshop.html") or path.startswith("/api/workshop/"):
+        if path.startswith("/api/workshop/"):
             if not self._require_role({"workshop"}):
                 return
 
@@ -918,13 +1105,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                         return self.send_json({"error": "Invalid booking code format."}, HTTPStatus.BAD_REQUEST)
                     row = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 elif phone:
+                    # Block unauthenticated phone-number enumeration
+                    if not sess or sess["role"] not in ("customer", "admin"):
+                        return self.send_json({"error": "Please track by booking code (e.g. MECH-1001), or sign in to look up by phone number."}, HTTPStatus.UNAUTHORIZED)
                     norm_ph, ph_err = validate_bd_phone(phone)
                     if ph_err:
                         return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
                     for r in conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall():
                         if normalize_phone(r["customer_phone"]) == norm_ph:
-                            row = r
-                            break
+                            if sess["role"] == "admin" or r["user_id"] == v_uid:
+                                row = r
+                                break
                 else:
                     return self.send_json({"error": "Booking code or valid Bangladesh phone number is required."}, HTTPStatus.BAD_REQUEST)
 
@@ -1136,13 +1327,26 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.wfile.write(zip_bytes)
             return
 
-        return super().do_GET()
+        return self._serve_allowlisted_static(path, sess)
 
     # ── POST ─────────────────────────────────────────────────────────────────
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+
+        if not self._check_origin():
+            return
+        if path in ("/api/login", "/api/register", "/api/auth/google"):
+            if not self._check_rate_limit("auth", 25, 300):
+                return
+        elif path in ("/api/vouchers/validate",) or path.endswith("/submit-completion"):
+            if not self._check_rate_limit("sensitive_post", 40, 300):
+                return
+        else:
+            if not self._check_rate_limit("api_post", 120, 60):
+                return
+
         sess = self._get_session()
 
         if path.startswith("/api/technician") or path == "/api/workshop/technicians":
@@ -1189,8 +1393,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             def_zone = str(data.get("default_zone", "bashundhara")).strip().lower()
             def_addr = str(data.get("default_address", "")).strip()[:250]
 
-            if len(password) < 6 or len(password) > 128:
-                return self.send_json({"error": "Password must be between 6 and 128 characters."}, HTTPStatus.BAD_REQUEST)
+            if len(password) < 8 or len(password) > 128:
+                return self.send_json({"error": "Password must be between 8 and 128 characters."}, HTTPStatus.BAD_REQUEST)
 
             with get_conn() as conn:
                 if email and conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND email != ''", (email,)).fetchone():
@@ -1248,7 +1452,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 with get_conn() as conn:
                     conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
                 token, csrf = self._create_session("admin", username=identifier)
-                return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": "/admin"}, token, csrf)
+                return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": ADMIN_PATH}, token, csrf)
 
             if identifier and password:
                 with get_conn() as conn:
@@ -1268,7 +1472,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                         conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
                         if u["role"] == "customer":
                             link_customer_bookings_by_phone(conn, u["id"], u["phone"])
-                        redirect = {"admin": "/admin", "workshop": "/workshop"}.get(u["role"], "/")
+                        redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
                         token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], username=u["username"], conn=conn)
                         return self.send_json_with_cookie(
                             {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
@@ -2939,7 +3143,7 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         # ── Admin POST endpoints ─────────────────────────────────────────────
         if path.startswith("/api/admin/") or path in ("/api/shops", "/api/ads"):
-            s = self._require_role({"admin"})
+            s = self._require_role({"admin"}, hide_as_not_found=True)
             if not s:
                 return
 
@@ -2967,8 +3171,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 with get_conn() as conn:
                     if not username:
                         username = f"shop{(conn.execute('SELECT MAX(id) FROM partner_shops').fetchone()[0] or 0) + 1}"
-                    if not password or len(password) < 6:
-                        password = "mech123"
+                    if len(password) < 8 or len(password) > 128:
+                        return self.send_json({"error": "Workshop password must be between 8 and 128 characters."}, HTTPStatus.BAD_REQUEST)
                     if conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (username,)).fetchone():
                         return self.send_json({"error": "Workshop login username is already taken."}, HTTPStatus.CONFLICT)
                     t = now_iso()
@@ -3196,9 +3400,15 @@ class AppHandler(SimpleHTTPRequestHandler):
     def do_PATCH(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        if not self._check_origin():
+            return
+        if not self._check_rate_limit("api_patch", 120, 60):
+            return
         sess = self._get_session()
         if path.startswith("/api/technician"):
-            return self.send_json({"error": "Separate technician API is disabled."}, HTTPStatus.NOT_FOUND)
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+        if path.startswith("/api/admin/") and (not sess or sess["role"] != "admin"):
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
         if not sess:
             return self.send_json({"error": "Authentication required."}, HTTPStatus.UNAUTHORIZED)
         if not self._check_csrf_if_authenticated(sess):
@@ -3661,7 +3871,13 @@ class AppHandler(SimpleHTTPRequestHandler):
 
     def do_DELETE(self):
         parsed = urllib.parse.urlparse(self.path)
+        if not self._check_origin():
+            return
+        if not self._check_rate_limit("api_delete", 60, 60):
+            return
         sess = self._get_session()
+        if parsed.path.startswith("/api/admin/") and (not sess or sess["role"] != "admin"):
+            return self.send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
         if not sess:
             return self.send_json({"error": "Authentication required."}, HTTPStatus.UNAUTHORIZED)
         if not self._check_csrf_if_authenticated(sess):
