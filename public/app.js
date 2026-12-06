@@ -2717,6 +2717,97 @@
     document.getElementById("navBookBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues" }));
     document.getElementById("heroBookSpecificBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues" }));
     document.getElementById("heroBookDiagnosisBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "diagnosis" }));
+
+    // WhatsApp Synced Booking Modal (saves into MECH DB first, then opens WhatsApp)
+    const waModal = document.getElementById("waBookingModal");
+    const waForm = document.getElementById("waBookingForm");
+    const waErr = document.getElementById("waModalErr");
+    const waRes = document.getElementById("waModalResult");
+
+    function openWaModal() {
+      if (!waModal) return;
+      if (waErr) waErr.style.display = "none";
+      if (waRes) waRes.style.display = "none";
+      if (state.me && state.me.user) {
+        const u = state.me.user;
+        const nEl = document.getElementById("waCustName");
+        const pEl = document.getElementById("waCustPhone");
+        const zEl = document.getElementById("waZone");
+        const aEl = document.getElementById("waAddress");
+        if (nEl && !nEl.value && u.name) nEl.value = u.name;
+        if (pEl && !pEl.value && u.phone) pEl.value = u.phone;
+        if (zEl && u.default_zone) zEl.value = u.default_zone;
+        if (aEl && !aEl.value && u.default_address) aEl.value = u.default_address;
+      }
+      waModal.classList.add("open");
+    }
+
+    function closeWaModal() {
+      waModal?.classList.remove("open");
+    }
+
+    document.getElementById("heroBookWhatsappBtn")?.addEventListener("click", openWaModal);
+    document.getElementById("closeWaModalBtn")?.addEventListener("click", closeWaModal);
+    waModal?.addEventListener("click", (e) => {
+      if (e.target === waModal) closeWaModal();
+    });
+
+    waForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (waErr) waErr.style.display = "none";
+      if (waRes) waRes.style.display = "none";
+      const submitBtn = document.getElementById("waSubmitBtn");
+      const payload = {
+        customer_name: document.getElementById("waCustName")?.value.trim() || "",
+        customer_phone: document.getElementById("waCustPhone")?.value.trim() || "",
+        vehicle_type: document.getElementById("waVehicleType")?.value || "car",
+        vehicle_model: document.getElementById("waVehicleModel")?.value.trim() || "",
+        zone: document.getElementById("waZone")?.value || "bashundhara",
+        service_mode: document.getElementById("waServiceMode")?.value || "home",
+        address_text: document.getElementById("waAddress")?.value.trim() || "",
+        issue_category: document.getElementById("waIssue")?.value.trim() || "",
+        issue_notes: document.getElementById("waNotes")?.value.trim() || "",
+      };
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Saving to MECH...";
+      }
+      try {
+        const res = await api("/api/bookings/whatsapp", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        const code = res.booking_code || (res.booking && res.booking.booking_code) || "";
+        const otp = res.booking && res.booking.completion_code ? res.booking.completion_code : "";
+        if (waRes) {
+          waRes.innerHTML = `
+            <div><strong>Saved to MECH Database!</strong> Booking Code: <span class="mono">${esc(code)}</span>${otp ? ` · Completion OTP: <span class="mono">${esc(otp)}</span>` : ""}</div>
+            <div style="font-size:12.5px;margin-top:4px;">Your booking history is linked to <span class="mono">${esc(payload.customer_phone)}</span>.</div>
+            <div style="margin-top:10px;">
+              <a href="${esc(res.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Open WhatsApp Chat Now</a>
+            </div>
+          `;
+          waRes.style.display = "block";
+        }
+        if (res.whatsapp_url) {
+          window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+        }
+        if (state.me && state.me.authenticated) {
+          refreshSessionAndData();
+        }
+        showToast(`Booking ${code} saved & ready on WhatsApp!`);
+      } catch (err) {
+        if (waErr) {
+          waErr.textContent = err.message || "Could not create WhatsApp booking.";
+          waErr.style.display = "block";
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Save to MECH & Open WhatsApp";
+        }
+      }
+    });
     document.getElementById("bannerBookDiagnosisBtn")?.addEventListener("click", () => startBookingFlow({ bookingType: "diagnosis" }));
     document.getElementById("switchToPublicHomeBtn")?.addEventListener("click", openPublicHome);
 

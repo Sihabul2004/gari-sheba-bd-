@@ -12,10 +12,30 @@ import tempfile
 import zipfile
 from datetime import datetime, timedelta
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row as _pg_dict_row
+except ImportError:
+    psycopg = None
+    _pg_dict_row = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
 UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "data.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USE_POSTGRES = bool(
+    DATABASE_URL
+    and (DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://"))
+    and psycopg is not None
+)
+DB_ENGINE = "postgresql" if USE_POSTGRES else "sqlite"
+DBIntegrityError = (
+    (sqlite3.IntegrityError, psycopg.IntegrityError)
+    if psycopg is not None
+    else (sqlite3.IntegrityError,)
+)
+DEFAULT_WHATSAPP_PHONE = os.environ.get("WHATSAPP_BUSINESS_PHONE", "01700000000").strip() or "01700000000"
 
 ZONE_COORDS = {
     "bashundhara": (23.8191, 90.4368),
@@ -287,8 +307,179 @@ def validate_otp_digits(val):
     return s if re.match(r"^\d{4}$", s) else ""
 
 
+_PG_NO_ID_TABLES = {
+    "platform_settings",
+    "sessions",
+    "login_attempts",
+    "service_catalog",
+    "media_files",
+}
+
+
+class _PgRow(dict):
+    """Dict-like row that also supports integer indexing (row[0]) like sqlite3.Row."""
+
+    def __init__(self, mapping):
+        super().__init__(mapping)
+        self._values = list(mapping.values())
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+def _translate_sql_to_pg(sql):
+    """Translate SQLite-flavored SQL (?, AUTOINCREMENT, REAL) to PostgreSQL syntax."""
+    s = sql.strip()
+    if not s:
+        return ""
+    if s.upper().startswith("PRAGMA "):
+        return ""
+    # Replace ? placeholders outside single-quoted string literals with %s
+    out = []
+    in_quote = False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < n and s[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    pg_sql = "".join(out)
+    pg_sql = re.sub(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", "SERIAL PRIMARY KEY", pg_sql, flags=re.IGNORECASE)
+    pg_sql = re.sub(r"\bREAL\b", "DOUBLE PRECISION", pg_sql)
+    return pg_sql
+
+
+def _split_sql_script(script):
+    """Split multi-statement SQL script on semicolons outside single-quoted strings."""
+    stmts = []
+    buf = []
+    in_quote = False
+    i = 0
+    n = len(script)
+    while i < n:
+        ch = script[i]
+        if ch == "'":
+            buf.append(ch)
+            if in_quote and i + 1 < n and script[i + 1] == "'":
+                buf.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == ";" and not in_quote:
+            stmt = "".join(buf).strip()
+            if stmt:
+                stmts.append(stmt)
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
+
+
+class _PgCursorWrapper:
+    def __init__(self, raw_cur, lastrowid=None):
+        self._cur = raw_cur
+        self.lastrowid = lastrowid
+
+    @property
+    def rowcount(self):
+        return self._cur.rowcount if self._cur is not None else 0
+
+    def fetchone(self):
+        if self._cur is None or self._cur.description is None:
+            return None
+        row = self._cur.fetchone()
+        return _PgRow(row) if row is not None else None
+
+    def fetchall(self):
+        if self._cur is None or self._cur.description is None:
+            return []
+        return [_PgRow(r) for r in self._cur.fetchall()]
+
+
+class _PgConnWrapper:
+    """Thin compatibility wrapper so existing sqlite3-style queries run transparently on PostgreSQL."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def execute(self, sql, params=()):
+        pg_sql = _translate_sql_to_pg(sql)
+        if not pg_sql:
+            return _PgCursorWrapper(None)
+        cur = self._conn.cursor(row_factory=_pg_dict_row)
+        insert_m = re.match(r"^\s*INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)\b", pg_sql, flags=re.IGNORECASE)
+        want_id = bool(
+            insert_m
+            and insert_m.group(1).lower() not in _PG_NO_ID_TABLES
+            and "RETURNING" not in pg_sql.upper()
+            and "ON CONFLICT" not in pg_sql.upper()
+        )
+        if want_id:
+            pg_sql = pg_sql.rstrip(";") + " RETURNING id"
+        cur.execute(pg_sql, tuple(params) if params else ())
+        last_id = None
+        if want_id:
+            row = cur.fetchone()
+            if row and "id" in row:
+                last_id = row["id"]
+        return _PgCursorWrapper(cur, lastrowid=last_id)
+
+    def executemany(self, sql, seq_of_params):
+        pg_sql = _translate_sql_to_pg(sql)
+        if not pg_sql:
+            return _PgCursorWrapper(None)
+        cur = self._conn.cursor(row_factory=_pg_dict_row)
+        cur.executemany(pg_sql, [tuple(p) for p in seq_of_params])
+        return _PgCursorWrapper(cur)
+
+    def executescript(self, script):
+        for stmt in _split_sql_script(script):
+            self.execute(stmt)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+
 @contextlib.contextmanager
 def get_conn():
+    if USE_POSTGRES:
+        pg_url = DATABASE_URL
+        if pg_url.startswith("postgres://"):
+            pg_url = "postgresql://" + pg_url[len("postgres://"):]
+        raw = psycopg.connect(pg_url, connect_timeout=15)
+        conn = _PgConnWrapper(raw)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -304,7 +495,16 @@ def get_conn():
 
 
 def ensure_columns(conn, table_name, columns):
-    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()}
+    if USE_POSTGRES:
+        existing = {
+            row["column_name"]
+            for row in conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?",
+                (table_name,),
+            ).fetchall()
+        }
+    else:
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()}
     for col_name, col_def in columns:
         if col_name not in existing:
             conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
@@ -779,6 +979,37 @@ def init_db():
                 details TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS media_files (
+                filename TEXT PRIMARY KEY,
+                mime_type TEXT NOT NULL,
+                data_b64 TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS password_reset_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                phone TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                issued_by_admin_id INTEGER,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS workshop_commission_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                shop_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'bKash',
+                reference TEXT DEFAULT '',
+                note TEXT DEFAULT '',
+                recorded_by_admin_id INTEGER,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (shop_id) REFERENCES partner_shops(id) ON DELETE CASCADE
+            );
             """
         )
 
@@ -809,6 +1040,8 @@ def init_db():
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
             ("verification_status", "TEXT NOT NULL DEFAULT 'UNVERIFIED'"),
             ("verification_doc_note", "TEXT DEFAULT ''"),
+            ("commission_rate_pct", "INTEGER NOT NULL DEFAULT 10"),
+            ("commission_paused", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "service_catalog", [
             ("image_path", "TEXT DEFAULT ''"),
@@ -858,6 +1091,8 @@ def init_db():
             ("rated_at", "TEXT DEFAULT ''"),
             ("is_review_public", "INTEGER NOT NULL DEFAULT 1"),
             ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
+            ("booking_source", "TEXT NOT NULL DEFAULT 'WEB'"),
+            ("whatsapp_phone", "TEXT DEFAULT ''"),
         ])
         ensure_columns(conn, "quotation_versions", [
             ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
@@ -912,6 +1147,8 @@ def init_db():
             set_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
         if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'membership_plans'").fetchone():
             set_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+        if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'whatsapp_business_phone'").fetchone():
+            set_setting(conn, "whatsapp_business_phone", DEFAULT_WHATSAPP_PHONE)
 
         # Seed / update service catalog (preserving admin edits on existing IDs)
         needs_cap_backfill = not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'catalog_cap_backfill_v1'").fetchone()
@@ -1163,9 +1400,52 @@ def init_db():
                 pass
 
 
+def store_media_file(filename, mime_type, raw_bytes):
+    """Persist uploaded media bytes in the database so images survive ephemeral disk restarts."""
+    import base64
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO media_files (filename, mime_type, data_b64, created_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(filename) DO UPDATE SET mime_type = excluded.mime_type, data_b64 = excluded.data_b64",
+            (filename, mime_type, b64, now_iso()),
+        )
+
+
+def load_media_file(filename):
+    """Fetch persisted media bytes from DB if missing from local disk (ephemeral Render fallback)."""
+    import base64
+    with get_conn() as conn:
+        row = conn.execute("SELECT mime_type, data_b64 FROM media_files WHERE filename = ?", (filename,)).fetchone()
+        if not row:
+            return None, None
+        return row["mime_type"], base64.b64decode(row["data_b64"])
+
+
 def build_backup_zip_bytes():
-    """Safely export SQLite database + uploads directory to an in-memory ZIP archive."""
+    """Safely export SQLite or PostgreSQL database + uploads directory to an in-memory ZIP archive."""
     buf = io.BytesIO()
+    if USE_POSTGRES:
+        tables = [
+            "platform_settings", "users", "vehicle_profiles", "partner_shops", "service_catalog",
+            "bookings", "booking_issues", "diagnosis_reports", "additional_visit_requests",
+            "booking_status_history", "quotation_versions", "quotation_items", "work_photos",
+            "payments", "refunds", "workshop_settlements", "workshop_commission_payments",
+            "complaints", "warranty_claims", "ads", "vouchers", "voucher_redemptions",
+            "membership_subscriptions", "audit_logs",
+        ]
+        snapshot = {"exported_at": now_iso(), "engine": "postgresql", "tables": {}}
+        with get_conn() as conn:
+            for tbl in tables:
+                snapshot["tables"][tbl] = [dict(r) for r in conn.execute(f"SELECT * FROM {tbl}").fetchall()]
+            media_rows = conn.execute("SELECT filename, data_b64 FROM media_files").fetchall()
+        import base64
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("postgres_backup.json", json.dumps(snapshot, ensure_ascii=False, indent=2, default=str))
+            for mr in media_rows:
+                zf.writestr(os.path.join("uploads", mr["filename"]), base64.b64decode(mr["data_b64"]))
+        return buf.getvalue()
+
     tmp_db = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
     tmp_db.close()
     src_conn = None

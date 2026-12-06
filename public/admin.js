@@ -365,33 +365,113 @@
         }
       };
     });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  function buildWaHref(phone, msg) {
+    const digits = String(phone || "").replace(/\D/g, "");
+    if (!digits) return "";
+    const waNum = digits.startsWith("01") && digits.length === 11 ? "88" + digits : digits;
+    return `https://wa.me/${waNum}?text=${encodeURIComponent(msg || "")}`;
   }
 
   // ── 3. All Bookings ──────────────────────────────────────────────────────
   function renderBookings(main) {
+    const activeShops = (state.shops || []).filter((sh) => !sh.is_suspended && !sh.commission_paused);
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
           <h1 class="portal-page-title">All bookings (${state.bookings.length})</h1>
-          <p class="portal-page-sub">Synchronized view of overall status, repair status, quotation status, and payment status.</p>
+          <p class="portal-page-sub">Synchronized view of web &amp; WhatsApp bookings, repair status, quotation status, and payment status.</p>
         </div>
       </div>
+
+      <form id="admWaIntakeForm" class="card" style="margin-bottom:20px;border-left:4px solid #15803d;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <div>
+            <span class="badge badge-whatsapp" style="margin-bottom:4px;">WHATSAPP / PHONE INTAKE</span>
+            <h3 class="card-title" style="margin:0;">Log Direct WhatsApp Booking into Customer History</h3>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label>Customer Name</label><input id="admWaName" type="text" placeholder="Full name" required /></div>
+          <div class="field"><label>Customer Mobile (01XXXXXXXXX)</label><input id="admWaPhone" type="tel" placeholder="017XXXXXXXX" required /></div>
+          <div class="field"><label>Dhaka Area</label>
+            <select id="admWaZone">
+              <option value="bashundhara">Bashundhara R/A</option>
+              <option value="300ft">300 Feet Corridor</option>
+              <option value="100ft">100 Feet Corridor</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label>Vehicle Type</label>
+            <select id="admWaVehType"><option value="car">Car</option><option value="bike">Motorcycle</option></select>
+          </div>
+          <div class="field"><label>Vehicle Model</label><input id="admWaModel" type="text" placeholder="e.g. Toyota Corolla / FZ-S" /></div>
+          <div class="field"><label>Service Mode</label>
+            <select id="admWaMode"><option value="home">In-Home</option><option value="roadside">Roadside SOS</option><option value="in_workshop">In-Workshop</option></select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label>Address</label><input id="admWaAddr" type="text" placeholder="House, Road, Block" required /></div>
+          <div class="field"><label>Problem / Issue</label><input id="admWaIssue" type="text" placeholder="e.g. Dead battery, brake check" required /></div>
+          <div class="field"><label>Assign Workshop (optional)</label>
+            <select id="admWaShop">
+              <option value="">Leave Open for Workshops</option>
+              ${activeShops.map((sh) => `<option value="${sh.id}">${esc(sh.shop_name)} (${esc(sh.zone)})</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-whatsapp btn-sm">Save WhatsApp Booking to DB</button>
+          <span id="admWaIntakeResult" style="font-size:13px;"></span>
+        </div>
+      </form>
+
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Code</th>
+              <th>Code &amp; Source</th>
               <th>Customer</th>
               <th>Vehicle &amp; Issues</th>
               <th>Workshop</th>
               <th>Statuses</th>
-              <th class="num-col">Approved / Proposed</th>
+              <th class="num-col">Approved / Quick Notify</th>
             </tr>
           </thead>
           <tbody>
-            ${state.bookings.map((b) => `
+            ${state.bookings.map((b) => {
+              const waHref = buildWaHref(
+                b.customer_phone,
+                `Assalamu Alaikum ${b.customer_name}! MECH update for Booking ${b.booking_code}: Status is ${b.status} (${b.repair_status}). Approved total: ৳${b.approved_total || 0}.`
+              );
+              const isWa = b.booking_source === "WHATSAPP" || b.booking_source === "WHATSAPP_ADMIN";
+              return `
               <tr>
-                <td class="mono"><strong>${esc(b.booking_code)}</strong><div style="font-size:11.5px;color:var(--muted);">${esc((b.created_at || "").slice(0, 10))}</div></td>
+                <td class="mono">
+                  <strong>${esc(b.booking_code)}</strong>
+                  ${isWa ? `<div style="margin-top:3px;"><span class="badge badge-whatsapp" style="font-size:10.5px;">WhatsApp</span></div>` : ""}
+                  <div style="font-size:11.5px;color:var(--muted);">${esc((b.created_at || "").slice(0, 10))}</div>
+                </td>
                 <td>${esc(b.customer_name)}<div class="mono" style="font-size:12px;color:var(--muted);">${esc(b.customer_phone)}</div></td>
                 <td>
                   <strong>${esc(b.vehicle_model || b.vehicle_type.toUpperCase())}</strong> (${esc(b.booking_type)})
@@ -408,13 +488,44 @@
                 <td class="num-col">
                   <strong>${bdt(b.approved_total)}</strong>
                   ${b.pending_quotation ? `<div style="font-size:11.5px;color:var(--mech-copper);">Pending V${b.pending_quotation.version_num}: ${bdt(b.pending_quotation.new_total)}</div>` : ""}
+                  ${waHref ? `<div style="margin-top:6px;"><a href="${esc(waHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="padding:3px 8px;font-size:11.5px;">WhatsApp</a></div>` : ""}
                 </td>
-              </tr>
-            `).join("")}
+              </tr>`;
+            }).join("")}
           </tbody>
         </table>
       </div>
     `;
+
+    document.getElementById("admWaIntakeForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const resSpan = document.getElementById("admWaIntakeResult");
+      try {
+        const res = await api("/api/admin/bookings/whatsapp", {
+          method: "POST",
+          body: JSON.stringify({
+            customer_name: document.getElementById("admWaName").value.trim(),
+            customer_phone: document.getElementById("admWaPhone").value.trim(),
+            zone: document.getElementById("admWaZone").value,
+            vehicle_type: document.getElementById("admWaVehType").value,
+            vehicle_model: document.getElementById("admWaModel").value.trim(),
+            service_mode: document.getElementById("admWaMode").value,
+            address_text: document.getElementById("admWaAddr").value.trim(),
+            issue_category: document.getElementById("admWaIssue").value.trim(),
+            assigned_shop_id: document.getElementById("admWaShop").value || null,
+          }),
+        });
+        await loadAllAdminData();
+        showToast(`WhatsApp booking ${res.booking.booking_code} saved to database!`);
+        renderMain();
+        if (res.whatsapp_reply_url) {
+          window.open(res.whatsapp_reply_url, "_blank", "noopener,noreferrer");
+        }
+      } catch (err) {
+        if (resSpan) resSpan.innerHTML = `<span style="color:var(--danger);">${esc(err.message)}</span>`;
+        showToast(err.message);
+      }
+    };
   }
 
   // ── 4. Partner Workshops & Capabilities ──────────────────────────────────
@@ -555,6 +666,23 @@
         }
       };
     });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
   }
 
   // ── 5. Customers & Users (Strictly 3 Roles: customer, workshop, admin) ───
@@ -586,8 +714,9 @@
                     ${["free", "silver", "gold"].map((p) => `<option value="${p}" ${(u.membership_plan || "free") === p ? "selected" : ""}>${p}</option>`).join("")}
                   </select>
                 </td>
-                <td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-secondary btn-sm adm-save-user" data-uid="${u.id}" data-susp="${u.is_suspended ? "1" : "0"}">Save</button>
+                  ${u.phone ? `<button type="button" class="btn btn-whatsapp btn-sm adm-reset-code-btn" data-uid="${u.id}">1-Time Reset Code</button>` : ""}
                 </td>
               </tr>
             `).join("")}
@@ -609,6 +738,23 @@
           await loadAllAdminData();
           showToast("User account updated.");
           renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -763,6 +909,23 @@
           await loadAllAdminData();
           showToast(`Updated ${cid}.`);
           renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -992,17 +1155,82 @@
         }
       };
     });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
   }
 
   // ── 10. Workshop Settlements ─────────────────────────────────────────────
   function renderSettlements(main) {
+    const ledger = state.commissionLedger || [];
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title">Workshop settlements (${state.settlements.length})</h1>
-          <p class="portal-page-sub">Track gross verified revenue, MECH commission, and net workshop payout transfers.</p>
+          <h1 class="portal-page-title">Workshop commission ledger &amp; settlements</h1>
+          <p class="portal-page-sub">Track MECH commission owed on direct workshop cash/bKash confirmations, record commission payments, or pause overdue workshops.</p>
         </div>
       </div>
+
+      <h3 class="card-title" style="margin-bottom:10px;">Workshop Commission Ledger (${ledger.length} Workshops)</h3>
+      <div class="table-wrap" style="margin-bottom:24px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Workshop &amp; Area</th>
+              <th class="num-col">Paid Jobs</th>
+              <th class="num-col">Gross Paid</th>
+              <th class="num-col">Rate %</th>
+              <th class="num-col">Comm. Owed</th>
+              <th class="num-col">Paid to MECH</th>
+              <th class="num-col">Balance Due</th>
+              <th>Controls</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ledger.map((l) => {
+              const waRem = buildWaHref(
+                l.phone,
+                `Assalamu Alaikum ${l.owner_name} (${l.shop_name})! MECH Commission Reminder: Total paid jobs: ${l.paid_jobs_count}, Commission Balance Due: ৳${l.balance_due}. Please settle via bKash/Bank to keep receiving priority bookings.`
+              );
+              return `
+              <tr>
+                <td>
+                  <strong>${esc(l.shop_name)}</strong>
+                  ${l.commission_paused ? `<span class="badge badge-red" style="margin-left:6px;">PAUSED</span>` : `<span class="badge badge-green" style="margin-left:6px;">ACTIVE</span>`}
+                  <div class="mono" style="font-size:12px;color:var(--muted);">${esc(l.phone)} · ${esc(l.zone)}</div>
+                </td>
+                <td class="num-col mono">${l.paid_jobs_count}</td>
+                <td class="num-col mono">${bdt(l.gross_paid)}</td>
+                <td class="num-col mono">${l.commission_rate_pct}%</td>
+                <td class="num-col mono">${bdt(l.commission_owed)}</td>
+                <td class="num-col mono">${bdt(l.commission_paid)}</td>
+                <td class="num-col mono" style="font-weight:700;color:${l.balance_due > 0 ? "var(--danger)" : "var(--ink)"};">${bdt(l.balance_due)}</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm adm-rec-comm-btn" data-sid="${l.shop_id}" data-due="${l.balance_due}">Record Payment</button>
+                  <button type="button" class="btn btn-secondary btn-sm adm-toggle-pause-btn" data-sid="${l.shop_id}" data-paused="${l.commission_paused ? "1" : "0"}">${l.commission_paused ? "Resume Jobs" : "Pause Jobs"}</button>
+                  ${waRem ? `<a href="${esc(waRem)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Remind</a>` : ""}
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="card-title" style="margin-bottom:10px;">Per-Booking Settlement Records (${state.settlements.length})</h3>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -1028,6 +1256,42 @@
       </div>
     `;
 
+    main.querySelectorAll(".adm-rec-comm-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const amtStr = window.prompt("Enter commission amount received from workshop (BDT):", btn.dataset.due || "500");
+        if (!amtStr) return;
+        const ref = window.prompt("Enter bKash / Cash / Bank reference:", "COMM-" + Date.now().toString().slice(-5)) || "";
+        try {
+          await api(`/api/admin/workshops/${btn.dataset.sid}/commission-payment`, {
+            method: "POST",
+            body: JSON.stringify({ amount: Number(amtStr), payment_method: "bKash", reference: ref }),
+          });
+          await loadAllAdminData();
+          showToast("Workshop commission payment recorded.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-toggle-pause-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const nextPaused = btn.dataset.paused !== "1";
+        try {
+          await api(`/api/admin/workshops/${btn.dataset.sid}/commission`, {
+            method: "PATCH",
+            body: JSON.stringify({ commission_paused: nextPaused }),
+          });
+          await loadAllAdminData();
+          showToast(nextPaused ? "Workshop paused from accepting new jobs." : "Workshop resumed for new jobs.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
     main.querySelectorAll(".adm-settle-btn").forEach((btn) => {
       btn.onclick = async () => {
         const ref = window.prompt("Enter bKash / Bank payout reference:", "PAYOUT-" + Date.now().toString().slice(-5));
@@ -1040,6 +1304,23 @@
           await loadAllAdminData();
           showToast("Workshop settlement marked SETTLED.");
           renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -1126,6 +1407,23 @@
           await loadAllAdminData();
           showToast("Warranty claim updated.");
           renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -1300,6 +1598,23 @@
         }
       };
     });
+
+    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+          const sendWa = window.confirm(
+            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+          );
+          if (sendWa && res.whatsapp_url) {
+            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+          }
+          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
   }
 
   // ── 14. Homepage Content & Reviews Moderation ────────────────────────────
@@ -1463,15 +1778,27 @@
         </form>
 
         <form id="admGoogleForm" class="card">
-          <h3 class="card-title" style="margin-bottom:12px;">Google Sign-In Client ID (optional, free)</h3>
+          <h3 class="card-title" style="margin-bottom:12px;">Google Sign-In &amp; WhatsApp Business Number</h3>
           <div class="field">
             <label>OAuth 2.0 Web Client ID</label>
             <input type="text" id="admGcidInput" value="${esc(state.googleClientId || "")}" placeholder="xxxx.apps.googleusercontent.com" />
           </div>
-          <button type="submit" class="btn btn-secondary">Save Google Auth setting</button>
+          <button type="submit" class="btn btn-secondary btn-sm">Save Google Auth setting</button>
+
+          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+            <div class="field">
+              <label>MECH Official WhatsApp Business Number (01XXXXXXXXX)</label>
+              <input type="tel" id="admWaPhoneInput" value="${esc(state.whatsappBusinessPhone || "01700000000")}" placeholder="017XXXXXXXX" />
+            </div>
+            <button type="button" id="admSaveWaPhoneBtn" class="btn btn-whatsapp btn-sm">Save WhatsApp Number</button>
+          </div>
 
           <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
-            <h4 class="card-title" style="font-size:14px;margin-bottom:8px;">Database &amp; photo archive backup</h4>
+            <h4 class="card-title" style="font-size:14px;margin-bottom:6px;">Database Storage &amp; Backup</h4>
+            <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">
+              Engine: <strong class="mono">${esc((state.analytics && state.analytics.db_engine) || "sqlite")}</strong>
+              ${state.analytics && state.analytics.ephemeral_storage ? ` · <span style="color:var(--danger);font-weight:600;">Ephemeral disk! Set free Neon/Supabase DATABASE_URL in Render Env Vars.</span>` : ` · <span style="color:#15803d;font-weight:600;">Persistent storage active</span>`}
+            </div>
             <a href="/api/admin/backup" class="btn btn-charcoal btn-sm">Download full ZIP backup</a>
           </div>
         </form>
@@ -1507,11 +1834,24 @@
         showToast(err.message);
       }
     };
+
+    document.getElementById("admSaveWaPhoneBtn").onclick = async () => {
+      try {
+        await api("/api/admin/settings/whatsapp", {
+          method: "PATCH",
+          body: JSON.stringify({ whatsapp_business_phone: document.getElementById("admWaPhoneInput").value.trim() }),
+        });
+        await loadAllAdminData();
+        showToast("MECH WhatsApp Business number updated.");
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
   }
 
   // ── Load All Admin Data ──────────────────────────────────────────────────
   async function loadAllAdminData() {
-    const [meRes, anRes, bRes, shRes, uRes, catRes, payRes, setRes, compRes, wcRes, vRes, adRes] = await Promise.all([
+    const [meRes, anRes, bRes, shRes, uRes, catRes, payRes, setRes, commRes, compRes, wcRes, vRes, adRes] = await Promise.all([
       api("/api/me"),
       api("/api/admin/analytics"),
       api("/api/bookings"),
@@ -1520,6 +1860,7 @@
       api("/api/admin/catalog"),
       api("/api/admin/payments"),
       api("/api/admin/settlements"),
+      api("/api/admin/commission-ledger"),
       api("/api/admin/complaints"),
       api("/api/admin/warranty-claims"),
       api("/api/admin/vouchers"),
@@ -1540,7 +1881,10 @@
     state.refunds = payRes.refunds || [];
     state.membershipSubs = payRes.membership_subscriptions || [];
     state.googleClientId = payRes.google_client_id || "";
+    state.whatsappBusinessPhone = payRes.whatsapp_business_phone || anRes.whatsapp_business_phone || "01700000000";
     state.settlements = setRes.settlements || [];
+    state.commissionLedger = commRes.ledger || [];
+    state.commissionPayments = commRes.commission_payments || [];
     state.complaints = compRes.complaints || [];
     state.warrantyClaims = wcRes.claims || [];
     state.vouchers = vRes.vouchers || [];

@@ -89,6 +89,7 @@
           <div class="hero-cta-row">
             <button type="button" class="btn btn-primary btn-lg" id="heroBookSpecificBtn">Book a repair service</button>
             <button type="button" class="btn btn-secondary btn-lg" id="heroBookDiagnosisBtn">Not sure? Book inspection</button>
+            <button type="button" class="btn btn-whatsapp btn-lg" id="heroBookWhatsappBtn">Book via WhatsApp</button>
           </div>
           <div class="hero-facts">
             <div>
@@ -381,6 +382,79 @@
       </div>
     </footer>
 
+  </div>
+
+  <!-- WhatsApp Synced Booking Modal (Saves directly to MECH DB + Opens WhatsApp) -->
+  <div id="waBookingModal" class="wa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="waModalTitle">
+    <div class="wa-modal-card">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
+        <div>
+          <span class="badge badge-whatsapp" style="margin-bottom:6px;">WHATSAPP + WEBSITE SYNCED</span>
+          <h3 id="waModalTitle" style="margin:0;font-size:19px;font-weight:600;">Book a Mechanic via WhatsApp</h3>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--ink-secondary);">Your booking is saved to MECH first so your service history, quotation, and 4-digit OTP stay in your account — then WhatsApp opens ready to send.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeWaModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div id="waModalErr" class="alert alert-red" style="display:none;margin-bottom:12px;"></div>
+      <div id="waModalResult" class="alert alert-green" style="display:none;margin-bottom:12px;"></div>
+      <form id="waBookingForm" novalidate>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="waCustName">Your Name</label>
+            <input id="waCustName" type="text" placeholder="Full name" required />
+          </div>
+          <div class="field">
+            <label for="waCustPhone">Bangladesh Mobile (WhatsApp)</label>
+            <input id="waCustPhone" type="tel" placeholder="017XXXXXXXX" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="waVehicleType">Vehicle Type</label>
+            <select id="waVehicleType">
+              <option value="car">Car / Sedan / SUV</option>
+              <option value="bike">Motorcycle / Scooter</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="waVehicleModel">Vehicle Model (optional)</label>
+            <input id="waVehicleModel" type="text" placeholder="e.g. Toyota Premio / Yamaha FZ" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="waZone">Dhaka Area</label>
+            <select id="waZone">
+              <option value="bashundhara">Bashundhara R/A</option>
+              <option value="300ft">300 Feet Corridor</option>
+              <option value="100ft">100 Feet Corridor</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="waServiceMode">Service Mode</label>
+            <select id="waServiceMode">
+              <option value="home">In-Home / Parking</option>
+              <option value="roadside">Roadside SOS</option>
+              <option value="in_workshop">In-Workshop Bay</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="waAddress">Location / Street Address</label>
+          <input id="waAddress" type="text" placeholder="House, Road, Block, or Landmark" required />
+        </div>
+        <div class="field">
+          <label for="waIssue">What is the problem?</label>
+          <input id="waIssue" type="text" placeholder="e.g. Car won't start, flat tire, brake noise, AC not cooling" required />
+        </div>
+        <div class="field">
+          <label for="waNotes">Extra Notes (optional)</label>
+          <textarea id="waNotes" rows="2" placeholder="Any extra details for the mechanic"></textarea>
+        </div>
+        <button type="submit" class="btn btn-whatsapp btn-block" id="waSubmitBtn">Save to MECH &amp; Open WhatsApp</button>
+      </form>
+    </div>
   </div>
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>

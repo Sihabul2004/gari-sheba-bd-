@@ -484,8 +484,16 @@
             <h3 class="card-title" style="margin-top:8px;">
               ${b.vehicle_type === "car" ? "Car" : "Motorcycle"} · ${esc(b.vehicle_model || "")} ${b.vehicle_plate ? "(" + esc(b.vehicle_plate) + ")" : ""}
             </h3>
-            <div style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;">
-              Customer: <strong>${esc(b.customer_name)}</strong> · Phone: <a href="tel:${esc(b.customer_phone)}" class="mono" style="text-decoration:underline;">${esc(b.customer_phone)}</a> · ${esc(b.zone_label || b.zone)} — ${esc(b.address_text)}
+            <div style="font-size:13.5px;color:var(--ink-secondary);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>Customer: <strong>${esc(b.customer_name)}</strong> · Phone: <a href="tel:${esc(b.customer_phone)}" class="mono" style="text-decoration:underline;">${esc(b.customer_phone)}</a> · ${esc(b.zone_label || b.zone)} — ${esc(b.address_text)}</span>
+              ${(() => {
+                const digits = String(b.customer_phone || "").replace(/\D/g, "");
+                const waNum = digits.startsWith("01") && digits.length === 11 ? "88" + digits : digits;
+                const waText = encodeURIComponent(
+                  `Assalamu Alaikum ${b.customer_name}! MECH Partner Workshop update for Booking ${code} (${b.vehicle_model || b.vehicle_type}). Current status: ${b.repair_status}. Approved bill: ৳${b.approved_total || 0}.`
+                );
+                return waNum ? `<a href="https://wa.me/${waNum}?text=${waText}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="padding:3px 10px;font-size:12px;">WhatsApp Customer</a>` : "";
+              })()}
             </div>
           </div>
 

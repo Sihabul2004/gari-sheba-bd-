@@ -218,4 +218,86 @@
       btn.textContent = "Create customer account";
     }
   });
+  // Zero-cost Forgot Password (Admin-issued 6-digit 1-time reset code)
+  const toggleResetBtn = document.getElementById("toggleResetBtn");
+  const resetBox = document.getElementById("resetPasswordBox");
+  const resetMsg = document.getElementById("resetMsg");
+  const submitResetBtn = document.getElementById("submitResetBtn");
+  const waSupportLink = document.getElementById("waSupportResetLink");
+
+  fetch("/api/auth/config", { credentials: "same-origin" })
+    .then((r) => r.json())
+    .then((cfg) => {
+      if (cfg.whatsapp_business_phone && waSupportLink) {
+        const clean = String(cfg.whatsapp_business_phone).replace(/\D/g, "");
+        const waNum = clean.startsWith("01") && clean.length === 11 ? "88" + clean : clean;
+        const msg = encodeURIComponent("Assalamu Alaikum MECH! I forgot my account password. Please send me a 6-digit password reset code.");
+        waSupportLink.href = `https://wa.me/${waNum}?text=${msg}`;
+        waSupportLink.style.display = "inline-flex";
+      }
+    })
+    .catch(() => {});
+
+  if (toggleResetBtn && resetBox) {
+    toggleResetBtn.addEventListener("click", () => {
+      resetBox.style.display = resetBox.style.display === "none" ? "block" : "none";
+    });
+  }
+
+  if (submitResetBtn) {
+    submitResetBtn.addEventListener("click", async () => {
+      resetMsg.style.display = "none";
+      const phone = normalizeBdPhoneClient(document.getElementById("resetPhone").value.trim());
+      const reset_code = document.getElementById("resetCode").value.trim();
+      const new_password = document.getElementById("resetNewPass").value;
+      if (!phone) {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "Enter a valid 11-digit Bangladesh mobile number (013–019).";
+        resetMsg.style.display = "block";
+        return;
+      }
+      if (!/^\d{6}$/.test(reset_code)) {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "Enter the 6-digit reset code provided by MECH support.";
+        resetMsg.style.display = "block";
+        return;
+      }
+      if (new_password.length < 6) {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "New password must be at least 6 characters.";
+        resetMsg.style.display = "block";
+        return;
+      }
+      submitResetBtn.disabled = true;
+      submitResetBtn.textContent = "Updating...";
+      try {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, reset_code, new_password }),
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        if (res.ok) {
+          resetMsg.className = "alert alert-green";
+          resetMsg.textContent = data.message || "Password updated! You can now sign in above.";
+          resetMsg.style.display = "block";
+          document.getElementById("loginUsername").value = phone;
+          document.getElementById("resetCode").value = "";
+          document.getElementById("resetNewPass").value = "";
+        } else {
+          resetMsg.className = "alert alert-red";
+          resetMsg.textContent = data.error || "Could not reset password.";
+          resetMsg.style.display = "block";
+        }
+      } catch {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "Network error while resetting password.";
+        resetMsg.style.display = "block";
+      } finally {
+        submitResetBtn.disabled = false;
+        submitResetBtn.textContent = "Update Password";
+      }
+    });
+  }
 })();

@@ -3,7 +3,7 @@ services:
     name: garicare-bd
     runtime: python
     plan: free
-    buildCommand: ""
+    buildCommand: pip install -r requirements.txt
     startCommand: python server.py
     envVars:
       - key: ADMIN_USER
@@ -12,3 +12,7 @@ services:
         generateValue: true
       - key: GOOGLE_CLIENT_ID
         value: 626024783843-nkgcj7slpb5vse6sugfeqpinvqabtqcj.apps.googleusercontent.com
+      - key: WHATSAPP_BUSINESS_PHONE
+        value: "01700000000"
+      # Optional: paste a free Neon.tech or Supabase PostgreSQL connection string in Render Dashboard
+      # as DATABASE_URL to make all bookings, users, and photos 100% persistent on Render Free Tier.

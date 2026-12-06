@@ -159,6 +159,34 @@
       </div>
       <button class="btn btn-primary btn-block" id="loginBtn" type="submit">Sign in</button>
 
+      <div style="margin-top:10px;text-align:center;">
+        <button type="button" class="btn btn-secondary btn-sm" id="toggleResetBtn" style="font-size:12.5px;">Forgot password? Reset with 6-digit code</button>
+      </div>
+
+      <div id="resetPasswordBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-muted);">
+        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Reset Password (1-Time Code)</div>
+        <p style="margin:0 0 10px;font-size:12.5px;color:var(--ink-secondary);">Message MECH support on WhatsApp for a free 6-digit 15-minute reset code, then enter it below.</p>
+        <div id="resetMsg" class="alert" style="display:none;margin-bottom:10px;"></div>
+        <div class="field">
+          <label for="resetPhone">Registered Bangladesh mobile</label>
+          <input id="resetPhone" type="tel" placeholder="017XXXXXXXX" />
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="resetCode">6-Digit Reset Code</label>
+            <input id="resetCode" type="text" maxlength="6" placeholder="123456" class="mono" />
+          </div>
+          <div class="field">
+            <label for="resetNewPass">New Password</label>
+            <input id="resetNewPass" type="password" placeholder="Min 6 characters" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="submitResetBtn">Update Password</button>
+          <a id="waSupportResetLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="display:none;">Request Code on WhatsApp</a>
+        </div>
+      </div>
+
       <div class="portal-note">
         <div><strong>Customer Portal:</strong> Saved vehicles, bookings, quotes &amp; invoices</div>
         <div><strong>Partner Workshop Portal:</strong> Nearby requests, itemized quotes &amp; repairs</div>

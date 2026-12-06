@@ -32,12 +32,16 @@ from db import (
     ALL_WORKSHOP_CAPABILITIES,
     BASE_DIR,
     DATA_DIR,
+    DB_ENGINE,
     DB_PATH,
+    DBIntegrityError,
     DEFAULT_DIAGNOSIS_CONFIG,
     DEFAULT_MEMBERSHIP_PLANS,
     DEFAULT_VISIT_FEES,
+    DEFAULT_WHATSAPP_PHONE,
     DIAGNOSIS_SYMPTOM_OPTIONS,
     UPLOADS_DIR,
+    USE_POSTGRES,
     ZONE_COORDS,
     ZONE_LABELS,
     build_backup_zip_bytes,
@@ -45,12 +49,14 @@ from db import (
     get_setting,
     hash_password,
     init_db,
+    load_media_file,
     log_audit,
     normalize_phone,
     now_iso,
     parse_bdt_amount,
     parse_positive_qty,
     set_setting,
+    store_media_file,
     validate_bd_phone,
     validate_otp_digits,
     verify_password,
@@ -246,7 +252,49 @@ def save_photo_data_url(data_url, prefix_code, tag="photo"):
     full_path = os.path.join(UPLOADS_DIR, safe_name)
     with open(full_path, "wb") as f:
         f.write(raw)
+    mime_map = {"png": "image/png", "webp": "image/webp", "jpg": "image/jpeg"}
+    try:
+        store_media_file(safe_name, mime_map.get(real_ext, "image/jpeg"), raw)
+    except Exception:
+        pass
     return f"/uploads/{safe_name}"
+
+
+def get_whatsapp_business_phone(conn):
+    saved = str(get_setting(conn, "whatsapp_business_phone", DEFAULT_WHATSAPP_PHONE) or "").strip()
+    valid, err = validate_bd_phone(saved)
+    return valid if not err and valid else DEFAULT_WHATSAPP_PHONE
+
+
+def build_whatsapp_url(phone, text):
+    norm = normalize_phone(phone)
+    wa_num = f"88{norm}" if norm.startswith("01") and len(norm) == 11 else re.sub(r"\D", "", str(phone or ""))
+    return f"https://wa.me/{wa_num}?text={urllib.parse.quote(str(text or ''), safe='')}"
+
+
+def find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone="bashundhara", address_text=""):
+    """Link to existing customer account matching phone, or create one so WhatsApp history lives in the website DB."""
+    norm = normalize_phone(customer_phone)
+    for row in conn.execute("SELECT * FROM users WHERE role = 'customer'").fetchall():
+        if normalize_phone(row["phone"]) == norm:
+            if address_text and not row["default_address"]:
+                conn.execute("UPDATE users SET default_address = ?, default_zone = ? WHERE id = ?", (address_text, zone, row["id"]))
+            return row["id"]
+    base_uname = f"wa_{norm}"
+    uname = base_uname
+    n = 1
+    while conn.execute("SELECT 1 FROM users WHERE LOWER(username) = ?", (uname.lower(),)).fetchone():
+        uname = f"{base_uname}_{n}"
+        n += 1
+    t = now_iso()
+    cur = conn.execute(
+        """
+        INSERT INTO users (name, phone, email, default_zone, default_address, default_landmark, username, password_hash, role, membership_plan, membership_since, created_at)
+        VALUES (?, ?, '', ?, ?, '', ?, ?, 'customer', 'free', ?, ?)
+        """,
+        (customer_name, customer_phone, zone if zone in VALID_ZONES else "bashundhara", address_text[:250], uname, hash_password(secrets.token_hex(16)), t, t),
+    )
+    return cur.lastrowid
 
 
 def validate_person_name(raw_name, label="Full name"):
@@ -466,6 +514,7 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
     if viewer_role == "public" and not is_owner:
         data["customer_name"] = "Customer"
         data["customer_phone"] = "***"
+        data["whatsapp_phone"] = "***"
         data["address_text"] = f"{ZONE_LABELS.get(data.get('zone', ''), data.get('zone', '').upper())}"
 
     if data.get("assigned_shop_id"):
@@ -914,12 +963,19 @@ class AppHandler(SimpleHTTPRequestHandler):
             if not self._can_view_upload(fname, sess, t_sec):
                 return self.send_json({"error": "Not authorised to view this file."}, HTTPStatus.FORBIDDEN)
             full_file = os.path.realpath(os.path.join(UPLOADS_DIR, fname))
-            if not full_file.startswith(os.path.realpath(UPLOADS_DIR) + os.sep) or not os.path.isfile(full_file):
+            raw = None
+            ctype = None
+            if full_file.startswith(os.path.realpath(UPLOADS_DIR) + os.sep) and os.path.isfile(full_file):
+                ext = os.path.splitext(fname)[1].lower()
+                ctype = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+                with open(full_file, "rb") as f:
+                    raw = f.read()
+            else:
+                db_ctype, db_raw = load_media_file(fname)
+                if db_raw is not None:
+                    ctype, raw = db_ctype, db_raw
+            if raw is None:
                 return self.send_json({"error": "File not found."}, HTTPStatus.NOT_FOUND)
-            ext = os.path.splitext(fname)[1].lower()
-            ctype = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
-            with open(full_file, "rb") as f:
-                raw = f.read()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(raw)))
@@ -940,6 +996,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             return self.send_json({
                 "ok": True,
                 "brand": "MECH",
+                "db_engine": DB_ENGINE,
+                "persistent_storage": USE_POSTGRES or (not IS_EPHEMERAL_ENV),
                 "portals": ["customer", "workshop", "admin"],
                 "hours": "8:00 AM - 11:00 PM",
                 "zones": list(ZONE_LABELS.keys()),
@@ -951,12 +1009,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                 services = [
                     dict(r)
                     for r in conn.execute(
-                        "SELECT * FROM service_catalog WHERE is_active = 1 ORDER BY display_order ASC, rowid ASC"
+                        "SELECT * FROM service_catalog WHERE is_active = 1 ORDER BY display_order ASC, id ASC"
                     ).fetchall()
                 ]
                 visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
                 diag_config = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
                 plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+                wa_phone = get_whatsapp_business_phone(conn)
                 return self.send_json({
                     "services": services,
                     "visit_fees": visit_fees,
@@ -965,6 +1024,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "zones": ZONE_LABELS,
                     "workshop_capabilities": ALL_WORKSHOP_CAPABILITIES,
                     "membership_plans": plans,
+                    "whatsapp_business_phone": wa_phone,
                 })
 
         if path == "/api/ads":
@@ -977,7 +1037,10 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/auth/config":
             with get_conn() as conn:
-                return self.send_json({"google_client_id": get_google_client_id(conn)})
+                return self.send_json({
+                    "google_client_id": get_google_client_id(conn),
+                    "whatsapp_business_phone": get_whatsapp_business_phone(conn),
+                })
 
         if path == "/api/reviews":
             with get_conn() as conn:
@@ -1221,7 +1284,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             with get_conn() as conn:
                 rows = [
                     dict(r)
-                    for r in conn.execute("SELECT * FROM service_catalog ORDER BY display_order ASC, rowid ASC").fetchall()
+                    for r in conn.execute("SELECT * FROM service_catalog ORDER BY display_order ASC, id ASC").fetchall()
                 ]
                 return self.send_json({
                     "services": rows,
@@ -1296,11 +1359,71 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "refunds": refs,
                     "membership_subscriptions": mem_subs,
                     "google_client_id": get_google_client_id(conn),
+                    "whatsapp_business_phone": get_whatsapp_business_phone(conn),
                 })
+
+        if path == "/api/admin/commission-ledger":
+            with get_conn() as conn:
+                shops = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
+                ledger = []
+                for sh in shops:
+                    rate = int(sh["commission_rate_pct"] if sh["commission_rate_pct"] is not None else 10)
+                    paid_bookings = conn.execute(
+                        "SELECT id, booking_code, visit_fee, diagnosis_fee, additional_visit_fee, parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount, platform_commission FROM bookings WHERE assigned_shop_id = ? AND payment_status = 'PAID'",
+                        (sh["id"],),
+                    ).fetchall()
+                    gross_paid = 0
+                    comm_owed = 0
+                    for pb in paid_bookings:
+                        b_total = max(
+                            0,
+                            int(pb["visit_fee"] or 0) + int(pb["diagnosis_fee"] or 0) + int(pb["additional_visit_fee"] or 0)
+                            + int(pb["parts_cost"] or 0) + int(pb["labor_cost"] or 0) + int(pb["inspection_charge"] or 0)
+                            + int(pb["other_charges"] or 0) - int(pb["membership_discount"] or 0) - int(pb["voucher_discount"] or 0),
+                        )
+                        gross_paid += b_total
+                        c_val = int(pb["platform_commission"] or 0)
+                        if c_val <= 0 and b_total > 0:
+                            c_val = int(round(b_total * rate / 100.0))
+                        comm_owed += c_val
+                    comm_paid = int(
+                        conn.execute(
+                            "SELECT COALESCE(SUM(amount), 0) FROM workshop_commission_payments WHERE shop_id = ?",
+                            (sh["id"],),
+                        ).fetchone()[0]
+                    )
+                    ledger.append({
+                        "shop_id": sh["id"],
+                        "shop_name": sh["shop_name"],
+                        "owner_name": sh["owner_name"],
+                        "phone": sh["phone"],
+                        "zone": sh["zone"],
+                        "commission_rate_pct": rate,
+                        "commission_paused": bool(sh["commission_paused"]),
+                        "is_suspended": bool(sh["is_suspended"]),
+                        "paid_jobs_count": len(paid_bookings),
+                        "gross_paid": gross_paid,
+                        "commission_owed": comm_owed,
+                        "commission_paid": comm_paid,
+                        "balance_due": max(0, comm_owed - comm_paid),
+                    })
+                recent_payments = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT wcp.*, ps.shop_name
+                        FROM workshop_commission_payments wcp
+                        JOIN partner_shops ps ON ps.id = wcp.shop_id
+                        ORDER BY wcp.id DESC LIMIT 40
+                        """
+                    ).fetchall()
+                ]
+                return self.send_json({"ledger": ledger, "commission_payments": recent_payments})
 
         if path == "/api/admin/analytics":
             with get_conn() as conn:
                 total_bookings = conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0]
+                whatsapp_bookings = conn.execute("SELECT COUNT(*) FROM bookings WHERE booking_source IN ('WHATSAPP', 'WHATSAPP_ADMIN')").fetchone()[0]
                 completed = conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'COMPLETED'").fetchone()[0]
                 active_open = conn.execute("SELECT COUNT(*) FROM bookings WHERE status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED')").fetchone()[0]
                 open_complaints = conn.execute("SELECT COUNT(*) FROM complaints WHERE status IN ('OPEN', 'INVESTIGATING')").fetchone()[0]
@@ -1310,13 +1433,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                 audits = [dict(a) for a in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
                 return self.send_json({
                     "total_bookings": total_bookings,
+                    "whatsapp_bookings": whatsapp_bookings,
                     "completed": completed,
                     "active_open": active_open,
                     "open_complaints": open_complaints,
                     "pending_payments": pending_payments,
                     "verified_revenue": verified_rev,
                     "pending_settlements": pending_settlements,
-                    "ephemeral_storage": IS_EPHEMERAL_ENV,
+                    "db_engine": DB_ENGINE,
+                    "ephemeral_storage": IS_EPHEMERAL_ENV and not USE_POSTGRES,
+                    "whatsapp_business_phone": get_whatsapp_business_phone(conn),
                     "audit_logs": audits,
                 })
 
@@ -1558,6 +1684,164 @@ class AppHandler(SimpleHTTPRequestHandler):
                     {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
                     token,
                     csrf,
+                )
+
+        # ── Zero-Cost Password Reset via Admin-Issued 1-Time Code ────────────
+        if path == "/api/auth/reset-password":
+            if not self._check_rate_limit("auth_reset", 10, 300):
+                return
+            phone_raw = str(data.get("phone", "")).strip()
+            reset_code = re.sub(r"\s+", "", str(data.get("reset_code", "")).strip())
+            new_password = str(data.get("new_password", ""))
+            norm_phone, ph_err = validate_bd_phone(phone_raw)
+            if ph_err:
+                return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
+            if not re.match(r"^\d{6}$", reset_code):
+                return self.send_json({"error": "Enter the valid 6-digit reset code provided by MECH support."}, HTTPStatus.BAD_REQUEST)
+            if len(new_password) < 6 or len(new_password) > 100:
+                return self.send_json({"error": "New password must be between 6 and 100 characters."}, HTTPStatus.BAD_REQUEST)
+
+            with get_conn() as conn:
+                t = now_iso()
+                codes = conn.execute(
+                    "SELECT * FROM password_reset_codes WHERE phone = ? AND used = 0 ORDER BY id DESC LIMIT 5",
+                    (norm_phone,),
+                ).fetchall()
+                matched = None
+                for row in codes:
+                    if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"]):
+                        matched = row
+                        break
+                if not matched:
+                    return self.send_json({"error": "Invalid or expired reset code. Request a fresh code from MECH support."}, HTTPStatus.BAD_REQUEST)
+                conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), matched["user_id"]))
+                conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (matched["id"],))
+                conn.execute("DELETE FROM sessions WHERE user_id = ?", (matched["user_id"],))
+                log_audit(conn, matched["user_id"], "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", matched["user_id"], "Password reset via one-time code")
+                return self.send_json({"ok": True, "message": "Password updated successfully. You can now sign in with your new password."})
+
+        # ── Public WhatsApp Booking Intake (Saves to DB + Opens Pre-Filled WhatsApp) ──
+        if path == "/api/bookings/whatsapp":
+            if not self._check_rate_limit("wa_booking", 12, 300):
+                return
+            raw_cname = str(data.get("customer_name", "")).strip()
+            raw_cphone = str(data.get("customer_phone", "")).strip()
+            zone = str(data.get("zone", "bashundhara")).strip().lower()
+            service_mode = str(data.get("service_mode", "home")).strip().lower()
+            vehicle_type = str(data.get("vehicle_type", "car")).strip().lower()
+            vehicle_model = str(data.get("vehicle_model", "")).strip()[:120]
+            vehicle_plate = str(data.get("vehicle_plate", "")).strip()[:40]
+            address_text = str(data.get("address_text", "")).strip()[:300]
+            issue_category = str(data.get("issue_category", "")).strip()[:160] or "WhatsApp Mechanic Request"
+            issue_notes = str(data.get("issue_notes", "")).strip()[:600]
+            booking_type = str(data.get("booking_type", "diagnosis")).strip().lower()
+            if booking_type not in ("specific_issues", "diagnosis"):
+                booking_type = "diagnosis"
+
+            customer_name, name_err = validate_person_name(raw_cname, "Customer name")
+            if name_err:
+                return self.send_json({"error": name_err}, HTTPStatus.BAD_REQUEST)
+            customer_phone, ph_err = validate_bd_phone(raw_cphone)
+            if ph_err:
+                return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
+            if len(address_text) < 4:
+                return self.send_json({"error": "Please enter your location/address (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
+            if zone not in VALID_ZONES:
+                zone = "bashundhara"
+            if service_mode not in VALID_MODES:
+                service_mode = "home"
+            if vehicle_type not in VALID_VEHICLES:
+                vehicle_type = "car"
+
+            with get_conn() as conn:
+                if sess and sess.get("role") == "customer" and sess.get("user_id"):
+                    uid = sess["user_id"]
+                else:
+                    uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
+
+                diag_pricing = get_diagnosis_pricing(conn, vehicle_type, service_mode, zone)
+                visit_fee = diag_pricing["visit_fee"]
+                diagnosis_fee = diag_pricing["diagnosis_fee"] if booking_type == "diagnosis" else 0
+                labor_cost = 0
+                booking_code = generate_booking_code(conn)
+                invoice_number = f"INV-{booking_code}"
+                tracking_secret = secrets.token_hex(12)
+                completion_code = f"{random.randint(1000, 9999)}"
+                default_slot = "Immediate SOS" if service_mode == "roadside" else ("Workshop Bay" if service_mode == "in_workshop" else "Within 45–60 Mins")
+                t = now_iso()
+                z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
+                est_total = visit_fee + diagnosis_fee + labor_cost
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO bookings (
+                        user_id, service_id, booking_type, booking_code, tracking_secret, completion_code, otp_used,
+                        customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model, vehicle_plate,
+                        issue_category, issue_notes, address_text, lat, lng, scheduled_slot,
+                        current_quote_version, visit_fee, diagnosis_fee, additional_visit_fee,
+                        service_issue_price, labor_cost, quote_note, quote_status, repair_status,
+                        bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
+                        invoice_number, warranty_days, status, booking_source, whatsapp_phone, created_at, updated_at
+                    ) VALUES (
+                        ?, '', ?, ?, ?, ?, 0,
+                        ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?,
+                        1, ?, ?, 0,
+                        0, ?, 'WhatsApp Booking Request — initial estimate', 'ESTIMATE', 'NOT_STARTED',
+                        1, ?, 'Cash', 'PAYMENT_PENDING',
+                        ?, 3, 'SEARCHING_WORKSHOP', 'WHATSAPP', ?, ?, ?
+                    )
+                    """,
+                    (
+                        uid, booking_type, booking_code, tracking_secret, completion_code,
+                        customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model, vehicle_plate,
+                        issue_category, issue_notes, address_text, z_lat, z_lng, default_slot,
+                        visit_fee, diagnosis_fee, labor_cost,
+                        1 if service_mode == "in_workshop" else 0,
+                        invoice_number, customer_phone, t, t,
+                    ),
+                )
+                b_id = cur.lastrowid
+                conn.execute(
+                    "INSERT INTO booking_issues (booking_id, problem_id, problem_name_snapshot, problem_name_bn_snapshot, customer_description, estimated_price_snapshot, created_at) VALUES (?, 'whatsapp-req', ?, '', ?, 0, ?)",
+                    (b_id, issue_category, issue_notes, t),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO quotation_versions
+                    (booking_id, version_num, previous_total, visit_fee, diagnosis_fee, additional_visit_fee,
+                     parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount,
+                     new_total, reason, status, created_by_user_id, created_by_role, created_by_name, created_at)
+                    VALUES (?, 1, 0, ?, ?, 0, 0, ?, 0, 0, 0, 0, ?, 'WhatsApp Booking Estimate', 'ESTIMATE', ?, 'customer', ?, ?)
+                    """,
+                    (b_id, visit_fee, diagnosis_fee, labor_cost, est_total, uid, customer_name, t),
+                )
+                record_status_change(conn, b_id, "", "SEARCHING_WORKSHOP", uid, "customer", customer_name, "Booked via WhatsApp (synced to MECH database)")
+                log_audit(conn, uid, "customer", customer_name, "WHATSAPP_BOOKING_CREATED", "booking", booking_code, f"Zone={zone} Mode={service_mode} Vehicle={vehicle_type}")
+
+                wa_biz = get_whatsapp_business_phone(conn)
+                zone_lbl = ZONE_LABELS.get(zone, zone)
+                wa_msg = (
+                    f"Assalamu Alaikum MECH! I just booked a mechanic on MECH.\n"
+                    f"Booking Code: {booking_code}\n"
+                    f"Name: {customer_name} ({customer_phone})\n"
+                    f"Vehicle: {vehicle_type.upper()} {vehicle_model} {vehicle_plate}\n"
+                    f"Area: {zone_lbl} ({service_mode})\n"
+                    f"Address: {address_text}\n"
+                    f"Issue: {issue_category}"
+                    + (f"\nNotes: {issue_notes}" if issue_notes else "")
+                )
+                wa_url = build_whatsapp_url(wa_biz, wa_msg)
+                b_row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b_id,)).fetchone()
+                return self.send_json(
+                    {
+                        "booking": serialize_booking(conn, b_row, viewer_role="customer", viewer_uid=uid, tracking_secret=tracking_secret),
+                        "booking_code": booking_code,
+                        "tracking_secret": tracking_secret,
+                        "whatsapp_url": wa_url,
+                        "whatsapp_business_phone": wa_biz,
+                    },
+                    HTTPStatus.CREATED,
                 )
 
         # ── Customer Vehicles ────────────────────────────────────────────────
@@ -2726,6 +3010,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone()
                 if not shop or shop["is_suspended"]:
                     return self.send_json({"error": "Workshop is suspended or unavailable."}, HTTPStatus.FORBIDDEN)
+                if shop["commission_paused"]:
+                    return self.send_json({"error": "New job assignments are paused for your workshop due to pending MECH commission settlement. Please contact Admin."}, HTTPStatus.FORBIDDEN)
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
@@ -3245,7 +3531,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                             "INSERT INTO vouchers (code, discount_type, discount_value, max_discount, usage_limit, per_user_limit, used_count, min_bill, expires_at, description, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?)",
                             (code, d_type if d_type in ("flat", "percent") else "flat", d_val, max_d, u_lim, p_lim, min_b, exp, desc, now_iso()),
                         )
-                    except sqlite3.IntegrityError:
+                    except DBIntegrityError:
                         return self.send_json({"error": "Voucher code already exists."}, HTTPStatus.CONFLICT)
                     log_audit(conn, s.get("user_id"), "admin", s["username"], "VOUCHER_CREATED", "voucher", code, desc)
                     return self.send_json({"voucher": dict(conn.execute("SELECT * FROM vouchers WHERE id = ?", (cur.lastrowid,)).fetchone())}, HTTPStatus.CREATED)
@@ -3393,6 +3679,167 @@ class AppHandler(SimpleHTTPRequestHandler):
                     conn.execute("UPDATE bookings SET payment_status = 'REFUND_PENDING', status = 'REFUND_PENDING', updated_at = ? WHERE id = ?", (now_iso(), b["id"]))
                     record_status_change(conn, b["id"], b["status"], "REFUND_PENDING", s.get("user_id"), "admin", s["username"], f"Refund initiated: ৳{amount} ({reason})")
                     return self.send_json({"refund": dict(conn.execute("SELECT * FROM refunds WHERE id = ?", (cur.lastrowid,)).fetchone())}, HTTPStatus.CREATED)
+
+            # Admin Quick Intake: Log Direct WhatsApp / Phone Customer Booking into DB
+            if path == "/api/admin/bookings/whatsapp":
+                raw_cname = str(data.get("customer_name", "")).strip()
+                raw_cphone = str(data.get("customer_phone", "")).strip()
+                zone = str(data.get("zone", "bashundhara")).strip().lower()
+                service_mode = str(data.get("service_mode", "home")).strip().lower()
+                vehicle_type = str(data.get("vehicle_type", "car")).strip().lower()
+                vehicle_model = str(data.get("vehicle_model", "")).strip()[:120]
+                vehicle_plate = str(data.get("vehicle_plate", "")).strip()[:40]
+                address_text = str(data.get("address_text", "")).strip()[:300]
+                issue_category = str(data.get("issue_category", "")).strip()[:160] or "WhatsApp Mechanic Request"
+                issue_notes = str(data.get("issue_notes", "")).strip()[:600]
+                assigned_shop_id = data.get("assigned_shop_id")
+
+                customer_name, name_err = validate_person_name(raw_cname, "Customer name")
+                if name_err:
+                    return self.send_json({"error": name_err}, HTTPStatus.BAD_REQUEST)
+                customer_phone, ph_err = validate_bd_phone(raw_cphone)
+                if ph_err:
+                    return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
+                if len(address_text) < 4:
+                    return self.send_json({"error": "Please enter customer address (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
+                if zone not in VALID_ZONES:
+                    zone = "bashundhara"
+                if service_mode not in VALID_MODES:
+                    service_mode = "home"
+                if vehicle_type not in VALID_VEHICLES:
+                    vehicle_type = "car"
+
+                with get_conn() as conn:
+                    uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
+                    diag_pricing = get_diagnosis_pricing(conn, vehicle_type, service_mode, zone)
+                    visit_fee = diag_pricing["visit_fee"]
+                    diagnosis_fee = diag_pricing["diagnosis_fee"]
+                    booking_code = generate_booking_code(conn)
+                    invoice_number = f"INV-{booking_code}"
+                    tracking_secret = secrets.token_hex(12)
+                    completion_code = f"{random.randint(1000, 9999)}"
+                    t = now_iso()
+                    z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
+                    shop_id_int = int(assigned_shop_id) if assigned_shop_id not in (None, "", 0, "0") else None
+                    init_status = "ACCEPTED" if shop_id_int else "SEARCHING_WORKSHOP"
+                    init_repair = "ACCEPTED" if shop_id_int else "NOT_STARTED"
+
+                    cur = conn.execute(
+                        """
+                        INSERT INTO bookings (
+                            user_id, service_id, booking_type, booking_code, tracking_secret, completion_code, otp_used,
+                            customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model, vehicle_plate,
+                            issue_category, issue_notes, address_text, lat, lng, scheduled_slot,
+                            current_quote_version, visit_fee, diagnosis_fee, additional_visit_fee,
+                            service_issue_price, labor_cost, quote_note, quote_status, repair_status,
+                            bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
+                            assigned_shop_id, accepted_at, invoice_number, warranty_days, status,
+                            booking_source, whatsapp_phone, created_at, updated_at
+                        ) VALUES (
+                            ?, '', 'diagnosis', ?, ?, ?, 0,
+                            ?, ?, ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?, 'Within 45–60 Mins',
+                            1, ?, ?, 0,
+                            0, 0, 'Logged from WhatsApp chat by Admin', 'ESTIMATE', ?,
+                            1, ?, 'Cash', 'PAYMENT_PENDING',
+                            ?, ?, ?, 3, ?,
+                            'WHATSAPP_ADMIN', ?, ?, ?
+                        )
+                        """,
+                        (
+                            uid, booking_code, tracking_secret, completion_code,
+                            customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model, vehicle_plate,
+                            issue_category, issue_notes, address_text, z_lat, z_lng,
+                            visit_fee, diagnosis_fee, init_repair,
+                            1 if service_mode == "in_workshop" else 0,
+                            shop_id_int, t if shop_id_int else "", invoice_number, init_status,
+                            customer_phone, t, t,
+                        ),
+                    )
+                    b_id = cur.lastrowid
+                    conn.execute(
+                        "INSERT INTO booking_issues (booking_id, problem_id, problem_name_snapshot, problem_name_bn_snapshot, customer_description, estimated_price_snapshot, created_at) VALUES (?, 'whatsapp-admin', ?, '', ?, 0, ?)",
+                        (b_id, issue_category, issue_notes, t),
+                    )
+                    conn.execute(
+                        """
+                        INSERT INTO quotation_versions
+                        (booking_id, version_num, previous_total, visit_fee, diagnosis_fee, additional_visit_fee,
+                         parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount,
+                         new_total, reason, status, created_by_user_id, created_by_role, created_by_name, created_at)
+                        VALUES (?, 1, 0, ?, ?, 0, 0, 0, 0, 0, 0, 0, ?, 'WhatsApp Admin Intake', 'ESTIMATE', ?, 'admin', ?, ?)
+                        """,
+                        (b_id, visit_fee, diagnosis_fee, visit_fee + diagnosis_fee, s.get("user_id"), s["username"], t),
+                    )
+                    record_status_change(conn, b_id, "", init_status, s.get("user_id"), "admin", s["username"], "Logged from WhatsApp chat into customer account")
+                    log_audit(conn, s.get("user_id"), "admin", s["username"], "ADMIN_WHATSAPP_BOOKING", "booking", booking_code, f"Customer={customer_phone} LinkedUID={uid}")
+
+                    wa_reply = (
+                        f"Assalamu Alaikum {customer_name}! Your MECH booking is confirmed.\n"
+                        f"Booking Code: {booking_code}\n"
+                        f"Completion OTP (share only after repair is done): {completion_code}\n"
+                        f"You can view your full service history anytime at MECH using your phone number {customer_phone}."
+                    )
+                    b_row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b_id,)).fetchone()
+                    return self.send_json(
+                        {
+                            "booking": serialize_booking(conn, b_row, viewer_role="admin"),
+                            "whatsapp_reply_url": build_whatsapp_url(customer_phone, wa_reply),
+                        },
+                        HTTPStatus.CREATED,
+                    )
+
+            # Admin: Record Workshop Commission Payment
+            match_comm_pay = re.match(r"^/api/admin/workshops/(\d+)/commission-payment$", path)
+            if match_comm_pay:
+                shop_id = int(match_comm_pay.group(1))
+                try:
+                    amount = parse_bdt_amount(data.get("amount", 0), "Commission payment amount", max_val=5_000_000, allow_zero=False)
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                pm = str(data.get("payment_method", "bKash")).strip()[:40] or "bKash"
+                ref = str(data.get("reference", "")).strip()[:100]
+                note = str(data.get("note", "")).strip()[:250]
+                with get_conn() as conn:
+                    sh = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
+                    if not sh:
+                        return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+                    t = now_iso()
+                    cur = conn.execute(
+                        "INSERT INTO workshop_commission_payments (shop_id, amount, payment_method, reference, note, recorded_by_admin_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (shop_id, amount, pm, ref, note, s.get("user_id"), t),
+                    )
+                    log_audit(conn, s.get("user_id"), "admin", s["username"], "WORKSHOP_COMMISSION_PAID", "shop", shop_id, f"৳{amount} via {pm} ref={ref}")
+                    return self.send_json({"payment": dict(conn.execute("SELECT * FROM workshop_commission_payments WHERE id = ?", (cur.lastrowid,)).fetchone())}, HTTPStatus.CREATED)
+
+            # Admin: Generate Zero-Cost 6-Digit One-Time Password Reset Code
+            match_reset_code = re.match(r"^/api/admin/users/(\d+)/reset-code$", path)
+            if match_reset_code:
+                uid = int(match_reset_code.group(1))
+                with get_conn() as conn:
+                    u = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+                    if not u:
+                        return self.send_json({"error": "User not found."}, HTTPStatus.NOT_FOUND)
+                    norm_phone, ph_err = validate_bd_phone(u["phone"])
+                    if ph_err:
+                        return self.send_json({"error": "This user does not have a valid Bangladesh mobile number on file."}, HTTPStatus.BAD_REQUEST)
+                    code_6 = f"{secrets.randbelow(900000) + 100000}"
+                    t = now_iso()
+                    exp = (datetime.now() + timedelta(minutes=15)).isoformat(timespec="seconds")
+                    conn.execute("UPDATE password_reset_codes SET used = 1 WHERE user_id = ? AND used = 0", (uid,))
+                    conn.execute(
+                        "INSERT INTO password_reset_codes (user_id, phone, code_hash, expires_at, used, issued_by_admin_id, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
+                        (uid, norm_phone, hash_password(code_6), exp, s.get("user_id"), t),
+                    )
+                    log_audit(conn, s.get("user_id"), "admin", s["username"], "PASSWORD_RESET_CODE_ISSUED", "user", uid, f"Issued 15-min reset code for {norm_phone}")
+                    wa_msg = f"MECH Password Reset Code: {code_6}\nValid for 15 minutes. Open MECH Sign In -> Forgot Password, enter your phone ({norm_phone}) and this code to set a new password."
+                    return self.send_json({
+                        "user_id": uid,
+                        "phone": norm_phone,
+                        "reset_code": code_6,
+                        "expires_at": exp,
+                        "whatsapp_url": build_whatsapp_url(norm_phone, wa_msg),
+                    }, HTTPStatus.CREATED)
 
         return self.send_json({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)
 
@@ -3592,6 +4039,38 @@ class AppHandler(SimpleHTTPRequestHandler):
                 set_setting(conn, "google_client_id", g_cid)
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "GOOGLE_AUTH_UPDATED", "settings", "google_client_id", "Updated Google Client ID" if g_cid else "Cleared Google Client ID")
                 return self.send_json({"google_client_id": g_cid})
+
+        if path == "/api/admin/settings/whatsapp":
+            raw_wa = str(data.get("whatsapp_business_phone", "")).strip()
+            wa_phone, wa_err = validate_bd_phone(raw_wa)
+            if wa_err:
+                return self.send_json({"error": wa_err}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                set_setting(conn, "whatsapp_business_phone", wa_phone)
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "WHATSAPP_NUMBER_UPDATED", "settings", "whatsapp_business_phone", wa_phone)
+                return self.send_json({"whatsapp_business_phone": wa_phone})
+
+        match_ws_comm = re.match(r"^/api/admin/workshops/(\d+)/commission$", path)
+        if match_ws_comm:
+            shop_id = int(match_ws_comm.group(1))
+            with get_conn() as conn:
+                sh = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
+                if not sh:
+                    return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+                updates = {}
+                if "commission_rate_pct" in data:
+                    try:
+                        updates["commission_rate_pct"] = parse_bdt_amount(data["commission_rate_pct"], "Commission rate %", max_val=50)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if "commission_paused" in data:
+                    updates["commission_paused"] = 1 if data["commission_paused"] else 0
+                if not updates:
+                    return self.send_json({"error": "No commission updates provided."}, HTTPStatus.BAD_REQUEST)
+                set_sql = ", ".join(f"{k} = ?" for k in updates.keys())
+                conn.execute(f"UPDATE partner_shops SET {set_sql} WHERE id = ?", list(updates.values()) + [shop_id])
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "WORKSHOP_COMMISSION_UPDATED", "shop", shop_id, json.dumps(updates))
+                return self.send_json({"shop": dict(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone())})
 
         match_cat_upd = re.match(r"^/api/admin/catalog/([^/]+)$", path)
         if match_cat_upd:

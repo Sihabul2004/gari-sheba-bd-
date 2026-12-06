@@ -1,2 +1,3 @@
-# Uses Python 3.10+ standard library only (http.server, sqlite3, json)
-# No third-party packages required.
+# Core backend uses Python 3.10+ standard library (http.server, sqlite3, json)
+# psycopg[binary] enables free persistent PostgreSQL (Neon / Supabase / Render) when DATABASE_URL is set.
+psycopg[binary]>=3.1.18
