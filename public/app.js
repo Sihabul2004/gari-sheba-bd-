@@ -1913,11 +1913,8 @@
             </form>
           ` : ab.payment_status === "PAYMENT_VERIFICATION_PENDING" ? `
             <div class="alert alert-amber">
-              ${ab.workshop_cash_received
-                ? `Workshop recorded ${bdt(ab.approved_total)} cash received. Click below to confirm cash handoff, or wait for Admin verification.`
-                : `Your payment submission is awaiting MECH Admin / Workshop verification.`}
+              Payment submitted — waiting for your Workshop to confirm receipt (no Admin wait required).
             </div>
-            ${ab.workshop_cash_received ? `<button type="button" class="btn btn-success btn-block" id="confirmWorkshopCashBtn">Confirm I paid ${bdt(ab.approved_total)} Cash</button>` : ""}
           ` : `
             <p class="card-sub">Final payment unlocks automatically once the workshop completes your repair and verifies your 4-digit OTP (or if you close after inspection without repair).</p>
           `}

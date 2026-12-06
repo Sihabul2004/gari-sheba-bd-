@@ -2877,8 +2877,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")}, HTTPStatus.CREATED)
 
-        # Workshop Record Cash Received
-        match_ws_cash = re.match(r"^/api/workshop/bookings/([^/]+)/record-cash$", path)
+        # Workshop Confirm Payment Received (Immediate PAID + COMPLETED — No Admin Approval Wait)
+        match_ws_cash = re.match(r"^/api/workshop/bookings/([^/]+)/(?:record-cash|confirm-payment)$", path)
         if match_ws_cash:
             s = self._require_role({"workshop"})
             if not s:
@@ -2889,49 +2889,51 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not b or b["assigned_shop_id"] != s["shop_id"]:
                     return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
                 if b["repair_status"] not in ("REPAIR_COMPLETED", "CLOSED_WITHOUT_REPAIR"):
-                    return self.send_json({"error": "Repair completion OTP must be verified before recording cash payment."}, HTTPStatus.BAD_REQUEST)
+                    return self.send_json({"error": "Repair completion OTP must be verified before confirming payment."}, HTTPStatus.BAD_REQUEST)
                 if b["payment_status"] == "PAID":
                     return self.send_json({"booking": serialize_booking(conn, b, viewer_role="workshop")})
 
                 totals = compute_booking_approved_totals(b)
                 t = now_iso()
-                cust_cash_p = conn.execute(
-                    "SELECT * FROM payments WHERE booking_id = ? AND payment_method = 'Cash' AND status = 'PAYMENT_VERIFICATION_PENDING' ORDER BY id DESC LIMIT 1",
+                pending_p = conn.execute(
+                    "SELECT * FROM payments WHERE booking_id = ? AND status = 'PAYMENT_VERIFICATION_PENDING' ORDER BY id DESC LIMIT 1",
                     (b["id"],),
                 ).fetchone()
 
-                if cust_cash_p:
+                if pending_p:
+                    eff_method = pending_p["payment_method"] or b["payment_method"] or "Cash"
                     conn.execute(
-                        "UPDATE payments SET status = 'PAID', verification_note = 'Cash confirmed by Customer & Workshop', verified_at = ? WHERE id = ?",
-                        (t, cust_cash_p["id"]),
+                        "UPDATE payments SET status = 'PAID', verification_note = 'Payment confirmed directly by Workshop', verified_at = ? WHERE id = ?",
+                        (t, pending_p["id"]),
                     )
-                    final_st = "CLOSED_WITHOUT_REPAIR" if b["repair_status"] == "CLOSED_WITHOUT_REPAIR" else "COMPLETED"
-                    conn.execute(
-                        "UPDATE bookings SET workshop_cash_received = 1, payment_method = 'Cash', payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ?",
-                        (final_st, t, b["id"]),
-                    )
-                    upsert_workshop_settlement(conn, b, totals["total"])
-                    record_status_change(conn, b["id"], b["status"], final_st, s["user_id"], "workshop", s["username"], f"Workshop confirmed ৳{totals['total']} cash received; order completed")
                 else:
-                    existing_ws_p = conn.execute(
-                        "SELECT id FROM payments WHERE booking_id = ? AND status = 'PAYMENT_VERIFICATION_PENDING' LIMIT 1",
-                        (b["id"],),
-                    ).fetchone()
-                    if not existing_ws_p:
-                        conn.execute(
-                            """
-                            INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, created_at)
-                            VALUES (?, ?, 'Cash', 'WORKSHOP_CASH_RECORDED', ?, 'PAYMENT_VERIFICATION_PENDING', ?, ?)
-                            """,
-                            (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", totals["total"], s["user_id"], t),
-                        )
+                    req_method = str(data.get("payment_method", "")).strip()
+                    eff_method = req_method if req_method in ("Cash", "bKash_Manual", "Nagad_Manual") else (b["payment_method"] or "Cash")
                     conn.execute(
-                        "UPDATE bookings SET workshop_cash_received = 1, payment_method = 'Cash', payment_status = 'PAYMENT_VERIFICATION_PENDING', updated_at = ? WHERE id = ?",
-                        (t, b["id"]),
+                        """
+                        INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, verification_note, verified_at, created_at)
+                        VALUES (?, ?, ?, 'WORKSHOP_CONFIRMED', ?, 'PAID', ?, 'Payment confirmed directly by Workshop', ?, ?)
+                        """,
+                        (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", eff_method, totals["total"], s["user_id"], t, t),
                     )
-                    record_status_change(conn, b["id"], b["status"], b["status"], s["user_id"], "workshop", s["username"], f"Workshop recorded ৳{totals['total']} cash received (awaiting customer/admin confirmation)")
 
-                log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_CASH_RECORDED", "booking", code, f"৳{totals['total']}")
+                final_st = "CLOSED_WITHOUT_REPAIR" if b["repair_status"] == "CLOSED_WITHOUT_REPAIR" else "COMPLETED"
+                conn.execute(
+                    "UPDATE bookings SET workshop_cash_received = 1, payment_method = ?, payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ?",
+                    (eff_method, final_st, t, b["id"]),
+                )
+                upsert_workshop_settlement(conn, b, totals["total"])
+                record_status_change(
+                    conn,
+                    b["id"],
+                    b["status"],
+                    final_st,
+                    s["user_id"],
+                    "workshop",
+                    s["username"],
+                    f"Workshop confirmed ৳{totals['total']} ({eff_method}) payment received; order completed immediately",
+                )
+                log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_PAYMENT_CONFIRMED", "booking", code, f"৳{totals['total']} via {eff_method}")
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 

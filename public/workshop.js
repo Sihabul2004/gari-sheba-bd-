@@ -560,14 +560,20 @@
             </button>
           </div>
         ` : `
-          <!-- Repair Completed -> Payment Settlement Box -->
+          <!-- Repair Completed -> Instant Workshop Payment Confirmation Box -->
           <div class="alert alert-green bn-text">
             <strong>মেরামত সম্পন্ন হয়েছে (Repair Completed)!</strong> বর্তমান বিল: <strong class="mono">${bdt(b.approved_total)}</strong> (${esc(b.payment_status)})।
-            ${b.payment_status !== "PAID" ? `কাস্টমার নগদ (Cash) টাকা পরিশোধ করলে নিচের বাটনে চাপুন, অথবা bKash/Nagad পেমেন্ট করলে Admin যাচাই করবে।` : ""}
+            ${(() => {
+              const pendPay = (b.payments || []).find((p) => p.status === "PAYMENT_VERIFICATION_PENDING");
+              if (pendPay) {
+                return `<div style="margin-top:6px;">কাস্টমার পেমেন্ট তথ্য দিয়েছেন: <strong>${esc(pendPay.payment_method)}</strong> · TX: <span class="mono">${esc(pendPay.transaction_ref)}</span>। নিচের বাটনে চাপলেই পেমেন্ট সাথে সাথে <strong>PAID</strong> হয়ে যাবে (Admin অপেক্ষা করতে হবে না)।</div>`;
+              }
+              return b.payment_status !== "PAID" ? `কাস্টমার নগদ, bKash বা Nagad-এ টাকা পরিশোধ করলে নিচের বাটনে চাপুন — সাথে সাথে <strong>PAID &amp; COMPLETED</strong> হয়ে যাবে।` : "";
+            })()}
           </div>
           ${b.payment_status !== "PAID" ? `
             <button type="button" class="btn btn-success btn-lg ws-record-cash-btn" data-code="${esc(code)}">
-              ${b.workshop_cash_received ? "✓ Cash Recorded (Awaiting Customer/Admin)" : `Record Cash Received (${bdt(b.approved_total)}) · নগদ টাকা বুঝে পেয়েছি`}
+              Confirm Payment Received (${bdt(b.approved_total)}) · পেমেন্ট বুঝে পেয়েছি
             </button>
           ` : ""}
         `}
@@ -1031,17 +1037,20 @@
       };
     });
 
-    // Record Cash Received
+    // Confirm Payment Received (Immediate PAID + COMPLETED)
     main.querySelectorAll(".ws-record-cash-btn").forEach((btn) => {
       btn.onclick = async () => {
+        btn.disabled = true;
+        btn.textContent = "Confirming payment...";
         try {
-          await api(`/api/workshop/bookings/${btn.dataset.code}/record-cash`, { method: "POST", body: "{}" });
+          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-payment`, { method: "POST", body: "{}" });
           await loadWorkshopData();
-          showToast("Cash receipt recorded.");
+          showToast("Payment confirmed! Booking is now marked PAID and COMPLETED.");
           renderSidebar();
           renderMain();
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
         }
       };
     });
