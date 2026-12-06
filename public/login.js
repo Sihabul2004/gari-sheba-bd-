@@ -66,16 +66,34 @@
     tabRegisterBtn.click();
   }
 
+  let googleConfigured = false;
+
   async function initGoogleSignIn() {
     try {
       const r = await fetch("/api/auth/config");
       const cfg = await r.json();
-      if (cfg.google_client_id && window.google?.accounts?.id) {
-        document.getElementById("googleAssistBtn").style.display = "none";
-        window.google.accounts.id.initialize({
-          client_id: cfg.google_client_id,
-          callback: async (resp) => {
-            clearErr();
+      if (!cfg.google_client_id) return;
+      googleConfigured = true;
+
+      // Wait up to 5s for Google Identity Services script (async defer) to finish loading
+      let tries = 0;
+      while (!window.google?.accounts?.id && tries < 25) {
+        await new Promise((res) => setTimeout(res, 200));
+        tries++;
+      }
+      if (!window.google?.accounts?.id) return;
+
+      const assistBtn = document.getElementById("googleAssistBtn");
+      const slot = document.getElementById("googleLoginSlot");
+      if (assistBtn) assistBtn.style.display = "none";
+
+      window.google.accounts.id.initialize({
+        client_id: cfg.google_client_id,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        callback: async (resp) => {
+          clearErr();
+          try {
             const res = await fetch("/api/auth/google", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -84,26 +102,35 @@
             });
             const d = await res.json();
             if (res.ok) routeAfterAuth(d);
-            else showErr(d.error || "Google sign-in failed");
-          },
-        });
-        window.google.accounts.id.renderButton(document.getElementById("googleLoginSlot"), {
-          theme: "outline",
-          size: "large",
-          width: 390,
-          text: "continue_with",
-        });
-      }
+            else showErr(d.error || "Google sign-in failed.");
+          } catch {
+            showErr("Network error during Google sign-in.");
+          }
+        },
+      });
+
+      const slotWidth = Math.min(398, Math.max(260, (slot?.parentElement?.clientWidth || 360) - 48));
+      window.google.accounts.id.renderButton(slot, {
+        theme: "outline",
+        size: "large",
+        width: slotWidth,
+        text: "continue_with",
+        shape: "rectangular",
+      });
     } catch (_) {}
   }
 
   document.getElementById("googleAssistBtn").onclick = () => {
-    tabRegisterBtn.click();
-    document.getElementById("regEmail").focus();
-    showErr("Enter your Gmail address and Bangladesh mobile number below to create your customer account.");
+    if (googleConfigured && window.google?.accounts?.id) {
+      window.google.accounts.id.prompt();
+      return;
+    }
+    showErr(
+      "Google Account Chooser popup requires a free Google OAuth Web Client ID. Admin: paste GOOGLE_CLIENT_ID in Render Environment or Admin → Settings to enable 1-click Gmail sign-in & sign-up."
+    );
   };
 
-  window.addEventListener("load", () => setTimeout(initGoogleSignIn, 250));
+  window.addEventListener("load", initGoogleSignIn);
 
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();

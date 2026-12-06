@@ -640,6 +640,13 @@
         </div>
       </div>
 
+      ${!u.phone ? `
+        <div class="alert alert-amber" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span>Your Google account is connected! Add your Bangladesh mobile number and default Dhaka address to complete your profile for faster booking.</span>
+          <button type="button" class="btn btn-primary btn-sm" id="dashCompleteProfileBtn">Complete profile</button>
+        </div>
+      ` : ""}
+
       <div class="stat-row">
         <div class="stat-card">
           <div class="stat-label">Saved vehicles</div>
@@ -729,6 +736,8 @@
     document.getElementById("dashBookDiagBtn").onclick = () => startBookingFlow({ bookingType: "diagnosis" });
     document.getElementById("dashDiagCardBtn").onclick = () => startBookingFlow({ bookingType: "diagnosis" });
     document.getElementById("dashManageVehiclesBtn").onclick = () => openPortal("vehicles");
+    const compProf = document.getElementById("dashCompleteProfileBtn");
+    if (compProf) compProf.onclick = () => openPortal("settings");
     const openAct = document.getElementById("dashOpenActiveBtn");
     if (openAct) openAct.onclick = () => openPortal("active");
     const rateBtn = document.getElementById("dashGoHistoryRateBtn");
