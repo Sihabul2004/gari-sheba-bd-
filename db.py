@@ -20,6 +20,31 @@ except ImportError:
     _pg_dict_row = None
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_local_env_files():
+    """Load .env.local and .env into os.environ without overriding explicit environment variables."""
+    for fname in (".env.local", ".env"):
+        fpath = os.path.join(BASE_DIR, fname)
+        if not os.path.isfile(fpath):
+            continue
+        try:
+            with open(fpath, "r", encoding="utf-8") as fh:
+                for raw_line in fh:
+                    line = raw_line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip('"').strip("'")
+                    if k and k not in os.environ:
+                        os.environ[k] = v
+        except OSError:
+            pass
+
+
+_load_local_env_files()
+
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
 UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "data.db")
