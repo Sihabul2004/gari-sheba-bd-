@@ -992,6 +992,16 @@ class AppHandler(SimpleHTTPRequestHandler):
             if not self._require_role({"workshop"}):
                 return
 
+        if path == "/robots.txt":
+            body = b"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /workshop\n"
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if path == "/api/health":
             return self.send_json({
                 "ok": True,

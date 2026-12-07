@@ -4,10 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MECH — Managed Car &amp; Motorcycle Repair in Dhaka</title>
+  <meta name="description" content="Book MECH-verified car and motorcycle workshops in Dhaka (Bashundhara R/A, 300ft, 100ft, Dhanmondi). Upfront estimates, written quotations, 4-digit OTP completion lock, and instant WhatsApp booking." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MECH — Managed Car &amp; Motorcycle Repair in Dhaka" />
+  <meta property="og:description" content="SOS roadside, in-home parking, or partner workshop bay service across Dhaka. Upfront pricing, written quote approval, and 4-digit OTP completion lock." />
+  <meta property="og:image" content="https://gari-sheba-bd.onrender.com/logo.jpg" />
+  <meta property="og:url" content="https://gari-sheba-bd.onrender.com/" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -81,48 +88,87 @@
     <!-- Hero Section -->
     <section class="hero-section">
       <div class="container hero-split">
-        <div>
-          <h1 class="hero-title">Transparent car and motorcycle repair across Dhaka</h1>
+        <div class="hero-copy">
+          <div class="hero-eyebrow">
+            <span class="live-dot"></span>
+            <span>Dhaka Managed Vehicle Care · 8:00 AM – 11:00 PM</span>
+          </div>
+          <h1 class="hero-title">Transparent car &amp; motorcycle repair <span class="hero-accent">across Dhaka</span></h1>
           <p class="hero-lead">
             Connect directly with MECH-verified partner workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi for SOS roadside, in-home, or workshop bay service. Select multiple issues or book a preliminary inspection before approving any repair cost.
           </p>
           <div class="hero-cta-row">
-            <button type="button" class="btn btn-primary btn-lg" id="heroBookSpecificBtn">Book a repair service</button>
+            <button type="button" class="btn btn-primary btn-lg btn-with-arrow" id="heroBookSpecificBtn">
+              <span>Book a repair service</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
             <button type="button" class="btn btn-secondary btn-lg" id="heroBookDiagnosisBtn">Not sure? Book inspection</button>
-            <button type="button" class="btn btn-whatsapp btn-lg" id="heroBookWhatsappBtn">Book via WhatsApp</button>
+            <button type="button" class="btn btn-whatsapp btn-lg btn-with-arrow" id="heroBookWhatsappBtn">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              <span>Book via WhatsApp</span>
+            </button>
           </div>
           <div class="hero-facts">
-            <div>
+            <div class="hero-fact-card">
+              <div class="hero-fact-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </div>
               <div class="hero-fact-val">1 Visit Fee</div>
               <div class="hero-fact-lbl">Charged once even for multiple issues</div>
             </div>
-            <div>
+            <div class="hero-fact-card">
+              <div class="hero-fact-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+              </div>
               <div class="hero-fact-val">Written Quotes</div>
               <div class="hero-fact-lbl">Approve parts &amp; labour before work</div>
             </div>
-            <div>
+            <div class="hero-fact-card">
+              <div class="hero-fact-icon" aria-hidden="true">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
               <div class="hero-fact-val">4-Digit OTP</div>
               <div class="hero-fact-lbl">Required with after-photo to close</div>
             </div>
           </div>
         </div>
 
-        <!-- Live Promotions & Ads Panel (Admin-managed via /api/ads) -->
+        <!-- Live Promotions & Dispatch Instrument Panel (Admin-managed via /api/ads) -->
         <div class="hero-ads-panel" id="heroAdsPanel" aria-label="MECH promotions and announcements">
+          <div class="hero-ads-accent-rail" aria-hidden="true"></div>
           <div>
             <div class="hero-ads-top">
               <span class="badge badge-copper" id="heroAdBadge">MECH OFFERS</span>
-              <span class="mono" style="font-size:12px;color:#94a3b8;" id="heroAdCounter">1 / 1</span>
+              <span class="mono hero-ads-counter" id="heroAdCounter">1 / 1</span>
             </div>
             <h2 class="hero-ads-title" id="heroAdTitle">Dhaka Car &amp; Motorcycle Dispatch — 8:00 AM to 11:00 PM</h2>
             <p class="hero-ads-sub" id="heroAdSubtitle">Verified partner workshops across Bashundhara R/A, 300ft, 100ft, and Dhanmondi with upfront estimates and 4-digit OTP completion lock.</p>
           </div>
-          <div class="hero-ads-footer">
-            <button type="button" class="btn btn-primary btn-sm" id="heroAdCtaBtn">Book Now</button>
-            <div class="hero-ads-nav">
-              <button type="button" class="ads-arrow-btn" id="heroAdPrevBtn" aria-label="Previous offer">‹</button>
-              <div id="heroAdDots" style="display:inline-flex;align-items:center;gap:6px;margin:0 4px;"></div>
-              <button type="button" class="ads-arrow-btn" id="heroAdNextBtn" aria-label="Next offer">›</button>
+          <div>
+            <div class="hero-telemetry-strip">
+              <div class="telemetry-cell">
+                <span class="telemetry-val mono">4 Zones</span>
+                <span class="telemetry-lbl">Dhaka Coverage</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-val mono">35–55m</span>
+                <span class="telemetry-lbl">Avg SOS Dispatch</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-val mono">৳0 Hidden</span>
+                <span class="telemetry-lbl">Quote Consent</span>
+              </div>
+            </div>
+            <div class="hero-ads-footer">
+              <button type="button" class="btn btn-primary btn-sm btn-with-arrow" id="heroAdCtaBtn">
+                <span>Book Now</span>
+                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+              <div class="hero-ads-nav">
+                <button type="button" class="ads-arrow-btn" id="heroAdPrevBtn" aria-label="Previous offer">‹</button>
+                <div id="heroAdDots" style="display:inline-flex;align-items:center;gap:6px;margin:0 4px;"></div>
+                <button type="button" class="ads-arrow-btn" id="heroAdNextBtn" aria-label="Next offer">›</button>
+              </div>
             </div>
           </div>
         </div>
@@ -132,46 +178,65 @@
     <!-- Service Modes (SOS / Home / Workshop) -->
     <section class="section section-alt">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head reveal">
           <div>
+            <span class="section-kicker">Dispatch Channels</span>
             <h2 class="section-title">Three ways to service your vehicle</h2>
             <p class="section-desc">Every request is handled by an authorised MECH partner workshop within 25 km that matches your vehicle type and required repair capability.</p>
           </div>
         </div>
         <div class="grid-3">
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <span class="badge badge-red">SOS / Roadside</span>
-              <span class="mono" style="font-size:12.5px;color:var(--muted);">Car ৳600 · Bike ৳350 visit</span>
+          <div class="card mode-card reveal">
+            <div class="mode-card-top">
+              <div class="mode-icon mode-icon-red" aria-hidden="true">
+                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              </div>
+              <span class="mono mode-fee">Car ৳600 · Bike ৳350 visit</span>
             </div>
+            <span class="badge badge-red" style="margin-bottom:10px;">SOS / Roadside</span>
             <h3 class="card-title">Roadside Breakdown Dispatch</h3>
             <p class="card-sub">Stranded with a dead battery, flat tire, snapped clutch cable, or overheating engine? Nearest capable workshop dispatches immediately.</p>
-            <div style="margin-top:16px;">
-              <button type="button" class="btn btn-secondary btn-sm mode-jump-btn" data-mode="roadside">Book SOS assistance</button>
+            <div style="margin-top:18px;">
+              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="roadside">
+                <span>Book SOS assistance</span>
+                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
 
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <span class="badge badge-copper">In-Home Parking</span>
-              <span class="mono" style="font-size:12.5px;color:var(--muted);">Car ৳400 · Bike ৳250 visit</span>
+          <div class="card mode-card reveal">
+            <div class="mode-card-top">
+              <div class="mode-icon mode-icon-copper" aria-hidden="true">
+                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+              </div>
+              <span class="mono mode-fee">Car ৳400 · Bike ৳250 visit</span>
             </div>
+            <span class="badge badge-copper" style="margin-bottom:10px;">In-Home Parking</span>
             <h3 class="card-title">At-Home Inspection &amp; Repair</h3>
             <p class="card-sub">Scheduled inspection, oil service, brake pad replacement, electrical troubleshooting, and OBD scanning right in your residential garage.</p>
-            <div style="margin-top:16px;">
-              <button type="button" class="btn btn-secondary btn-sm mode-jump-btn" data-mode="home">Book home service</button>
+            <div style="margin-top:18px;">
+              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="home">
+                <span>Book home service</span>
+                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
 
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <span class="badge badge-green">In-Workshop Bay</span>
-              <span class="mono" style="font-size:12.5px;color:var(--teal);">৳0 visit fee</span>
+          <div class="card mode-card reveal">
+            <div class="mode-card-top">
+              <div class="mode-icon mode-icon-green" aria-hidden="true">
+                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+              </div>
+              <span class="mono mode-fee" style="color:var(--teal);font-weight:600;">৳0 visit fee</span>
             </div>
+            <span class="badge badge-green" style="margin-bottom:10px;">In-Workshop Bay</span>
             <h3 class="card-title">Priority Partner Workshop Bay</h3>
             <p class="card-sub">Bring your car or motorcycle directly to a verified MECH partner bay for lift inspection, AC work, suspension, or master tune-up with zero visit fee.</p>
-            <div style="margin-top:16px;">
-              <button type="button" class="btn btn-secondary btn-sm mode-jump-btn" data-mode="in_workshop">Reserve workshop bay</button>
+            <div style="margin-top:18px;">
+              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="in_workshop">
+                <span>Reserve workshop bay</span>
+                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
         </div>
@@ -191,7 +256,10 @@
             </p>
           </div>
           <div style="flex-shrink:0;">
-            <button type="button" class="btn btn-primary btn-lg" id="bannerBookDiagnosisBtn">Book vehicle inspection</button>
+            <button type="button" class="btn btn-primary btn-lg btn-with-arrow" id="bannerBookDiagnosisBtn">
+              <span>Book vehicle inspection</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -227,23 +295,23 @@
           </div>
         </div>
         <div class="grid-4">
-          <div class="card">
-            <div class="mono" style="font-size:13px;color:var(--mech-copper);font-weight:600;margin-bottom:8px;">Step 01</div>
+          <div class="card step-card reveal">
+            <div class="step-num-pill mono">01</div>
             <h3 class="card-title">Multi-Issue or Diagnosis Booking</h3>
             <p class="card-sub">Choose saved or manual vehicle details, pick one or more problems (visit fee charged once), or book a preliminary diagnosis.</p>
           </div>
-          <div class="card">
-            <div class="mono" style="font-size:13px;color:var(--mech-copper);font-weight:600;margin-bottom:8px;">Step 02</div>
+          <div class="card step-card reveal">
+            <div class="step-num-pill mono">02</div>
             <h3 class="card-title">Written Quotation Consent</h3>
             <p class="card-sub">After inspection, any parts, labour, or second-visit cost is itemized in a versioned quote. No extra repair starts without your approval.</p>
           </div>
-          <div class="card">
-            <div class="mono" style="font-size:13px;color:var(--mech-copper);font-weight:600;margin-bottom:8px;">Step 03</div>
+          <div class="card step-card reveal">
+            <div class="step-num-pill mono">03</div>
             <h3 class="card-title">Fair Second-Visit Rules</h3>
             <p class="card-sub">Never charged a duplicate diagnosis fee. If a second trip happens due to workshop oversight, additional transport is strictly ৳0.</p>
           </div>
-          <div class="card">
-            <div class="mono" style="font-size:13px;color:var(--mech-copper);font-weight:600;margin-bottom:8px;">Step 04</div>
+          <div class="card step-card reveal">
+            <div class="step-num-pill mono">04</div>
             <h3 class="card-title">OTP Lock &amp; Workmanship Warranty</h3>
             <p class="card-sub">Workshop uploads after-service photos and verifies your 4-digit OTP to mark repair completed, unlocking payment and written warranty.</p>
           </div>
@@ -261,23 +329,35 @@
           </div>
         </div>
         <div class="grid-4">
-          <div class="card">
-            <span class="badge badge-steel" style="margin-bottom:10px;">Active Zone</span>
+          <div class="card area-card reveal">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
             <h3 class="card-title">Bashundhara R/A</h3>
             <p class="card-sub">All residential blocks (A–N), Evercare gate corridor, and apartment basement parking service.</p>
           </div>
-          <div class="card">
-            <span class="badge badge-steel" style="margin-bottom:10px;">Active Zone</span>
+          <div class="card area-card reveal">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
             <h3 class="card-title">300 Feet Corridor</h3>
             <p class="card-sub">Purbachal Express Highway roadside rescue, Kuril flyover approach, and surrounding sectors.</p>
           </div>
-          <div class="card">
-            <span class="badge badge-steel" style="margin-bottom:10px;">Active Zone</span>
+          <div class="card area-card reveal">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
             <h3 class="card-title">100 Feet Corridor</h3>
             <p class="card-sub">Madani Avenue, Vatara, Notun Bazar, and adjacent residential &amp; commuter routes.</p>
           </div>
-          <div class="card">
-            <span class="badge badge-steel" style="margin-bottom:10px;">Active Zone</span>
+          <div class="card area-card reveal">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
             <h3 class="card-title">Dhanmondi</h3>
             <p class="card-sub">Roads 1–32, Satmasjid Road, Jigatola, Kalabagan, and residential garage dispatch.</p>
           </div>

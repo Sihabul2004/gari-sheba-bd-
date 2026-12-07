@@ -2867,8 +2867,40 @@
     }
   }
 
+  function initUiCraft() {
+    const navbarEl = document.querySelector(".navbar");
+    if (navbarEl) {
+      const onScroll = () => navbarEl.classList.toggle("scrolled", window.scrollY > 12);
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+    }
+    const revealEls = Array.from(document.querySelectorAll(".reveal"));
+    if (revealEls.length) {
+      if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("is-visible");
+                io.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+        );
+        revealEls.forEach((el, idx) => {
+          el.style.transitionDelay = `${(idx % 4) * 55}ms`;
+          io.observe(el);
+        });
+      } else {
+        revealEls.forEach((el) => el.classList.add("is-visible"));
+      }
+    }
+  }
+
   async function init() {
     bindGlobalEvents();
+    initUiCraft();
     await Promise.all([loadCatalogAndAds(), loadPublicReviews(), loadMe()]);
 
     // Restore wizard draft if returning from /login?next=/?resume_booking=1
