@@ -5,10 +5,12 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import secrets
 import sqlite3
 import tempfile
+import time
 import zipfile
 from datetime import datetime, timedelta
 
@@ -24,6 +26,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def _load_local_env_files():
     """Load .env.local and .env into os.environ without overriding explicit environment variables."""
+    if os.environ.get("MECH_SKIP_DOTENV") == "1":
+        return
     for fname in (".env.local", ".env"):
         fpath = os.path.join(BASE_DIR, fname)
         if not os.path.isfile(fpath):
@@ -487,22 +491,69 @@ class _PgConnWrapper:
         self._conn.close()
 
 
+_PG_POOL = queue.LifoQueue(maxsize=8)
+_PG_POOL_MAX_IDLE_SEC = 180.0
+
+
+def _open_pg_raw_conn():
+    pg_url = DATABASE_URL
+    if pg_url.startswith("postgres://"):
+        pg_url = "postgresql://" + pg_url[len("postgres://"):]
+    return psycopg.connect(pg_url, connect_timeout=15)
+
+
+def _acquire_pg_raw_conn():
+    now = time.monotonic()
+    while True:
+        try:
+            raw, returned_at = _PG_POOL.get_nowait()
+        except queue.Empty:
+            return _open_pg_raw_conn()
+        if raw.closed or (now - returned_at) > _PG_POOL_MAX_IDLE_SEC:
+            try:
+                raw.close()
+            except Exception:
+                pass
+            continue
+        return raw
+
+
+def _release_pg_raw_conn(raw, broken=False):
+    if broken or raw is None or raw.closed:
+        try:
+            if raw is not None:
+                raw.close()
+        except Exception:
+            pass
+        return
+    try:
+        _PG_POOL.put_nowait((raw, time.monotonic()))
+    except queue.Full:
+        try:
+            raw.close()
+        except Exception:
+            pass
+
+
 @contextlib.contextmanager
 def get_conn():
     if USE_POSTGRES:
-        pg_url = DATABASE_URL
-        if pg_url.startswith("postgres://"):
-            pg_url = "postgresql://" + pg_url[len("postgres://"):]
-        raw = psycopg.connect(pg_url, connect_timeout=15)
+        raw = _acquire_pg_raw_conn()
         conn = _PgConnWrapper(raw)
+        broken = False
         try:
             yield conn
             conn.commit()
-        except Exception:
-            conn.rollback()
+        except Exception as exc:
+            broken = isinstance(exc, (psycopg.OperationalError, psycopg.InterfaceError)) or raw.closed
+            if not broken:
+                try:
+                    conn.rollback()
+                except Exception:
+                    broken = True
             raise
         finally:
-            conn.close()
+            _release_pg_raw_conn(raw, broken=broken)
         return
 
     conn = sqlite3.connect(DB_PATH, timeout=15)
@@ -1148,8 +1199,16 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_hist_booking ON booking_status_history(booking_id);
             CREATE INDEX IF NOT EXISTS idx_photos_booking ON work_photos(booking_id);
             CREATE INDEX IF NOT EXISTS idx_memsub_user ON membership_subscriptions(user_id);
+            CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings(customer_phone);
+            CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
+            CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_commpay_shop ON workshop_commission_payments(shop_id);
             """
         )
+
+        # Clean up expired sessions & used/expired reset codes on startup
+        conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now_iso(),))
+        conn.execute("DELETE FROM password_reset_codes WHERE used = 1 OR expires_at < ?", (now_iso(),))
 
         # Enforce 3-Portal Architecture: disable any legacy technician logins & sessions
         conn.execute("DELETE FROM sessions WHERE role NOT IN ('customer', 'workshop', 'admin')")

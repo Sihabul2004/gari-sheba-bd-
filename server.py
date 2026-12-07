@@ -126,6 +126,41 @@ class RateLimiter:
 
 RATE_LIMITER = RateLimiter()
 
+# Thread-safe in-memory session cache (TTL 30s) to eliminate duplicate DB round-trips per request
+_SESSION_CACHE = {}
+_SESSION_CACHE_LOCK = threading.Lock()
+_SESSION_CACHE_TTL = 30.0
+
+
+def _cache_session_set(token, sess_dict):
+    with _SESSION_CACHE_LOCK:
+        if len(_SESSION_CACHE) > 2000:
+            _SESSION_CACHE.clear()
+        _SESSION_CACHE[token] = (dict(sess_dict), time.monotonic())
+
+
+def _cache_session_get(token):
+    now = time.monotonic()
+    with _SESSION_CACHE_LOCK:
+        entry = _SESSION_CACHE.get(token)
+        if not entry:
+            return None
+        sess_dict, ts = entry
+        if (now - ts) > _SESSION_CACHE_TTL:
+            _SESSION_CACHE.pop(token, None)
+            return None
+        return dict(sess_dict)
+
+
+def _cache_session_del(token=None, user_id=None):
+    with _SESSION_CACHE_LOCK:
+        if token is not None:
+            _SESSION_CACHE.pop(token, None)
+        if user_id is not None:
+            stale = [k for k, (v, _) in _SESSION_CACHE.items() if v.get("user_id") == user_id]
+            for k in stale:
+                _SESSION_CACHE.pop(k, None)
+
 VALID_ZONES = {"bashundhara", "300ft", "100ft", "dhanmondi"}
 VALID_MODES = {"home", "roadside", "in_workshop"}
 VALID_VEHICLES = {"car", "bike"}
@@ -728,29 +763,49 @@ class AppHandler(SimpleHTTPRequestHandler):
                 break
         if not token:
             return None
+        cached = _cache_session_get(token)
+        if cached is not None:
+            if cached.get("expires_at", "") >= now_iso() and cached.get("role") in VALID_ROLES:
+                return cached
+            _cache_session_del(token=token)
         with get_conn() as conn:
             row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
             if not row:
                 return None
             if row["expires_at"] < now_iso() or row["role"] not in VALID_ROLES:
                 conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                _cache_session_del(token=token)
                 return None
-            return dict(row)
+            sess_dict = dict(row)
+            _cache_session_set(token, sess_dict)
+            return sess_dict
 
     def _create_session(self, role, user_id=None, shop_id=None, username="", conn=None):
         token = secrets.token_hex(32)
         csrf_token = secrets.token_hex(24)
         exp = (datetime.now() + timedelta(days=7)).isoformat(timespec="seconds")
+        created_at = now_iso()
         sql = """
             INSERT INTO sessions (token, user_id, role, shop_id, technician_id, username, csrf_token, expires_at, created_at)
             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)
         """
-        params = (token, user_id, role, shop_id, username, csrf_token, exp, now_iso())
+        params = (token, user_id, role, shop_id, username, csrf_token, exp, created_at)
         if conn is not None:
             conn.execute(sql, params)
         else:
             with get_conn() as c:
                 c.execute(sql, params)
+        _cache_session_set(token, {
+            "token": token,
+            "user_id": user_id,
+            "role": role,
+            "shop_id": shop_id,
+            "technician_id": None,
+            "username": username,
+            "csrf_token": csrf_token,
+            "expires_at": exp,
+            "created_at": created_at,
+        })
         return token, csrf_token
 
     def _clear_session(self):
@@ -759,6 +814,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             part = part.strip()
             if part.startswith("gc_session="):
                 token = part[len("gc_session="):]
+                _cache_session_del(token=token)
                 with get_conn() as conn:
                     conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
 
@@ -1372,6 +1428,113 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "whatsapp_business_phone": get_whatsapp_business_phone(conn),
                 })
 
+        if path == "/api/admin/bootstrap":
+            with get_conn() as conn:
+                plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+                visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+                diag_config = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
+                g_cid = get_google_client_id(conn)
+                wa_biz = get_whatsapp_business_phone(conn)
+
+                booking_rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
+                bookings_list = [serialize_booking(conn, r, viewer_role="admin", include_details=True) for r in booking_rows]
+                shops_rows = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
+                shops_list = [sanitize_shop(r) for r in shops_rows]
+                users_list = [sanitize_user(u) for u in conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()]
+                services_list = [dict(r) for r in conn.execute("SELECT * FROM service_catalog ORDER BY display_order ASC, id ASC").fetchall()]
+                pays = [dict(r) for r in conn.execute("SELECT p.*, b.booking_code, b.customer_name FROM payments p JOIN bookings b ON b.id = p.booking_id ORDER BY p.id DESC").fetchall()]
+                refs = [dict(r) for r in conn.execute("SELECT rf.*, b.booking_code FROM refunds rf JOIN bookings b ON b.id = rf.booking_id ORDER BY rf.id DESC").fetchall()]
+                mem_subs = [dict(r) for r in conn.execute("SELECT ms.*, u.name AS customer_name, u.phone AS customer_phone, u.email AS customer_email, u.username FROM membership_subscriptions ms JOIN users u ON u.id = ms.user_id ORDER BY ms.id DESC").fetchall()]
+                settlements = [dict(r) for r in conn.execute("SELECT ws.*, b.booking_code, b.customer_name, b.zone, ps.shop_name, ps.payout_account FROM workshop_settlements ws JOIN bookings b ON b.id = ws.booking_id JOIN partner_shops ps ON ps.id = ws.shop_id ORDER BY ws.id DESC").fetchall()]
+                complaints = [dict(r) for r in conn.execute("SELECT c.*, b.booking_code, b.customer_name, b.customer_phone FROM complaints c JOIN bookings b ON b.id = c.booking_id ORDER BY c.id DESC").fetchall()]
+                warranty_claims = [dict(r) for r in conn.execute("SELECT w.*, b.booking_code, b.customer_name, b.warranty_expires_at FROM warranty_claims w JOIN bookings b ON b.id = w.booking_id ORDER BY w.id DESC").fetchall()]
+                vouchers = [dict(r) for r in conn.execute("SELECT * FROM vouchers ORDER BY id DESC").fetchall()]
+                ads = [dict(r) for r in conn.execute("SELECT * FROM ads ORDER BY id DESC").fetchall()]
+                audits = [dict(a) for a in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
+
+                # Bulk commission ledger (zero N+1 queries)
+                comm_paid_by_shop = {}
+                for row in conn.execute("SELECT shop_id, COALESCE(SUM(amount), 0) AS total_paid FROM workshop_commission_payments GROUP BY shop_id").fetchall():
+                    comm_paid_by_shop[row["shop_id"]] = int(row["total_paid"] or 0)
+                paid_by_shop = {}
+                for pb in booking_rows:
+                    if pb["payment_status"] == "PAID" and pb["assigned_shop_id"]:
+                        paid_by_shop.setdefault(pb["assigned_shop_id"], []).append(pb)
+                ledger = []
+                for sh in shops_rows:
+                    rate = int(sh["commission_rate_pct"] if sh["commission_rate_pct"] is not None else 10)
+                    s_paid = paid_by_shop.get(sh["id"], [])
+                    gross_paid = 0
+                    comm_owed = 0
+                    for pb in s_paid:
+                        b_total = max(
+                            0,
+                            int(pb["visit_fee"] or 0) + int(pb["diagnosis_fee"] or 0) + int(pb["additional_visit_fee"] or 0)
+                            + int(pb["parts_cost"] or 0) + int(pb["labor_cost"] or 0) + int(pb["inspection_charge"] or 0)
+                            + int(pb["other_charges"] or 0) - int(pb["membership_discount"] or 0) - int(pb["voucher_discount"] or 0),
+                        )
+                        gross_paid += b_total
+                        c_val = int(pb["platform_commission"] or 0)
+                        if c_val <= 0 and b_total > 0:
+                            c_val = int(round(b_total * rate / 100.0))
+                        comm_owed += c_val
+                    comm_paid = comm_paid_by_shop.get(sh["id"], 0)
+                    ledger.append({
+                        "shop_id": sh["id"],
+                        "shop_name": sh["shop_name"],
+                        "owner_name": sh["owner_name"],
+                        "phone": sh["phone"],
+                        "zone": sh["zone"],
+                        "commission_rate_pct": rate,
+                        "commission_paused": bool(sh["commission_paused"]),
+                        "is_suspended": bool(sh["is_suspended"]),
+                        "paid_jobs_count": len(s_paid),
+                        "gross_paid": gross_paid,
+                        "commission_owed": comm_owed,
+                        "commission_paid": comm_paid,
+                        "balance_due": max(0, comm_owed - comm_paid),
+                    })
+                recent_comm_payments = [dict(r) for r in conn.execute("SELECT wcp.*, ps.shop_name FROM workshop_commission_payments wcp JOIN partner_shops ps ON ps.id = wcp.shop_id ORDER BY wcp.id DESC LIMIT 40").fetchall()]
+
+                analytics = {
+                    "total_bookings": len(booking_rows),
+                    "whatsapp_bookings": sum(1 for b in booking_rows if b["booking_source"] in ("WHATSAPP", "WHATSAPP_ADMIN")),
+                    "completed": sum(1 for b in booking_rows if b["status"] == "COMPLETED"),
+                    "active_open": sum(1 for b in booking_rows if b["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED")),
+                    "open_complaints": sum(1 for c in complaints if c["status"] in ("OPEN", "INVESTIGATING")),
+                    "pending_payments": sum(1 for p in pays if p["status"] == "PAYMENT_VERIFICATION_PENDING"),
+                    "verified_revenue": sum(int(p["amount"] or 0) for p in pays if p["status"] == "PAID"),
+                    "pending_settlements": sum(int(st["net_shop_payout"] or 0) for st in settlements if st["status"] == "PENDING"),
+                    "db_engine": DB_ENGINE,
+                    "ephemeral_storage": IS_EPHEMERAL_ENV and not USE_POSTGRES,
+                    "whatsapp_business_phone": wa_biz,
+                    "audit_logs": audits,
+                }
+                return self.send_json({
+                    "csrf_token": sess["csrf_token"],
+                    "membership_plans": plans,
+                    "analytics": analytics,
+                    "bookings": bookings_list,
+                    "shops": shops_list,
+                    "all_capabilities": ALL_WORKSHOP_CAPABILITIES,
+                    "users": users_list,
+                    "services": services_list,
+                    "visit_fees": visit_fees,
+                    "diagnosis_config": diag_config,
+                    "payments": pays,
+                    "refunds": refs,
+                    "membership_subscriptions": mem_subs,
+                    "google_client_id": g_cid,
+                    "whatsapp_business_phone": wa_biz,
+                    "settlements": settlements,
+                    "commission_ledger": ledger,
+                    "commission_payments": recent_comm_payments,
+                    "complaints": complaints,
+                    "warranty_claims": warranty_claims,
+                    "vouchers": vouchers,
+                    "ads": ads,
+                })
+
         if path == "/api/admin/commission-ledger":
             with get_conn() as conn:
                 shops = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
@@ -1727,6 +1890,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), matched["user_id"]))
                 conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (matched["id"],))
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (matched["user_id"],))
+                _cache_session_del(user_id=matched["user_id"])
                 log_audit(conn, matched["user_id"], "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", matched["user_id"], "Password reset via one-time code")
                 return self.send_json({"ok": True, "message": "Password updated successfully. You can now sign in with your new password."})
 

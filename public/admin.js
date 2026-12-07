@@ -1849,46 +1849,32 @@
     };
   }
 
-  // ── Load All Admin Data ──────────────────────────────────────────────────
+  // ── Load All Admin Data (Single Pooled Bootstrap Call — 13x Fewer Round-Trips) ──
   async function loadAllAdminData() {
-    const [meRes, anRes, bRes, shRes, uRes, catRes, payRes, setRes, commRes, compRes, wcRes, vRes, adRes] = await Promise.all([
-      api("/api/me"),
-      api("/api/admin/analytics"),
-      api("/api/bookings"),
-      api("/api/shops"),
-      api("/api/admin/users"),
-      api("/api/admin/catalog"),
-      api("/api/admin/payments"),
-      api("/api/admin/settlements"),
-      api("/api/admin/commission-ledger"),
-      api("/api/admin/complaints"),
-      api("/api/admin/warranty-claims"),
-      api("/api/admin/vouchers"),
-      api("/api/ads?all=1"),
-    ]);
+    const data = await api("/api/admin/bootstrap");
 
-    state.csrfToken = meRes.csrf_token || state.csrfToken;
-    state.membershipPlans = meRes.membership_plans || {};
-    state.analytics = anRes;
-    state.bookings = bRes.bookings || [];
-    state.shops = shRes.shops || [];
-    state.allCapabilities = shRes.all_capabilities || catRes.workshop_capabilities || [];
-    state.users = uRes.users || [];
-    state.catalog = catRes.services || [];
-    state.visitFees = catRes.visit_fees || {};
-    state.diagnosisConfig = catRes.diagnosis_config || {};
-    state.payments = payRes.payments || [];
-    state.refunds = payRes.refunds || [];
-    state.membershipSubs = payRes.membership_subscriptions || [];
-    state.googleClientId = payRes.google_client_id || "";
-    state.whatsappBusinessPhone = payRes.whatsapp_business_phone || anRes.whatsapp_business_phone || "01700000000";
-    state.settlements = setRes.settlements || [];
-    state.commissionLedger = commRes.ledger || [];
-    state.commissionPayments = commRes.commission_payments || [];
-    state.complaints = compRes.complaints || [];
-    state.warrantyClaims = wcRes.claims || [];
-    state.vouchers = vRes.vouchers || [];
-    state.ads = adRes.ads || [];
+    state.csrfToken = data.csrf_token || state.csrfToken;
+    state.membershipPlans = data.membership_plans || {};
+    state.analytics = data.analytics || {};
+    state.bookings = data.bookings || [];
+    state.shops = data.shops || [];
+    state.allCapabilities = data.all_capabilities || [];
+    state.users = data.users || [];
+    state.catalog = data.services || [];
+    state.visitFees = data.visit_fees || {};
+    state.diagnosisConfig = data.diagnosis_config || {};
+    state.payments = data.payments || [];
+    state.refunds = data.refunds || [];
+    state.membershipSubs = data.membership_subscriptions || [];
+    state.googleClientId = data.google_client_id || "";
+    state.whatsappBusinessPhone = data.whatsapp_business_phone || "01700000000";
+    state.settlements = data.settlements || [];
+    state.commissionLedger = data.commission_ledger || [];
+    state.commissionPayments = data.commission_payments || [];
+    state.complaints = data.complaints || [];
+    state.warrantyClaims = data.warranty_claims || [];
+    state.vouchers = data.vouchers || [];
+    state.ads = data.ads || [];
   }
 
   async function init() {
