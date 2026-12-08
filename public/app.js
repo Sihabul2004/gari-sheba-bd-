@@ -474,20 +474,23 @@
     grid.innerHTML = filtered
       .map(
         (s) => `
-      <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+      <article class="card catalog-card" style="display:flex;flex-direction:column;justify-content:space-between;">
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-            <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${s.vehicle === "car" ? "Car" : "Motorcycle"}</span>
-            <span class="mono" style="font-size:15px;font-weight:600;color:var(--ink);">Est. ${bdt(s.price)}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+            <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${s.vehicle === "car" ? "Car Service" : "Motorcycle"}</span>
+            <span class="catalog-price-pill">Est. ${bdt(s.price)}</span>
           </div>
-          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(s.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid var(--border);" />` : ""}
-          <h3 class="card-title" style="font-size:15.5px;">${esc(s.title)}</h3>
-          <div class="bn-text" style="font-size:13px;color:var(--mech-steel);margin-top:2px;">${esc(s.title_bn || "")}</div>
+          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(s.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:12px;border:1px solid var(--border);" />` : ""}
+          <h3 class="card-title" style="font-size:16px;">${esc(s.title)}</h3>
+          <div class="bn-text" style="font-size:13.5px;color:var(--mech-steel);margin-top:3px;">${esc(s.title_bn || "")}</div>
           <p class="card-sub" style="margin-top:8px;">${esc(s.description)}</p>
         </div>
-        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span style="font-size:12px;color:var(--muted);">${Number(s.warranty_days || 3)}-day warranty</span>
-          <button type="button" class="btn btn-secondary btn-sm pub-select-svc" data-id="${esc(s.id)}">Select for booking</button>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <span class="badge badge-green" style="font-size:11.5px;">${Number(s.warranty_days || 3)}-day warranty</span>
+          <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow pub-select-svc" data-id="${esc(s.id)}">
+            <span>Book Now</span>
+            <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
         </div>
       </article>
     `
@@ -2830,6 +2833,29 @@
       btn.addEventListener("click", () => startBookingFlow({ bookingType: "specific_issues", serviceMode: btn.dataset.mode }));
     });
 
+    document.querySelectorAll(".zone-jump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.wizard.zone = btn.dataset.zone || "bashundhara";
+        startBookingFlow({ bookingType: "specific_issues" });
+      });
+    });
+
+    document.querySelectorAll(".faq-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = btn.closest(".faq-item");
+        if (!item) return;
+        const willOpen = !item.classList.contains("open");
+        document.querySelectorAll(".faq-item.open").forEach((other) => {
+          other.classList.remove("open");
+          other.querySelector(".faq-trigger")?.setAttribute("aria-expanded", "false");
+        });
+        if (willOpen) {
+          item.classList.add("open");
+          btn.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+
     document.querySelectorAll(".pub-veh-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.publicVehFilter = btn.dataset.veh;
@@ -2895,6 +2921,25 @@
       } else {
         revealEls.forEach((el) => el.classList.add("is-visible"));
       }
+    }
+    // 3D Perspective Mouse-Tilt & Cursor Specular Glare (desktop pointers, reduced-motion safe)
+    if (window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.querySelectorAll("[data-tilt-3d]").forEach((el) => {
+        const maxTilt = el.classList.contains("hero-stage-3d") ? 6 : 5;
+        el.addEventListener("mousemove", (e) => {
+          const rect = el.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / rect.width;
+          const y = (e.clientY - rect.top) / rect.height;
+          const rotY = (x - 0.5) * (maxTilt * 2);
+          const rotX = (0.5 - y) * (maxTilt * 2);
+          el.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-4px)`;
+          el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+          el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+        });
+        el.addEventListener("mouseleave", () => {
+          el.style.transform = "";
+        });
+      });
     }
   }
 

@@ -85,45 +85,49 @@
   <!-- PUBLIC HOMEPAGE VIEW -->
   <div id="publicHomeWrap">
 
-    <!-- Hero Section -->
-    <section class="hero-section">
+    <!-- Hero Section (Dark Automotive Studio + 3D Interactive Tilt Stage) -->
+    <section class="hero-section hero-dark">
+      <div class="hero-ambient-glow" aria-hidden="true"></div>
       <div class="container hero-split">
         <div class="hero-copy">
-          <div class="hero-eyebrow">
-            <span class="live-dot"></span>
-            <span>Dhaka Managed Vehicle Care · 8:00 AM – 11:00 PM</span>
+          <div class="hero-eyebrow hero-eyebrow-dark">
+            <span class="live-dot live-dot-pulse"></span>
+            <span>LIVE IN DHAKA · 8:00 AM – 11:00 PM DAILY</span>
           </div>
           <h1 class="hero-title">Transparent car &amp; motorcycle repair <span class="hero-accent">across Dhaka</span></h1>
           <p class="hero-lead">
             Connect directly with MECH-verified partner workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi for SOS roadside, in-home, or workshop bay service. Select multiple issues or book a preliminary inspection before approving any repair cost.
           </p>
           <div class="hero-cta-row">
-            <button type="button" class="btn btn-primary btn-lg btn-with-arrow" id="heroBookSpecificBtn">
-              <span>Book a repair service</span>
+            <button type="button" class="btn btn-primary btn-3d btn-lg btn-with-arrow" id="heroBookSpecificBtn">
+              <span>Book a Repair Service</span>
               <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
-            <button type="button" class="btn btn-secondary btn-lg" id="heroBookDiagnosisBtn">Not sure? Book inspection</button>
-            <button type="button" class="btn btn-whatsapp btn-lg btn-with-arrow" id="heroBookWhatsappBtn">
+            <button type="button" class="btn btn-glass btn-lg" id="heroBookDiagnosisBtn">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <span>Book Inspection</span>
+            </button>
+            <button type="button" class="btn btn-whatsapp btn-3d btn-lg btn-with-arrow" id="heroBookWhatsappBtn">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
               <span>Book via WhatsApp</span>
             </button>
           </div>
           <div class="hero-facts">
-            <div class="hero-fact-card">
+            <div class="hero-fact-card hero-fact-dark">
               <div class="hero-fact-icon" aria-hidden="true">
                 <svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
               </div>
               <div class="hero-fact-val">1 Visit Fee</div>
               <div class="hero-fact-lbl">Charged once even for multiple issues</div>
             </div>
-            <div class="hero-fact-card">
+            <div class="hero-fact-card hero-fact-dark">
               <div class="hero-fact-icon" aria-hidden="true">
                 <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
               </div>
               <div class="hero-fact-val">Written Quotes</div>
               <div class="hero-fact-lbl">Approve parts &amp; labour before work</div>
             </div>
-            <div class="hero-fact-card">
+            <div class="hero-fact-card hero-fact-dark">
               <div class="hero-fact-icon" aria-hidden="true">
                 <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </div>
@@ -133,41 +137,59 @@
           </div>
         </div>
 
-        <!-- Live Promotions & Dispatch Instrument Panel (Admin-managed via /api/ads) -->
-        <div class="hero-ads-panel" id="heroAdsPanel" aria-label="MECH promotions and announcements">
-          <div class="hero-ads-accent-rail" aria-hidden="true"></div>
-          <div>
-            <div class="hero-ads-top">
-              <span class="badge badge-copper" id="heroAdBadge">MECH OFFERS</span>
-              <span class="mono hero-ads-counter" id="heroAdCounter">1 / 1</span>
+        <!-- 3D Interactive Perspective-Tilting Dispatch & Promotions Stage -->
+        <div class="hero-stage-3d" data-tilt-3d>
+          <div class="hero-ads-panel" id="heroAdsPanel" aria-label="MECH promotions and announcements">
+            <div class="tilt-glare" aria-hidden="true"></div>
+            <div class="hero-ads-accent-rail" aria-hidden="true"></div>
+            <div>
+              <div class="hero-ads-top">
+                <span class="badge badge-copper-glow" id="heroAdBadge">MECH OFFERS</span>
+                <span class="mono hero-ads-counter" id="heroAdCounter">1 / 1</span>
+              </div>
+              <h2 class="hero-ads-title" id="heroAdTitle">Dhaka Car &amp; Motorcycle Dispatch — 8:00 AM to 11:00 PM</h2>
+              <p class="hero-ads-sub" id="heroAdSubtitle">Verified partner workshops across Bashundhara R/A, 300ft, 100ft, and Dhanmondi with upfront estimates and 4-digit OTP completion lock.</p>
             </div>
-            <h2 class="hero-ads-title" id="heroAdTitle">Dhaka Car &amp; Motorcycle Dispatch — 8:00 AM to 11:00 PM</h2>
-            <p class="hero-ads-sub" id="heroAdSubtitle">Verified partner workshops across Bashundhara R/A, 300ft, 100ft, and Dhanmondi with upfront estimates and 4-digit OTP completion lock.</p>
-          </div>
-          <div>
-            <div class="hero-telemetry-strip">
-              <div class="telemetry-cell">
-                <span class="telemetry-val mono">4 Zones</span>
-                <span class="telemetry-lbl">Dhaka Coverage</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="telemetry-val mono">35–55m</span>
-                <span class="telemetry-lbl">Avg SOS Dispatch</span>
-              </div>
-              <div class="telemetry-cell">
-                <span class="telemetry-val mono">৳0 Hidden</span>
-                <span class="telemetry-lbl">Quote Consent</span>
-              </div>
+
+            <!-- Crisp Precision Vector Automotive Telemetry Graphic -->
+            <div class="hero-blueprint-bar" aria-hidden="true">
+              <svg viewBox="0 0 420 58" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:52px;">
+                <path d="M18 42 H74 L92 22 C102 12 126 10 162 10 H242 C272 10 294 14 312 24 L350 28 C374 30 390 35 398 42 H406" stroke="rgba(255,255,255,0.28)" stroke-width="1.8" stroke-linecap="round"/>
+                <circle cx="116" cy="42" r="11" stroke="#E05A2B" stroke-width="2" fill="rgba(224,90,43,0.14)"/>
+                <circle cx="116" cy="42" r="4" fill="#E05A2B"/>
+                <circle cx="326" cy="42" r="11" stroke="#E05A2B" stroke-width="2" fill="rgba(224,90,43,0.14)"/>
+                <circle cx="326" cy="42" r="4" fill="#E05A2B"/>
+                <path d="M132 42 H310" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" stroke-dasharray="4 4"/>
+                <path d="M148 22 H260" stroke="#F59E0B" stroke-width="1.5" stroke-opacity="0.7" stroke-linecap="round"/>
+                <circle cx="204" cy="22" r="3" fill="#22C55E"/>
+              </svg>
             </div>
-            <div class="hero-ads-footer">
-              <button type="button" class="btn btn-primary btn-sm btn-with-arrow" id="heroAdCtaBtn">
-                <span>Book Now</span>
-                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-              <div class="hero-ads-nav">
-                <button type="button" class="ads-arrow-btn" id="heroAdPrevBtn" aria-label="Previous offer">‹</button>
-                <div id="heroAdDots" style="display:inline-flex;align-items:center;gap:6px;margin:0 4px;"></div>
-                <button type="button" class="ads-arrow-btn" id="heroAdNextBtn" aria-label="Next offer">›</button>
+
+            <div>
+              <div class="hero-telemetry-strip">
+                <div class="telemetry-cell">
+                  <span class="telemetry-val mono">4 Zones</span>
+                  <span class="telemetry-lbl">Dhaka Coverage</span>
+                </div>
+                <div class="telemetry-cell">
+                  <span class="telemetry-val mono">35–55m</span>
+                  <span class="telemetry-lbl">Avg SOS Dispatch</span>
+                </div>
+                <div class="telemetry-cell">
+                  <span class="telemetry-val mono">৳0 Hidden</span>
+                  <span class="telemetry-lbl">Quote Consent</span>
+                </div>
+              </div>
+              <div class="hero-ads-footer">
+                <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow" id="heroAdCtaBtn">
+                  <span>Book Now</span>
+                  <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </button>
+                <div class="hero-ads-nav">
+                  <button type="button" class="ads-arrow-btn" id="heroAdPrevBtn" aria-label="Previous offer">‹</button>
+                  <div id="heroAdDots" style="display:inline-flex;align-items:center;gap:6px;margin:0 4px;"></div>
+                  <button type="button" class="ads-arrow-btn" id="heroAdNextBtn" aria-label="Next offer">›</button>
+                </div>
               </div>
             </div>
           </div>
@@ -180,13 +202,14 @@
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <span class="section-kicker">Dispatch Channels</span>
+            <span class="section-kicker">DISPATCH CHANNELS</span>
             <h2 class="section-title">Three ways to service your vehicle</h2>
             <p class="section-desc">Every request is handled by an authorised MECH partner workshop within 25 km that matches your vehicle type and required repair capability.</p>
           </div>
         </div>
         <div class="grid-3">
-          <div class="card mode-card reveal">
+          <div class="card mode-card mode-card-sos reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div class="mode-card-top">
               <div class="mode-icon mode-icon-red" aria-hidden="true">
                 <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
@@ -196,15 +219,16 @@
             <span class="badge badge-red" style="margin-bottom:10px;">SOS / Roadside</span>
             <h3 class="card-title">Roadside Breakdown Dispatch</h3>
             <p class="card-sub">Stranded with a dead battery, flat tire, snapped clutch cable, or overheating engine? Nearest capable workshop dispatches immediately.</p>
-            <div style="margin-top:18px;">
-              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="roadside">
-                <span>Book SOS assistance</span>
+            <div style="margin-top:20px;">
+              <button type="button" class="btn btn-sos-solid btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="roadside">
+                <span>Book SOS Assistance</span>
                 <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
           </div>
 
-          <div class="card mode-card reveal">
+          <div class="card mode-card mode-card-home reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div class="mode-card-top">
               <div class="mode-icon mode-icon-copper" aria-hidden="true">
                 <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -214,27 +238,28 @@
             <span class="badge badge-copper" style="margin-bottom:10px;">In-Home Parking</span>
             <h3 class="card-title">At-Home Inspection &amp; Repair</h3>
             <p class="card-sub">Scheduled inspection, oil service, brake pad replacement, electrical troubleshooting, and OBD scanning right in your residential garage.</p>
-            <div style="margin-top:18px;">
-              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="home">
-                <span>Book home service</span>
+            <div style="margin-top:20px;">
+              <button type="button" class="btn btn-primary btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="home">
+                <span>Book Home Service</span>
                 <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
           </div>
 
-          <div class="card mode-card reveal">
+          <div class="card mode-card mode-card-bay reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div class="mode-card-top">
               <div class="mode-icon mode-icon-green" aria-hidden="true">
                 <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
               </div>
-              <span class="mono mode-fee" style="color:var(--teal);font-weight:600;">৳0 visit fee</span>
+              <span class="mono mode-fee" style="color:var(--teal);font-weight:700;">৳0 visit fee</span>
             </div>
             <span class="badge badge-green" style="margin-bottom:10px;">In-Workshop Bay</span>
             <h3 class="card-title">Priority Partner Workshop Bay</h3>
             <p class="card-sub">Bring your car or motorcycle directly to a verified MECH partner bay for lift inspection, AC work, suspension, or master tune-up with zero visit fee.</p>
-            <div style="margin-top:18px;">
-              <button type="button" class="btn btn-secondary btn-sm btn-with-arrow mode-jump-btn" data-mode="in_workshop">
-                <span>Reserve workshop bay</span>
+            <div style="margin-top:20px;">
+              <button type="button" class="btn btn-whatsapp btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="in_workshop">
+                <span>Reserve Workshop Bay</span>
                 <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
@@ -329,37 +354,57 @@
           </div>
         </div>
         <div class="grid-4">
-          <div class="card area-card reveal">
+          <div class="card area-card reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <span class="badge badge-steel"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> Active Zone</span>
               <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
             <h3 class="card-title">Bashundhara R/A</h3>
             <p class="card-sub">All residential blocks (A–N), Evercare gate corridor, and apartment basement parking service.</p>
+            <button type="button" class="btn btn-charcoal btn-sm btn-block btn-with-arrow zone-jump-btn" data-zone="bashundhara" style="margin-top:16px;">
+              <span>Book in Bashundhara</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </div>
-          <div class="card area-card reveal">
+          <div class="card area-card reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <span class="badge badge-steel"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> Active Zone</span>
               <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
             <h3 class="card-title">300 Feet Corridor</h3>
             <p class="card-sub">Purbachal Express Highway roadside rescue, Kuril flyover approach, and surrounding sectors.</p>
+            <button type="button" class="btn btn-charcoal btn-sm btn-block btn-with-arrow zone-jump-btn" data-zone="300ft" style="margin-top:16px;">
+              <span>Book on 300 Feet</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </div>
-          <div class="card area-card reveal">
+          <div class="card area-card reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <span class="badge badge-steel"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> Active Zone</span>
               <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
             <h3 class="card-title">100 Feet Corridor</h3>
             <p class="card-sub">Madani Avenue, Vatara, Notun Bazar, and adjacent residential &amp; commuter routes.</p>
+            <button type="button" class="btn btn-charcoal btn-sm btn-block btn-with-arrow zone-jump-btn" data-zone="100ft" style="margin-top:16px;">
+              <span>Book on 100 Feet</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </div>
-          <div class="card area-card reveal">
+          <div class="card area-card reveal" data-tilt-3d>
+            <div class="tilt-glare" aria-hidden="true"></div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-              <span class="badge badge-steel"><span class="live-dot" style="width:6px;height:6px;"></span> Active Zone</span>
+              <span class="badge badge-steel"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> Active Zone</span>
               <svg class="icon" style="color:var(--mech-copper);" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
             <h3 class="card-title">Dhanmondi</h3>
             <p class="card-sub">Roads 1–32, Satmasjid Road, Jigatola, Kalabagan, and residential garage dispatch.</p>
+            <button type="button" class="btn btn-charcoal btn-sm btn-block btn-with-arrow zone-jump-btn" data-zone="dhanmondi" style="margin-top:16px;">
+              <span>Book in Dhanmondi</span>
+              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -397,18 +442,27 @@
 
           <div class="card" id="faqSection">
             <h3 class="card-title">Frequently asked questions</h3>
-            <div style="margin-top:12px;display:flex;flex-direction:column;gap:12px;font-size:13.5px;">
-              <div>
-                <strong>If I select 3 problems on my vehicle, do I pay 3 visit fees?</strong>
-                <div style="color:var(--ink-secondary);margin-top:2px;">No. The initial visit fee is charged once per booking regardless of how many issues you select.</div>
+            <div class="faq-list">
+              <div class="faq-item open">
+                <button type="button" class="faq-trigger" aria-expanded="true">
+                  <span>If I select 3 problems on my vehicle, do I pay 3 visit fees?</span>
+                  <svg class="icon faq-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="faq-body">No. The initial visit fee is charged once per booking regardless of how many issues you select.</div>
               </div>
-              <div>
-                <strong>What if I decline repair after preliminary inspection?</strong>
-                <div style="color:var(--ink-secondary);margin-top:2px;">Your booking closes cleanly as Closed Without Repair and you pay only the upfront disclosed visit and inspection fee.</div>
+              <div class="faq-item">
+                <button type="button" class="faq-trigger" aria-expanded="false">
+                  <span>What if I decline repair after preliminary inspection?</span>
+                  <svg class="icon faq-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="faq-body">Your booking closes cleanly as Closed Without Repair and you pay only the upfront disclosed visit and inspection fee.</div>
               </div>
-              <div>
-                <strong>Can a workshop update my bill without asking me?</strong>
-                <div style="color:var(--ink-secondary);margin-top:2px;">Never. Workshop quotations remain pending until you explicitly review the itemized parts &amp; labour breakdown and approve.</div>
+              <div class="faq-item">
+                <button type="button" class="faq-trigger" aria-expanded="false">
+                  <span>Can a workshop update my bill without asking me?</span>
+                  <svg class="icon faq-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="faq-body">Never. Workshop quotations remain pending until you explicitly review the itemized parts &amp; labour breakdown and approve.</div>
               </div>
             </div>
           </div>
