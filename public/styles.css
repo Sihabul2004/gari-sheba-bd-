@@ -2523,3 +2523,29 @@ textarea:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 16px -6px rgba(24, 30, 36, 0.18);
 }
+
+/* ── Animated Skeleton Loaders (Instant Perceived Speed on Slow Connections) ── */
+@keyframes mechShimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #eceae4 25%, #f6f5f0 50%, #eceae4 75%);
+  background-size: 800px 100%;
+  animation: mechShimmer 1.35s ease-in-out infinite;
+  border-radius: 6px;
+}
+.skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skeleton-line { height: 13px; width: 100%; }
+.skeleton-line.short { width: 42%; }
+.skeleton-line.med { width: 72%; }
+.skeleton-line.title { height: 20px; width: 68%; }
+.skeleton-btn { height: 36px; width: 120px; border-radius: 8px; }

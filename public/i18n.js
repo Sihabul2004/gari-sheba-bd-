@@ -201,6 +201,33 @@
     "Warranty Claims": "ওয়ারেন্টি দাবি",
     "Complaints & Support": "অভিযোগ ও সহায়তা",
     "Profile & Settings": "প্রোফাইল ও সেটিংস",
+    "DHAKA SERVICE AREAS: Bashundhara R/A, 300ft, 100ft & Dhanmondi — 8:00 AM to 11:00 PM": "ঢাকা সেবা এলাকা: বসুন্ধরা আ/এ, ৩০০ ফিট, ১০০ ফিট ও ধানমন্ডি — সকাল ৮:০০টা থেকে রাত ১১:০০টা",
+    "Customer dashboard": "গ্রাহক ড্যাশবোর্ড",
+    "Book a repair": "মেরামত বুক করুন",
+    "Book inspection": "পরীক্ষা বুক করুন",
+    "Add phone in Settings": "সেটিংসে মোবাইল নম্বর যোগ করুন",
+    "Your Google account is connected! Add your Bangladesh mobile number and default Dhaka address to complete your profile for faster booking.": "আপনার গুগল অ্যাকাউন্ট সংযুক্ত হয়েছে। দ্রুত বুকিংয়ের জন্য আপনার বাংলাদেশি মোবাইল নম্বর ও ঢাকার ঠিকানা যোগ করে প্রোফাইল সম্পূর্ণ করুন।",
+    "Complete profile": "প্রোফাইল সম্পূর্ণ করুন",
+    "Saved vehicles": "সংরক্ষিত যানবাহন",
+    "Cars & motorcycles in garage": "গ্যারেজে সংরক্ষিত গাড়ি ও মোটরসাইকেল",
+    "Total bookings": "মোট বুকিং",
+    "Membership plan": "সদস্যপদ প্ল্যান",
+    "Basic (Free)": "বেসিক (বিনামূল্যে)",
+    "Active job status": "চলমান কাজের অবস্থা",
+    "None open": "কোনো চলমান কাজ নেই",
+    "Ready to dispatch": "বুকিংয়ের জন্য প্রস্তুত",
+    "Current open booking": "বর্তমান চলমান বুকিং",
+    "Manage booking": "বুকিং পরিচালনা করুন",
+    "Rate your completed service": "সম্পন্ন সেবার মান মূল্যায়ন করুন",
+    "Leave review": "রিভিউ দিন",
+    "My garage": "আমার গ্যারেজ",
+    "Manage vehicles": "যানবাহন পরিচালনা",
+    "No saved vehicles yet. Add your car or motorcycle once for 1-click booking.": "এখনও কোনো যানবাহন সংরক্ষিত নেই। এক ক্লিকে বুকিংয়ের জন্য আপনার গাড়ি বা মোটরসাইকেল যোগ করুন।",
+    "Not sure what is wrong?": "গাড়ির সমস্যা বুঝতে পারছেন না?",
+    "Book a preliminary inspection first. Receive a structured diagnosis report and itemized quote before deciding on any repair.": "প্রথমে প্রাথমিক পরীক্ষা বুক করুন। যেকোনো মেরামতের সিদ্ধান্তের আগেই বিস্তারিত পরীক্ষা রিপোর্ট ও খরচের তালিকা পান।",
+    "Book preliminary diagnosis": "প্রাথমিক পরীক্ষা বুক করুন",
+    "Book": "বুক করুন",
+    "My portal": "আমার পোর্টাল",
     "Step 1 · Vehicle": "ধাপ ১ · যানবাহন",
     "Step 2 · Problems": "ধাপ ২ · সমস্যা",
     "Step 3 · Location": "ধাপ ৩ · অবস্থান",
@@ -275,11 +302,23 @@
     if (EN_TO_BN[trimmed]) {
       return raw.replace(trimmed, EN_TO_BN[trimmed]);
     }
-    // Dynamic warranty pill pattern e.g. "3-day warranty" -> "৩ দিনের ওয়ারেন্টি"
+    // Dynamic patterns (zero mixed EN+BN)
+    const toBnDigits = (s) => String(s).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
     const wMatch = trimmed.match(/^(\d+)-day warranty$/i);
     if (wMatch) {
-      const bnNum = wMatch[1].replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
-      return raw.replace(trimmed, `${bnNum} দিনের ওয়ারেন্টি`);
+      return raw.replace(trimmed, `${toBnDigits(wMatch[1])} দিনের ওয়ারেন্টি`);
+    }
+    const cMatch = trimmed.match(/^(\d+)\s+completed$/i);
+    if (cMatch) {
+      return raw.replace(trimmed, `${toBnDigits(cMatch[1])}টি সম্পন্ন`);
+    }
+    const fvMatch = trimmed.match(/^(\d+)\s+free visit\(s\) left this month$/i);
+    if (fvMatch) {
+      return raw.replace(trimmed, `এই মাসে ${toBnDigits(fvMatch[1])}টি ফ্রি ভিজিট বাকি`);
+    }
+    const mpMatch = trimmed.match(/^My portal \((.+)\)$/i);
+    if (mpMatch) {
+      return raw.replace(trimmed, `আমার পোর্টাল (${mpMatch[1]})`);
     }
     return raw;
   }
@@ -368,21 +407,26 @@
     injectLangToggle();
     applyLanguage(currentLang, false);
 
-    // Watch dynamic portal renders so Customer Wizard, Workshop & Admin stay 100% translated
-    let timer = null;
-    const mo = new MutationObserver(() => {
+    // Translate synchronously inside MutationObserver microtask (BEFORE browser paint -> zero English blink!)
+    const mo = new MutationObserver((mutations) => {
       if (isApplying) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        isApplying = true;
-        try {
-          injectLangToggle();
+      isApplying = true;
+      try {
+        injectLangToggle();
+        if (currentLang === "bn") {
+          for (const m of mutations) {
+            if (m.type === "childList") {
+              m.addedNodes.forEach((n) => {
+                if (n.nodeType === 1) walkAndApply(n, currentLang);
+              });
+            }
+          }
           walkAndApply(document.body, currentLang);
-          updateToggleUI();
-        } finally {
-          isApplying = false;
         }
-      }, 40);
+        updateToggleUI();
+      } finally {
+        isApplying = false;
+      }
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }

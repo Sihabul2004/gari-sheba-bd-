@@ -118,21 +118,34 @@
     return m ? decodeURIComponent(m[1]) : "";
   }
 
+  const inFlightGets = new Map();
+
   async function api(url, opts = {}) {
+    const method = (opts.method || "GET").toUpperCase();
+    if (method === "GET" && inFlightGets.has(url)) {
+      return inFlightGets.get(url);
+    }
     const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
     const csrf = getCsrf();
-    if (csrf && opts.method && opts.method !== "GET") {
+    if (csrf && method !== "GET") {
       headers["X-CSRF-Token"] = csrf;
     }
-    const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || `Request failed (${res.status})`);
-      err.status = res.status;
-      err.payload = data;
-      throw err;
+    const reqPromise = (async () => {
+      const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || `Request failed (${res.status})`);
+        err.status = res.status;
+        err.payload = data;
+        throw err;
+      }
+      return data;
+    })();
+    if (method === "GET") {
+      inFlightGets.set(url, reqPromise);
+      reqPromise.finally(() => inFlightGets.delete(url));
     }
-    return data;
+    return reqPromise;
   }
 
   let toastTimer = null;
@@ -382,14 +395,12 @@
     slot.innerHTML = `
       ${state.viewMode === "public"
         ? `<button type="button" class="btn btn-charcoal btn-sm" id="navOpenPortalBtn">My portal (${esc(uName)})</button>`
-        : `<button type="button" class="btn btn-primary btn-sm" id="navQuickBookBtn">Book a service</button>`
+        : ""
       }
       <button type="button" class="btn btn-secondary btn-sm" id="navLogoutBtn">Sign out</button>
     `;
     const openBtn = document.getElementById("navOpenPortalBtn");
     if (openBtn) openBtn.onclick = () => openPortal(state.me.active_booking ? "active" : "dashboard");
-    const qbBtn = document.getElementById("navQuickBookBtn");
-    if (qbBtn) qbBtn.onclick = () => openPortal("book");
     document.getElementById("navLogoutBtn").onclick = doLogout;
   }
 
@@ -505,7 +516,7 @@
             <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${vehLabel}</span>
             <span class="catalog-price-pill">${priceLabel}</span>
           </div>
-          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(displayTitle)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:12px;border:1px solid var(--border);" />` : ""}
+          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(displayTitle)}" loading="lazy" decoding="async" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:12px;border:1px solid var(--border);" />` : ""}
           <h3 class="card-title" style="font-size:16px;">${esc(displayTitle)}</h3>
           <p class="card-sub" style="margin-top:8px;">${esc(displayDesc)}</p>
         </div>
@@ -752,7 +763,6 @@
           <div class="card-header">
             <h3 class="card-title">Not sure what is wrong?</h3>
           </div>
-          <p class="card-sub" style="margin-bottom:8px;">গাড়িতে সমস্যা হচ্ছে কিন্তু কারণ বুঝতে পারছেন না? আমাদের মাধ্যমে পরীক্ষা করান।</p>
           <p class="card-sub" style="margin-bottom:16px;">Book a preliminary inspection first. Receive a structured diagnosis report and itemized quote before deciding on any repair.</p>
           <button type="button" class="btn btn-charcoal btn-sm" id="dashDiagCardBtn">Book preliminary diagnosis</button>
         </div>
@@ -2716,7 +2726,7 @@
   }
 
   async function pollCustomerUpdates() {
-    if (!state.me.authenticated || state.me.role !== "customer") return;
+    if (document.hidden || !state.me.authenticated || state.me.role !== "customer") return;
     // Do not clobber active typing in an input or textarea!
     const focused = document.activeElement;
     if (focused && ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName) && state.viewMode === "portal") {
@@ -2890,7 +2900,11 @@
       });
     });
 
-    document.getElementById("publicCatalogSearch")?.addEventListener("input", renderPublicCatalog);
+    let searchTimer = null;
+    document.getElementById("publicCatalogSearch")?.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderPublicCatalog, 150);
+    });
     window.addEventListener("mech:langchange", renderPublicCatalog);
 
     const trackForm = document.getElementById("publicTrackForm");

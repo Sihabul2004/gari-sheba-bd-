@@ -1,4 +1,6 @@
 import base64
+import gzip
+import hashlib
 import hmac
 import json
 import math
@@ -125,6 +127,35 @@ class RateLimiter:
 
 
 RATE_LIMITER = RateLimiter()
+
+# Thread-safe hot-data cache (30s TTL) for public read endpoints (/api/catalog, /api/ads, /api/reviews)
+_HOT_CACHE = {}
+_HOT_CACHE_LOCK = threading.Lock()
+_HOT_CACHE_TTL = 30.0
+
+
+def _hot_cache_get(key):
+    now = time.monotonic()
+    with _HOT_CACHE_LOCK:
+        entry = _HOT_CACHE.get(key)
+        if not entry:
+            return None
+        val, ts = entry
+        if (now - ts) > _HOT_CACHE_TTL:
+            _HOT_CACHE.pop(key, None)
+            return None
+        return val
+
+
+def _hot_cache_set(key, val):
+    with _HOT_CACHE_LOCK:
+        _HOT_CACHE[key] = (val, time.monotonic())
+
+
+def _hot_cache_clear():
+    with _HOT_CACHE_LOCK:
+        _HOT_CACHE.clear()
+
 
 # Thread-safe in-memory session cache (TTL 30s) to eliminate duplicate DB round-trips per request
 _SESSION_CACHE = {}
@@ -874,13 +905,25 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         super().end_headers()
 
+    def _accepts_gzip(self):
+        ae = self.headers.get("Accept-Encoding", "")
+        return "gzip" in ae.lower()
+
     def send_json(self, payload, status=HTTPStatus.OK):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        raw_body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        use_gz = len(raw_body) > 512 and self._accepts_gzip()
+        body = gzip.compress(raw_body, compresslevel=5) if use_gz else raw_body
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        req_t0 = getattr(self, "_req_t0", None)
+        if req_t0 is not None:
+            self.send_header("Server-Timing", f"app;dur={(time.perf_counter() - req_t0) * 1000:.1f}")
         self.end_headers()
         self.wfile.write(body)
 
@@ -953,13 +996,32 @@ class AppHandler(SimpleHTTPRequestHandler):
         ctype = STATIC_MIME_TYPES.get(ext, "application/octet-stream")
         with open(real_target, "rb") as f:
             raw = f.read()
+        etag = f'"{hashlib.md5(raw).hexdigest()[:16]}"'
+        if self.headers.get("If-None-Match", "").strip() == etag:
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self.send_header("ETag", etag)
+            if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico"):
+                self.send_header("Cache-Control", "public, max-age=86400")
+            else:
+                self.send_header("Cache-Control", "public, max-age=60, must-revalidate")
+            self.end_headers()
+            return
+        compressible = ext in (".html", ".css", ".js")
+        use_gz = compressible and len(raw) > 512 and self._accepts_gzip()
+        body = gzip.compress(raw, compresslevel=5) if use_gz else raw
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("ETag", etag)
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
         if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico"):
-            self.send_header("Cache-Control", "public, max-age=3600")
+            self.send_header("Cache-Control", "public, max-age=86400")
+        elif ext in (".css", ".js"):
+            self.send_header("Cache-Control", "public, max-age=60, must-revalidate")
         self.end_headers()
-        self.wfile.write(raw)
+        self.wfile.write(body)
 
     def _can_view_upload(self, filename, sess, tracking_secret):
         rel = f"/uploads/{filename}"
@@ -997,6 +1059,7 @@ class AppHandler(SimpleHTTPRequestHandler):
     # ── GET ──────────────────────────────────────────────────────────────────
 
     def do_GET(self):
+        self._req_t0 = time.perf_counter()
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -1072,6 +1135,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             })
 
         if path == "/api/catalog":
+            cached = _hot_cache_get("catalog")
+            if cached is not None:
+                return self.send_json(cached)
             with get_conn() as conn:
                 services = [
                     dict(r)
@@ -1083,7 +1149,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 diag_config = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
                 plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
                 wa_phone = get_whatsapp_business_phone(conn)
-                return self.send_json({
+                payload = {
                     "services": services,
                     "visit_fees": visit_fees,
                     "diagnosis_config": diag_config,
@@ -1092,15 +1158,24 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "workshop_capabilities": ALL_WORKSHOP_CAPABILITIES,
                     "membership_plans": plans,
                     "whatsapp_business_phone": wa_phone,
-                })
+                }
+                _hot_cache_set("catalog", payload)
+                return self.send_json(payload)
 
         if path == "/api/ads":
             include_all = qs.get("all", [""])[0] == "1" and sess and sess["role"] == "admin"
+            if not include_all:
+                cached = _hot_cache_get("ads_public")
+                if cached is not None:
+                    return self.send_json(cached)
             with get_conn() as conn:
                 rows = conn.execute(
                     "SELECT * FROM ads ORDER BY id DESC" if include_all else "SELECT * FROM ads WHERE is_active = 1 ORDER BY id ASC"
                 ).fetchall()
-                return self.send_json({"ads": [dict(r) for r in rows]})
+                payload = {"ads": [dict(r) for r in rows]}
+                if not include_all:
+                    _hot_cache_set("ads_public", payload)
+                return self.send_json(payload)
 
         if path == "/api/auth/config":
             with get_conn() as conn:
@@ -4024,6 +4099,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         return self.do_PATCH()
 
     def do_PATCH(self):
+        self._req_t0 = time.perf_counter()
+        _hot_cache_clear()
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if not self._check_origin():
@@ -4528,6 +4605,8 @@ class AppHandler(SimpleHTTPRequestHandler):
     # ── DELETE ───────────────────────────────────────────────────────────────
 
     def do_DELETE(self):
+        self._req_t0 = time.perf_counter()
+        _hot_cache_clear()
         parsed = urllib.parse.urlparse(self.path)
         if not self._check_origin():
             return
