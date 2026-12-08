@@ -275,7 +275,6 @@
           <div>
             <span class="badge badge-copper" style="margin-bottom:10px;">Preliminary Inspection &amp; Fault Finding</span>
             <h3>Not sure what's wrong with your vehicle? Book an inspection.</h3>
-            <div class="bn-line bn-text">গাড়িতে সমস্যা হচ্ছে কিন্তু কারণ বুঝতে পারছেন না? আমাদের মাধ্যমে পরীক্ষা করান।</div>
             <p>
               Select optional symptoms—or none at all. A partner workshop inspects your vehicle, submits a documented diagnosis report with findings and checks performed, and sends an itemized repair quotation. If you choose not to repair, you pay only the disclosed visit and preliminary inspection fee.
             </p>
@@ -298,10 +297,17 @@
             <h2 class="section-title">Car &amp; motorcycle repair catalogue</h2>
             <p class="section-desc">Browse standard estimated labour rates. In our booking wizard you can combine multiple issues in one visit or describe an unlisted issue.</p>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;" id="publicVehicleFilterBar">
-            <button type="button" class="btn btn-charcoal btn-sm pub-veh-tab" data-veh="all">All vehicles</button>
-            <button type="button" class="btn btn-secondary btn-sm pub-veh-tab" data-veh="car">Car services</button>
-            <button type="button" class="btn btn-secondary btn-sm pub-veh-tab" data-veh="bike">Motorcycle services</button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <div class="service-search-wrap">
+              <svg class="icon service-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input type="search" id="publicCatalogSearch" class="service-search-input" placeholder="Search services..." autocomplete="off" />
+              <span class="mono service-search-count" id="publicCatalogCount"></span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;" id="publicVehicleFilterBar">
+              <button type="button" class="btn btn-charcoal btn-sm pub-veh-tab" data-veh="all">All vehicles</button>
+              <button type="button" class="btn btn-secondary btn-sm pub-veh-tab" data-veh="car">Car services</button>
+              <button type="button" class="btn btn-secondary btn-sm pub-veh-tab" data-veh="bike">Motorcycle services</button>
+            </div>
           </div>
         </div>
         <div class="grid-3" id="publicCatalogGrid">
@@ -593,6 +599,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -2273,3 +2273,253 @@ table.data-table {
 .faq-item.open .faq-body {
   display: block;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LANGUAGE SWITCHER (EN | বাংলা), SERVICE SEARCH BAR & ALL-PORTAL UI POLISH
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Pure Bengali Typography Mode */
+body.lang-bn,
+body.lang-bn h1,
+body.lang-bn h2,
+body.lang-bn h3,
+body.lang-bn h4,
+body.lang-bn button,
+body.lang-bn input,
+body.lang-bn select,
+body.lang-bn textarea {
+  font-family: "Hind Siliguri", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+body.lang-bn p,
+body.lang-bn .card-sub,
+body.lang-bn .hero-lead {
+  line-height: 1.72;
+}
+
+/* EN | বাংলা Segmented Pill Toggle */
+.lang-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  cursor: pointer;
+  min-height: 36px;
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+.lang-switch-btn:hover {
+  border-color: var(--mech-copper);
+  box-shadow: 0 4px 12px -4px rgba(184, 74, 30, 0.25);
+}
+.lang-switch-btn .lang-opt {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.2;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.lang-switch-btn .lang-opt.active {
+  background: var(--mech-charcoal);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(24, 30, 36, 0.22);
+}
+
+#authLangSlot .lang-switch-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+#authLangSlot .lang-switch-btn .lang-opt {
+  color: #cbd5e1;
+}
+#authLangSlot .lang-switch-btn .lang-opt.active {
+  background: var(--mech-copper-bright);
+  color: #ffffff;
+}
+
+/* Live Service Search Bar */
+.service-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 260px;
+  max-width: 340px;
+  flex: 1;
+}
+.service-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.service-search-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 56px 8px 38px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border-strong) !important;
+  background: #ffffff !important;
+  font-size: 13.5px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+.service-search-input:hover {
+  border-color: var(--mech-charcoal) !important;
+}
+.service-search-input:focus {
+  border-color: var(--mech-copper) !important;
+  box-shadow: 0 0 0 3px rgba(184, 74, 30, 0.16);
+}
+.service-search-count {
+  position: absolute;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-muted);
+  padding: 2px 7px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* ── Global Portal, Booking Wizard, Workshop & Admin Polish ─────────────── */
+.portal-sidebar {
+  background: #ffffff;
+  border-right: 1px solid var(--border);
+  box-shadow: 2px 0 12px -6px rgba(24, 30, 36, 0.06);
+}
+
+.sidebar-link {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+.sidebar-link:hover {
+  background: var(--surface-muted);
+  color: var(--mech-charcoal-deep);
+  transform: translateX(3px);
+}
+.sidebar-link.active {
+  background: linear-gradient(90deg, var(--mech-copper-soft) 0%, #fff7f3 100%);
+  border-color: var(--mech-copper-border);
+  color: var(--mech-copper);
+  font-weight: 600;
+  box-shadow: 0 2px 8px -3px rgba(184, 74, 30, 0.2);
+}
+
+/* Give all Primary & Secondary buttons inside Portals & Booking Wizard unmistakable 3D tactile feel */
+.portal-main .btn-primary {
+  background: linear-gradient(180deg, #df5a28 0%, #b84218 100%);
+  border-color: #f07444;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 3px 0 #7c270b,
+    0 8px 18px -6px rgba(223, 90, 40, 0.40);
+}
+.portal-main .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #eb6430 0%, #c6481b 100%);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 5px 0 #7c270b,
+    0 14px 26px -6px rgba(235, 100, 48, 0.52);
+}
+.portal-main .btn-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: 0 1px 0 #7c270b;
+}
+
+.portal-main .btn-secondary,
+.portal-main .btn-outline {
+  font-weight: 600;
+  border-width: 1.5px;
+  box-shadow: 0 2px 0 rgba(35, 43, 50, 0.08);
+}
+.portal-main .btn-secondary:hover:not(:disabled),
+.portal-main .btn-outline:hover:not(:disabled) {
+  border-color: var(--mech-charcoal);
+  background: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 0 rgba(35, 43, 50, 0.12), 0 8px 18px -6px rgba(24, 30, 36, 0.14);
+}
+
+/* Booking Wizard Selectable Cards, Step Pills & Stat Cards */
+.wizard-card,
+.selectable-card,
+.issue-pick-card,
+.mode-pick-card,
+.vehicle-pick-card,
+.choice-card {
+  cursor: pointer;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: #ffffff;
+  transition: transform 180ms var(--ease-out), border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+.wizard-card:hover,
+.selectable-card:hover,
+.issue-pick-card:hover,
+.mode-pick-card:hover,
+.vehicle-pick-card:hover,
+.choice-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--mech-copper);
+  box-shadow: 0 12px 26px -10px rgba(184, 74, 30, 0.25);
+}
+.wizard-card.selected,
+.selectable-card.selected,
+.issue-pick-card.selected,
+.mode-pick-card.selected,
+.vehicle-pick-card.selected,
+.choice-card.selected {
+  border-color: var(--mech-copper);
+  background: var(--mech-copper-soft);
+  box-shadow: 0 0 0 2px rgba(184, 74, 30, 0.18), 0 10px 22px -10px rgba(184, 74, 30, 0.28);
+}
+
+.stat-card {
+  transition: transform 180ms var(--ease-out), border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+.stat-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--mech-copper-border);
+  box-shadow: var(--shadow);
+}
+
+.data-table tbody tr {
+  transition: background-color 140ms var(--ease-out);
+}
+.data-table tbody tr:hover {
+  background: #faf8f5;
+}
+
+/* Tactile Form Inputs Across All Pages */
+input[type="text"]:hover,
+input[type="tel"]:hover,
+input[type="email"]:hover,
+input[type="password"]:hover,
+input[type="number"]:hover,
+input[type="date"]:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--mech-charcoal);
+}
+
+/* Auth Google Button Tactile Hover */
+.google-btn {
+  transition: transform 160ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  box-shadow: 0 2px 0 rgba(35, 43, 50, 0.08);
+}
+.google-btn:hover {
+  background: #ffffff;
+  border-color: var(--mech-charcoal);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px -6px rgba(24, 30, 36, 0.18);
+}

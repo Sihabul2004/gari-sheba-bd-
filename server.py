@@ -913,6 +913,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "/login.html": "login.html",
             "/login.js": "login.js",
             "/styles.css": "styles.css",
+            "/i18n.js": "i18n.js",
             "/app.js": "app.js",
             "/logo.jpg": "logo.jpg",
             "/favicon.ico": "logo.jpg",

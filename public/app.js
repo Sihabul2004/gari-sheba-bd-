@@ -466,35 +466,59 @@
   function renderPublicCatalog() {
     const grid = document.getElementById("publicCatalogGrid");
     if (!grid) return;
-    const filtered = state.catalog.filter((s) => state.publicVehFilter === "all" || s.vehicle === state.publicVehFilter);
+    const lang = window.MECH_I18N ? window.MECH_I18N.getLang() : "en";
+    const isBn = lang === "bn";
+    const q = (document.getElementById("publicCatalogSearch")?.value || "").trim().toLowerCase();
+    const filtered = state.catalog.filter((s) => {
+      if (state.publicVehFilter !== "all" && s.vehicle !== state.publicVehFilter) return false;
+      if (!q) return true;
+      const hay = `${s.title || ""} ${s.title_bn || ""} ${s.description || ""} ${s.description_bn || ""} ${s.category_label || ""} ${s.tag || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+    const countEl = document.getElementById("publicCatalogCount");
+    if (countEl) {
+      countEl.textContent = isBn
+        ? `${String(filtered.length).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])}`
+        : `${filtered.length}`;
+    }
     if (!filtered.length) {
-      grid.innerHTML = `<div class="card"><p class="card-sub">No active services in this category.</p></div>`;
+      grid.innerHTML = `<div class="card"><p class="card-sub">${isBn ? "কোনো মিল পাওয়া যায়নি।" : "No matching services found."}</p></div>`;
       return;
     }
     grid.innerHTML = filtered
-      .map(
-        (s) => `
+      .map((s) => {
+        const displayTitle = isBn ? (s.title_bn || s.title) : s.title;
+        const displayDesc = isBn ? (s.description_bn || s.description) : s.description;
+        const vehLabel = isBn
+          ? (s.vehicle === "car" ? "গাড়ির সেবা" : "মোটরসাইকেল")
+          : (s.vehicle === "car" ? "Car Service" : "Motorcycle");
+        const wDays = Number(s.warranty_days || 3);
+        const wLabel = isBn
+          ? `${String(wDays).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)])} দিনের ওয়ারেন্টি`
+          : `${wDays}-day warranty`;
+        const priceLabel = isBn ? `আনুমানিক ${bdt(s.price)}` : `Est. ${bdt(s.price)}`;
+        const bookLabel = isBn ? "এখনই বুক করুন" : "Book Now";
+        return `
       <article class="card catalog-card" style="display:flex;flex-direction:column;justify-content:space-between;">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
-            <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${s.vehicle === "car" ? "Car Service" : "Motorcycle"}</span>
-            <span class="catalog-price-pill">Est. ${bdt(s.price)}</span>
+            <span class="badge ${s.vehicle === "car" ? "badge-steel" : "badge-copper"}">${vehLabel}</span>
+            <span class="catalog-price-pill">${priceLabel}</span>
           </div>
-          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(s.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:12px;border:1px solid var(--border);" />` : ""}
-          <h3 class="card-title" style="font-size:16px;">${esc(s.title)}</h3>
-          <div class="bn-text" style="font-size:13.5px;color:var(--mech-steel);margin-top:3px;">${esc(s.title_bn || "")}</div>
-          <p class="card-sub" style="margin-top:8px;">${esc(s.description)}</p>
+          ${s.image_path ? `<img src="${esc(s.image_path)}" alt="${esc(displayTitle)}" style="width:100%;height:140px;object-fit:cover;border-radius:8px;margin-bottom:12px;border:1px solid var(--border);" />` : ""}
+          <h3 class="card-title" style="font-size:16px;">${esc(displayTitle)}</h3>
+          <p class="card-sub" style="margin-top:8px;">${esc(displayDesc)}</p>
         </div>
         <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;">
-          <span class="badge badge-green" style="font-size:11.5px;">${Number(s.warranty_days || 3)}-day warranty</span>
+          <span class="badge badge-green" style="font-size:11.5px;">${wLabel}</span>
           <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow pub-select-svc" data-id="${esc(s.id)}">
-            <span>Book Now</span>
+            <span>${bookLabel}</span>
             <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </div>
       </article>
-    `
-      )
+    `;
+      })
       .join("");
 
     grid.querySelectorAll(".pub-select-svc").forEach((btn) => {
@@ -2865,6 +2889,9 @@
         renderPublicCatalog();
       });
     });
+
+    document.getElementById("publicCatalogSearch")?.addEventListener("input", renderPublicCatalog);
+    window.addEventListener("mech:langchange", renderPublicCatalog);
 
     const trackForm = document.getElementById("publicTrackForm");
     if (trackForm) {

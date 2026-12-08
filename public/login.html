@@ -7,42 +7,66 @@
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     .auth-layout {
+      position: relative;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 28px 16px 48px;
-      background: var(--bg);
+      padding: 32px 16px 56px;
+      background:
+        radial-gradient(ellipse 65% 55% at 80% 20%, rgba(224, 90, 43, 0.22), transparent 65%),
+        radial-gradient(ellipse 50% 50% at 15% 85%, rgba(83, 107, 130, 0.24), transparent 70%),
+        linear-gradient(160deg, #0b0f14 0%, #111821 55%, #161f2a 100%);
+    }
+    .auth-topbar {
+      width: 100%;
+      max-width: 468px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
     }
     .auth-brand {
       display: inline-flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 24px;
+      color: #ffffff;
     }
     .auth-brand img {
       width: 44px;
       height: 44px;
       border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       background: #fff;
       padding: 2px;
       object-fit: contain;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     }
     .auth-card {
+      position: relative;
+      overflow: hidden;
       width: 100%;
-      max-width: 448px;
-      background: var(--surface);
-      border: 1px solid var(--border);
+      max-width: 468px;
+      background: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: var(--radius-lg);
-      padding: 28px 24px 24px;
-      box-shadow: var(--shadow);
+      padding: 30px 26px 26px;
+      box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.55);
+    }
+    .auth-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #e05a2b 0%, #f59e0b 65%, transparent 100%);
     }
     .auth-tabs {
       display: grid;
@@ -119,13 +143,16 @@
 </head>
 <body>
 <main class="auth-layout">
-  <a href="/" class="auth-brand">
-    <img src="/logo.jpg" alt="MECH" />
-    <div>
-      <div style="font-size:19px;font-weight:600;color:var(--mech-charcoal);">MECH</div>
-      <div style="font-size:12px;color:var(--muted);">Account sign in</div>
-    </div>
-  </a>
+  <div class="auth-topbar">
+    <a href="/" class="auth-brand">
+      <img src="/logo.jpg" alt="MECH" />
+      <div>
+        <div style="font-family:var(--font-display);font-size:20px;font-weight:700;color:#ffffff;">MECH</div>
+        <div style="font-size:12px;color:#94a3b8;">Account sign in</div>
+      </div>
+    </a>
+    <div id="authLangSlot"></div>
+  </div>
 
   <section class="auth-card">
     <div id="googleLoginSlot"></div>
@@ -157,7 +184,7 @@
         <label for="loginPassword">Password</label>
         <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
       </div>
-      <button class="btn btn-primary btn-block" id="loginBtn" type="submit">Sign in</button>
+      <button class="btn btn-primary btn-3d btn-block" id="loginBtn" type="submit">Sign in</button>
 
       <div style="margin-top:10px;text-align:center;">
         <button type="button" class="btn btn-secondary btn-sm" id="toggleResetBtn" style="font-size:12.5px;">Forgot password? Reset with 6-digit code</button>
@@ -230,7 +257,7 @@
         <label for="regPassword">Password (minimum 8 characters)</label>
         <input id="regPassword" type="password" placeholder="At least 8 characters" required />
       </div>
-      <button class="btn btn-primary btn-block" id="registerBtn" type="submit">Create customer account</button>
+      <button class="btn btn-primary btn-3d btn-block" id="registerBtn" type="submit">Create customer account</button>
     </form>
 
     <div style="margin-top:16px;text-align:center;">
@@ -239,6 +266,7 @@
   </section>
 </main>
 
+<script src="/i18n.js"></script>
 <script src="/login.js"></script>
 </body>
 </html>

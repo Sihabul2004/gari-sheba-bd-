@@ -1,0 +1,402 @@
+/* MECH Pure Bilingual Engine (100% Pure English <-> 100% Pure Bengali, zero mixed text / zero Banglish) */
+(function () {
+  const STORAGE_KEY = "mech_lang";
+
+  // Exact-match phrase dictionary: Pure English -> Pure Formal Bengali
+  const EN_TO_BN = {
+    // Brand & Top Bar
+    "Managed Vehicle Repair": "সমন্বিত গাড়ি ও মোটরসাইকেল মেরামত সেবা",
+    "Operating daily 8:00 AM – 11:00 PM across Bashundhara R/A, 300ft, 100ft & Dhanmondi": "প্রতিদিন সকাল ৮:০০টা থেকে রাত ১১:০০টা পর্যন্ত বসুন্ধরা আ/এ, ৩০০ ফিট, ১০০ ফিট ও ধানমন্ডিতে চালু",
+    "Verified partner workshops · Itemized quote consent · 4-digit OTP completion lock": "যাচাইকৃত পার্টনার ওয়ার্কশপ · লিখিত কোটেশন অনুমোদন · ৪ সংখ্যার ওটিপি নিরাপত্তা",
+    "LIVE IN DHAKA · 8:00 AM – 11:00 PM DAILY": "ঢাকায় চালু · প্রতিদিন সকাল ৮:০০টা – রাত ১১:০০টা",
+
+    // Navigation & Common Actions
+    "Services": "সেবাসমূহ",
+    "Diagnosis": "রোগ নির্ণয়",
+    "How it works": "কাজের ধাপ",
+    "Areas": "সেবা এলাকা",
+    "Reviews": "রিভিউ",
+    "Track booking": "বুকিং ট্র্যাক করুন",
+    "Sign in": "সাইন ইন",
+    "Sign out": "সাইন আউট",
+    "Book a service": "সার্ভিস বুক করুন",
+    "Book a Service": "সার্ভিস বুক করুন",
+    "Book a Repair Service": "মেরামত সার্ভিস বুক করুন",
+    "Book Inspection": "পরীক্ষা বুক করুন",
+    "Book via WhatsApp": "হোয়াটসঅ্যাপে বুক করুন",
+    "Book Now": "এখনই বুক করুন",
+    "Refresh": "রিফ্রেশ করুন",
+    "Download DB Backup": "ডেটাবেস ব্যাকআপ ডাউনলোড",
+    "View public homepage": "হোমপেজ দেখুন",
+    "Back to MECH homepage": "মেক হোমপেজে ফিরে যান",
+    "Save": "সংরক্ষণ করুন",
+    "Cancel": "বাতিল করুন",
+    "Close": "বন্ধ করুন",
+    "Continue": "পরবর্তী ধাপ",
+    "Back": "পেছনে যান",
+    "Submit": "জমা দিন",
+
+    // Hero
+    "Transparent car & motorcycle repair": "ঢাকা জুড়ে স্বচ্ছ গাড়ি ও মোটরসাইকেল মেরামত",
+    "across Dhaka": "সেবা",
+    "Connect directly with MECH-verified partner workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi for SOS roadside, in-home, or workshop bay service. Select multiple issues or book a preliminary inspection before approving any repair cost.": "বসুন্ধরা আবাসিক এলাকা, ৩০০ ফিট, ১০০ ফিট এবং ধানমন্ডিতে মেক-যাচাইকৃত পার্টনার ওয়ার্কশপের সাথে সরাসরি যুক্ত হোন। রাস্তায় জরুরি সহায়তা, বাসার পার্কিংয়ে কিংবা ওয়ার্কশপে—যেকোনো মেরামতের আগে লিখিত কোটেশন অনুমোদন করুন।",
+    "1 Visit Fee": "একটি মাত্র ভিজিট ফি",
+    "Charged once even for multiple issues": "একাধিক সমস্যার জন্যও ভিজিট ফি একবারই",
+    "Written Quotes": "লিখিত কোটেশন",
+    "Approve parts & labour before work": "কাজ শুরুর আগে যন্ত্রাংশ ও মজুরি অনুমোদন",
+    "4-Digit OTP": "৪ সংখ্যার ওটিপি",
+    "Required with after-photo to close": "কাজ শেষ করতে ছবি ও ওটিপি বাধ্যতামূলক",
+    "MECH OFFERS": "মেক অফারসমূহ",
+    "DHAKA SERVICE AREAS": "ঢাকা সেবা এলাকাসমূহ",
+    "DIAGNOSIS FIRST": "আগে পরীক্ষা করুন",
+    "4 Zones": "৪টি এলাকা",
+    "Dhaka Coverage": "ঢাকা কাভারেজ",
+    "35–55m": "৩৫–৫৫ মিনিট",
+    "Avg SOS Dispatch": "গড় জরুরি পৌঁছানো",
+    "৳0 Hidden": "কোনো গোপন চার্জ নেই",
+    "Quote Consent": "কোটেশন অনুমোদন",
+
+    // Service Modes
+    "DISPATCH CHANNELS": "সেবা গ্রহণের মাধ্যম",
+    "Three ways to service your vehicle": "আপনার গাড়ি মেরামতের তিনটি সহজ মাধ্যম",
+    "Every request is handled by an authorised MECH partner workshop within 25 km that matches your vehicle type and required repair capability.": "প্রতিটি অনুরোধ ২৫ কিলোমিটারের মধ্যে থাকা আপনার গাড়ির ধরন ও সমস্যার সাথে মানানসই অনুমোদিত মেক পার্টনার ওয়ার্কশপ দ্বারা পরিচালিত হয়।",
+    "SOS / Roadside": "জরুরি রাস্তায় সহায়তা",
+    "Roadside Breakdown Dispatch": "রাস্তায় জরুরি ব্রেকডাউন সহায়তা",
+    "Stranded with a dead battery, flat tire, snapped clutch cable, or overheating engine? Nearest capable workshop dispatches immediately.": "ব্যাটারি ডাউন, চাকা পাংচার, ক্লাচ ক্যাবল ছিঁড়ে যাওয়া বা ইঞ্জিন অতিরিক্ত গরম হয়ে রাস্তায় আটকে গেছেন? নিকটতম ওয়ার্কশপ থেকে দ্রুত মেকানিক পাঠানো হবে।",
+    "Book SOS Assistance": "জরুরি সহায়তা বুক করুন",
+    "In-Home Parking": "বাসার পার্কিংয়ে সেবা",
+    "At-Home Inspection & Repair": "বাসায় এসে পরীক্ষা ও মেরামত",
+    "Scheduled inspection, oil service, brake pad replacement, electrical troubleshooting, and OBD scanning right in your residential garage.": "নির্ধারিত সময়ে পরীক্ষা, ইঞ্জিন অয়েল পরিবর্তন, ব্রেক প্যাড সার্ভিস, ইলেকট্রিক্যাল কাজ এবং কম্পিউটার স্ক্যানিং সরাসরি আপনার গ্যারেজে।",
+    "Book Home Service": "হোম সার্ভিস বুক করুন",
+    "In-Workshop Bay": "ওয়ার্কশপ সার্ভিস",
+    "Priority Partner Workshop Bay": "অগ্রাধিকারভিত্তিক পার্টনার ওয়ার্কশপ সেবা",
+    "Bring your car or motorcycle directly to a verified MECH partner bay for lift inspection, AC work, suspension, or master tune-up with zero visit fee.": "কোনো ভিজিট ফি ছাড়াই লিফট পরীক্ষা, এসি মেরামত, সাসপেনশন বা মাস্টার টিউন-আপের জন্য সরাসরি মেক পার্টনার ওয়ার্কশপে গাড়ি নিয়ে আসুন।",
+    "Reserve Workshop Bay": "ওয়ার্কশপ স্লট বুক করুন",
+    "৳0 visit fee": "ভিজিট ফি ০ টাকা",
+
+    // Diagnosis Banner
+    "Preliminary Inspection & Fault Finding": "প্রাথমিক পরীক্ষা ও ত্রুটি নির্ণয়",
+    "Not sure what's wrong with your vehicle? Book an inspection.": "গাড়ির সমস্যা বুঝতে পারছেন না? আগে প্রাথমিক পরীক্ষা বুক করুন।",
+    "Select optional symptoms—or none at all. A partner workshop inspects your vehicle, submits a documented diagnosis report with findings and checks performed, and sends an itemized repair quotation. If you choose not to repair, you pay only the disclosed visit and preliminary inspection fee.": "আপনি চাইলে লক্ষণ নির্বাচন করতে পারেন অথবা না করেই বুক করতে পারেন। পার্টনার ওয়ার্কশপ আপনার গাড়ি পরীক্ষা করে লিখিত রিপোর্ট ও খরচের তালিকা দেবে। মেরামত না করাতে চাইলে শুধুমাত্র নির্ধারিত ভিজিট ও পরীক্ষা ফি পরিশোধ করবেন।",
+    "Book vehicle inspection": "গাড়ি পরীক্ষা বুক করুন",
+
+    // Service Catalogue & Search
+    "Car & motorcycle repair catalogue": "গাড়ি ও মোটরসাইকেল মেরামত তালিকা",
+    "Browse standard estimated labour rates. In our booking wizard you can combine multiple issues in one visit or describe an unlisted issue.": "আদর্শ আনুমানিক মজুরি দেখুন। বুকিং করার সময় এক ভিজিটেই একাধিক সমস্যা একসাথে যোগ করতে পারবেন।",
+    "All vehicles": "সকল যানবাহন",
+    "Car services": "গাড়ির সেবা",
+    "Motorcycle services": "মোটরসাইকেল সেবা",
+    "Car Service": "গাড়ির সেবা",
+    "Motorcycle": "মোটরসাইকেল",
+    "Search services...": "সার্ভিস খুঁজুন (যেমন: ব্যাটারি, ব্রেক, এসি)...",
+    "No matching services found.": "কোনো মিল পাওয়া যায়নি।",
+
+    // How It Works
+    "How MECH protects every repair": "প্রতিটি মেরামতে মেক কীভাবে আপনার সুরক্ষা নিশ্চিত করে",
+    "Accountable workflow from dispatch to warranty—no verbal price surprises and no premature completion.": "বুকিং থেকে ওয়ারেন্টি পর্যন্ত স্বচ্ছ ও জবাবদিহিমূলক প্রক্রিয়া—কোনো অপ্রত্যাশিত খরচ নেই।",
+    "Multi-Issue or Diagnosis Booking": "একাধিক সমস্যা অথবা পরীক্ষা বুকিং",
+    "Choose saved or manual vehicle details, pick one or more problems (visit fee charged once), or book a preliminary diagnosis.": "সংরক্ষিত বা নতুন গাড়ির তথ্য দিন, এক বা একাধিক সমস্যা বেছে নিন অথবা প্রাথমিক পরীক্ষা বুক করুন।",
+    "Written Quotation Consent": "লিখিত কোটেশন অনুমোদন",
+    "After inspection, any parts, labour, or second-visit cost is itemized in a versioned quote. No extra repair starts without your approval.": "পরীক্ষার পর যন্ত্রাংশ ও মজুরির বিস্তারিত তালিকা দেওয়া হবে। আপনার অনুমতি ছাড়া কোনো বাড়তি কাজ শুরু হবে না।",
+    "Fair Second-Visit Rules": "ন্যায্য দ্বিতীয় ভিজিট নীতিমালা",
+    "Never charged a duplicate diagnosis fee. If a second trip happens due to workshop oversight, additional transport is strictly ৳0.": "দ্বিতীয়বার কখনোই ডায়াগনোসিস ফি নেওয়া হয় না। ওয়ার্কশপের ত্রুটির কারণে দ্বিতীয় ভিজিট হলে যাতায়াত খরচ সম্পূর্ণ ০ টাকা।",
+    "OTP Lock & Workmanship Warranty": "ওটিপি নিরাপত্তা ও কাজের ওয়ারেন্টি",
+    "Workshop uploads after-service photos and verifies your 4-digit OTP to mark repair completed, unlocking payment and written warranty.": "কাজ শেষে ছবি আপলোড ও আপনার ৪ সংখ্যার ওটিপি যাচাইয়ের পর কাজ সম্পন্ন হবে এবং ওয়ারেন্টি চালু হবে।",
+
+    // Operating Areas
+    "Dhaka operating areas & verified workshops": "ঢাকার সেবা এলাকাসমূহ ও যাচাইকৃত ওয়ার্কশপ",
+    "Active daily from 8:00 AM to 11:00 PM across four connected Dhaka zones.": "ঢাকার চারটি প্রধান এলাকায় প্রতিদিন সকাল ৮:০০টা থেকে রাত ১১:০০টা পর্যন্ত চালু।",
+    "Active Zone": "চালু এলাকা",
+    "Bashundhara R/A": "বসুন্ধরা আবাসিক এলাকা",
+    "All residential blocks (A–N), Evercare gate corridor, and apartment basement parking service.": "সকল আবাসিক ব্লক (এ–এন), এভারকেয়ার গেট সংলগ্ন এলাকা এবং অ্যাপার্টমেন্ট বেসমেন্ট পার্কিং সেবা।",
+    "300 Feet Corridor": "৩০০ ফিট করিডোর",
+    "Purbachal Express Highway roadside rescue, Kuril flyover approach, and surrounding sectors.": "পূর্বাচল এক্সপ্রেস হাইওয়ে জরুরি রাস্তায় সহায়তা, কুড়িল ফ্লাইওভার সংযোগ ও আশপাশের সেক্টর।",
+    "100 Feet Corridor": "১০০ ফিট করিডোর",
+    "Madani Avenue, Vatara, Notun Bazar, and adjacent residential & commuter routes.": "মাদানী এভিনিউ, ভাটারা, নতুন বাজার এবং সংলগ্ন আবাসিক ও প্রধান সড়কসমূহ।",
+    "Dhanmondi": "ধানমন্ডি",
+    "Roads 1–32, Satmasjid Road, Jigatola, Kalabagan, and residential garage dispatch.": "সড়ক ১–৩২, সাতমসজিদ রোড, জিগাতলা, কলাবাগান এবং আবাসিক গ্যারেজ সেবা।",
+    "Book in Bashundhara": "বসুন্ধরায় বুক করুন",
+    "Book on 300 Feet": "৩০০ ফিটে বুক করুন",
+    "Book on 100 Feet": "১০০ ফিটে বুক করুন",
+    "Book in Dhanmondi": "ধানমন্ডিতে বুক করুন",
+
+    // Reviews, Track & FAQ
+    "Verified customer reviews": "যাচাইকৃত গ্রাহক মতামত",
+    "Submitted only by customers after OTP-verified service completion and payment confirmation.": "শুধুমাত্র ওটিপি-যাচাইকৃত কাজ ও পেমেন্ট সম্পন্ন হওয়ার পর গ্রাহকরা রিভিউ দিতে পারেন।",
+    "No public customer reviews submitted yet": "এখনও কোনো গ্রাহক রিভিউ জমা হয়নি",
+    "Reviews are unlocked strictly after OTP-verified repair completion and verified payment so every review is genuine.": "প্রতিটি রিভিউ যেন শতভাগ সত্য হয়, সেজন্য কাজ ও পেমেন্ট সম্পন্ন হওয়ার পরই রিভিউ দেওয়ার সুযোগ চালু হয়।",
+    "Track a booking": "বুকিং ট্র্যাক করুন",
+    "Track status": "অবস্থা দেখুন",
+    "Frequently asked questions": "সচরাচর জিজ্ঞাসিত প্রশ্ন",
+    "If I select 3 problems on my vehicle, do I pay 3 visit fees?": "আমি যদি গাড়ির ৩টি সমস্যা নির্বাচন করি, তবে কি ৩ বার ভিজিট ফি দিতে হবে?",
+    "No. The initial visit fee is charged once per booking regardless of how many issues you select.": "না। আপনি যতগুলো সমস্যাই নির্বাচন করুন না কেন, প্রতি বুকিংয়ে প্রাথমিক ভিজিট ফি একবারই নেওয়া হয়।",
+    "What if I decline repair after preliminary inspection?": "প্রাথমিক পরীক্ষার পর আমি যদি মেরামত না করাতে চাই?",
+    "Your booking closes cleanly as Closed Without Repair and you pay only the upfront disclosed visit and inspection fee.": "আপনার বুকিং বাতিল হিসেবে বন্ধ হবে এবং আপনি শুধুমাত্র পূর্বে জানানো ভিজিট ও প্রাথমিক পরীক্ষা ফি পরিশোধ করবেন।",
+    "Can a workshop update my bill without asking me?": "ওয়ার্কশপ কি আমার অনুমতি ছাড়া বিল বাড়াতে পারবে?",
+    "Never. Workshop quotations remain pending until you explicitly review the itemized parts & labour breakdown and approve.": "কখনই না। যন্ত্রাংশ ও মজুরির বিস্তারিত তালিকা দেখে আপনি অনুমোদন না দেওয়া পর্যন্ত কোনো বিল কার্যকর হয় না।",
+
+    // Footer
+    "Service Modes": "সেবার ধরন",
+    "SOS Roadside Assistance": "জরুরি রাস্তায় সহায়তা",
+    "In-Home Parking Repair": "বাসার পার্কিংয়ে মেরামত",
+    "In-Workshop Bay Service": "ওয়ার্কশপ বে সার্ভিস",
+    "Preliminary Vehicle Diagnosis": "প্রাথমিক গাড়ি পরীক্ষা",
+    "Operating Areas": "সেবা এলাকাসমূহ",
+    "Account": "অ্যাকাউন্ট",
+    "Customer Sign In / Register": "গ্রাহক সাইন ইন / নিবন্ধন",
+    "Partner Workshop Portal": "পার্টনার ওয়ার্কশপ পোর্টাল",
+    "© 2026 MECH Bangladesh. All rights reserved.": "© ২০২৬ মেক বাংলাদেশ। সর্বস্বত্ব সংরক্ষিত।",
+    "Transparent vehicle care · Zero hidden charges": "স্বচ্ছ যানবাহন সেবা · কোনো গোপন চার্জ নেই",
+
+    // WhatsApp Modal
+    "WHATSAPP + WEBSITE SYNCED": "হোয়াটসঅ্যাপ ও ওয়েবসাইট সংযুক্ত",
+    "Book a Mechanic via WhatsApp": "হোয়াটসঅ্যাপে মেকানিক বুক করুন",
+    "Your booking is saved to MECH first so your service history, quotation, and 4-digit OTP stay in your account — then WhatsApp opens ready to send.": "আপনার বুকিং প্রথমে মেক ডেটাবেসে সংরক্ষিত হবে যাতে সার্ভিস ইতিহাস, কোটেশন ও ৪ সংখ্যার ওটিপি আপনার অ্যাকাউন্টে থাকে—এরপর হোয়াটসঅ্যাপ চ্যাট চালু হবে।",
+    "Your Name": "আপনার নাম",
+    "Bangladesh Mobile (WhatsApp)": "বাংলাদেশি মোবাইল নম্বর (হোয়াটসঅ্যাপ)",
+    "Vehicle Type": "যানবাহনের ধরন",
+    "Vehicle Model (optional)": "গাড়ির মডেল (ঐচ্ছিক)",
+    "Dhaka Area": "ঢাকার এলাকা",
+    "Service Mode": "সেবার ধরন",
+    "Location / Street Address": "ঠিকানা / অবস্থান",
+    "What is the problem?": "সমস্যা কী?",
+    "Extra Notes (optional)": "অতিরিক্ত তথ্য (ঐচ্ছিক)",
+    "Save to MECH & Open WhatsApp": "মেক-এ সংরক্ষণ করে হোয়াটসঅ্যাপ খুলুন",
+
+    // Login & Register Page
+    "Account sign in": "অ্যাকাউন্ট সাইন ইন",
+    "Continue with Gmail / Google": "জিমেইল / গুগল দিয়ে এগিয়ে যান",
+    "or sign in with mobile, email, or username": "অথবা মোবাইল নম্বর, ইমেইল বা ইউজারনেম দিয়ে প্রবেশ করুন",
+    "Create account": "নতুন অ্যাকাউন্ট",
+    "Sign in to MECH": "মেক-এ সাইন ইন করুন",
+    "Enter your Bangladesh mobile number, Gmail, or username. You will be routed to your account workspace automatically.": "আপনার বাংলাদেশি মোবাইল নম্বর, জিমেইল বা ইউজারনেম লিখুন। আপনাকে স্বয়ংক্রিয়ভাবে আপনার পোর্টালে নিয়ে যাওয়া হবে।",
+    "Mobile, Gmail, or username": "মোবাইল নম্বর, জিমেইল বা ইউজারনেম",
+    "Password": "পাসওয়ার্ড",
+    "Forgot password? Reset with 6-digit code": "পাসওয়ার্ড ভুলে গেছেন? ৬ সংখ্যার কোড দিয়ে রিসেট করুন",
+    "Reset Password (1-Time Code)": "পাসওয়ার্ড রিসেট (একবার ব্যবহারযোগ্য কোড)",
+    "Message MECH support on WhatsApp for a free 6-digit 15-minute reset code, then enter it below.": "বিনামূল্যে ১৫ মিনিটের জন্য কার্যকর ৬ সংখ্যার রিসেট কোড পেতে মেক সাপোর্টে হোয়াটসঅ্যাপ করুন এবং নিচে লিখুন।",
+    "Registered Bangladesh mobile": "নিবন্ধিত বাংলাদেশি মোবাইল নম্বর",
+    "6-Digit Reset Code": "৬ সংখ্যার রিসেট কোড",
+    "New Password": "নতুন পাসওয়ার্ড",
+    "Update Password": "পাসওয়ার্ড হালনাগাদ করুন",
+    "Request Code on WhatsApp": "হোয়াটসঅ্যাপে কোড চাইুন",
+    "Create customer account": "গ্রাহক অ্যাকাউন্ট তৈরি করুন",
+    "Full name": "পূর্ণ নাম",
+    "Bangladesh mobile": "বাংলাদেশি মোবাইল নম্বর",
+    "Default Dhaka area": "প্রধান ঢাকা এলাকা",
+    "Email / Gmail (optional)": "ইমেইল / জিমেইল (ঐচ্ছিক)",
+    "Username (optional)": "ইউজারনেম (ঐচ্ছিক)",
+    "Password (minimum 8 characters)": "পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)",
+
+    // Customer Portal & Booking Wizard Sidebar + Sections
+    "Customer portal": "গ্রাহক পোর্টাল",
+    "Dashboard": "ড্যাশবোর্ড",
+    "Book a Service": "সার্ভিস বুক করুন",
+    "Active Booking": "চলমান বুকিং",
+    "Quotations & Approvals": "কোটেশন ও অনুমোদন",
+    "My Vehicles": "আমার যানবাহন",
+    "Booking History": "বুকিং ইতিহাস",
+    "Invoices & Payments": "ইনভয়েস ও পেমেন্ট",
+    "Membership": "সদস্যপদ",
+    "Warranty Claims": "ওয়ারেন্টি দাবি",
+    "Complaints & Support": "অভিযোগ ও সহায়তা",
+    "Profile & Settings": "প্রোফাইল ও সেটিংস",
+    "Step 1 · Vehicle": "ধাপ ১ · যানবাহন",
+    "Step 2 · Problems": "ধাপ ২ · সমস্যা",
+    "Step 3 · Location": "ধাপ ৩ · অবস্থান",
+    "Step 4 · Review": "ধাপ ৪ · যাচাই",
+    "Step 5 · Confirm": "ধাপ ৫ · নিশ্চিতকরণ",
+    "Book a vehicle service": "যানবাহন সার্ভিস বুক করুন",
+    "Multi-problem repair or preliminary inspection across Dhaka.": "ঢাকা জুড়ে একাধিক সমস্যা মেরামত অথবা প্রাথমিক পরীক্ষা বুক করুন।",
+    "Choose vehicle": "যানবাহন নির্বাচন",
+    "Problems or diagnosis": "সমস্যা বা পরীক্ষা",
+    "Service mode": "সেবার ধরন",
+    "Location & contact": "অবস্থান ও যোগাযোগ",
+    "Estimate & confirm": "হিসাব ও নিশ্চিতকরণ",
+    "Step 1 — Select vehicle type & details": "ধাপ ১ — যানবাহনের ধরন ও তথ্য নির্বাচন করুন",
+    "Switching between Car and Motorcycle automatically clears problem selections so incompatible services are never mixed.": "গাড়ি এবং মোটরসাইকেলের মধ্যে পরিবর্তন করলে আগের নির্বাচিত সমস্যাগুলো স্বয়ংক্রিয়ভাবে পরিষ্কার হয়ে যায়।",
+    "Car / SUV / Microbus": "গাড়ি / এসইউভি / মাইক্রোবাস",
+    "Sedan, hatchback, hybrid, SUV & MPV": "সেডান, হ্যাচব্যাক, হাইব্রিড, এসইউভি ও এমপিভি",
+    "Motorcycle / Scooter": "মোটরসাইকেল / স্কুটার",
+    "Commuter, sports bike & scooter": "কমিউটার, স্পোর্টস বাইক ও স্কুটার",
+    "Brand & model": "ব্র্যান্ড ও মডেল",
+    "Registration number (optional)": "রেজিস্ট্রেশন নম্বর (ঐচ্ছিক)",
+    "Odometer km (optional)": "অডোমিটার কিমি (ঐচ্ছিক)",
+    "Continue to problem selection": "সমস্যা নির্বাচনে এগিয়ে যান",
+    "My vehicles": "আমার যানবাহন",
+    "Active bookings": "চলমান বুকিং",
+    "Service history": "সার্ভিস ইতিহাস",
+    "Invoices": "ইনভয়েস",
+    "Warranty": "ওয়ারেন্টি",
+    "Vouchers": "ভাউচার",
+    "Complaints": "অভিযোগ",
+    "Settings": "সেটিংস",
+    "Bashundhara R/A, 300ft, 100ft & Dhanmondi — 8:00 AM to 11:00 PM": "বসুন্ধরা আ/এ, ৩০০ ফিট, ১০০ ফিট ও ধানমন্ডি — সকাল ৮:০০টা থেকে রাত ১১:০০টা",
+    "Verified partner workshops, upfront diagnosis & multi-problem estimates, and 4-digit OTP completion verification.": "যাচাইকৃত পার্টনার ওয়ার্কশপ, অগ্রিম পরীক্ষা ও একাধিক সমস্যার আনুমানিক হিসাব এবং ৪ সংখ্যার ওটিপি নিশ্চিতকরণ।",
+    "Not sure what is wrong with your vehicle? Book a preliminary inspection": "গাড়িতে কী সমস্যা বুঝতে পারছেন না? প্রাথমিক পরীক্ষা বুক করুন",
+    "Transparent visit and inspection charge with documented findings before you commit to any repair.": "যেকোনো মেরামতের সিদ্ধান্তের আগেই স্বচ্ছ ভিজিট ও পরীক্ষা ফি এবং লিখিত রিপোর্ট।",
+    "Book Diagnosis": "পরীক্ষা বুক করুন",
+
+    // Workshop & Admin Portals
+    "MECH Workshop": "মেক ওয়ার্কশপ",
+    "Partner Workshop Portal": "পার্টনার ওয়ার্কশপ পোর্টাল",
+    "Workshop operations": "ওয়ার্কশপ কার্যক্রম",
+    "MECH Admin": "মেক অ্যাডমিন",
+    "Operations, Pricing & Dispatch Control": "কার্যক্রম, মূল্য ও ডিসপ্যাচ নিয়ন্ত্রণ",
+    "MECH administration": "মেক প্রশাসন",
+    "Overview": "সারসংক্ষেপ",
+    "Live Dispatch": "সরাসরি ডিসপ্যাচ",
+    "All Bookings": "সকল বুকিং",
+    "Partner Workshops": "পার্টনার ওয়ার্কশপ",
+    "Customers & Users": "গ্রাহক ও ব্যবহারকারী",
+    "Service Catalogue": "সার্ভিস তালিকা",
+    "Diagnosis Pricing": "পরীক্ষার মূল্য",
+    "Quotations": "কোটেশনসমূহ",
+    "Payments & Refunds": "পেমেন্ট ও রিফান্ড",
+    "Settlements": "কমিশন ও নিষ্পত্তি",
+    "Complaints & Warranty": "অভিযোগ ও ওয়ারেন্টি",
+    "Memberships": "সদস্যপদ",
+    "Vouchers": "ভাউচারসমূহ",
+    "Homepage Ads": "হোমপেজ বিজ্ঞাপন",
+    "Reports": "প্রতিবেদন",
+    "Settings": "সেটিংস",
+  };
+
+  const origTextMap = new WeakMap();
+  const origPlaceholderMap = new WeakMap();
+  let currentLang = localStorage.getItem(STORAGE_KEY) === "bn" ? "bn" : "en";
+  let isApplying = false;
+
+  function translateStr(raw, lang) {
+    if (!raw || typeof raw !== "string") return raw;
+    const trimmed = raw.trim();
+    if (!trimmed) return raw;
+    if (lang === "en") return raw;
+    if (EN_TO_BN[trimmed]) {
+      return raw.replace(trimmed, EN_TO_BN[trimmed]);
+    }
+    // Dynamic warranty pill pattern e.g. "3-day warranty" -> "৩ দিনের ওয়ারেন্টি"
+    const wMatch = trimmed.match(/^(\d+)-day warranty$/i);
+    if (wMatch) {
+      const bnNum = wMatch[1].replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+      return raw.replace(trimmed, `${bnNum} দিনের ওয়ারেন্টি`);
+    }
+    return raw;
+  }
+
+  function walkAndApply(root, lang) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent) continue;
+      const tag = parent.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") continue;
+      if (parent.closest("[data-i18n-skip='1']")) continue;
+
+      if (!origTextMap.has(node)) {
+        origTextMap.set(node, node.nodeValue);
+      }
+      const orig = origTextMap.get(node);
+      const next = lang === "bn" ? translateStr(orig, "bn") : orig;
+      if (node.nodeValue !== next) {
+        node.nodeValue = next;
+      }
+    }
+
+    root.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((el) => {
+      if (!origPlaceholderMap.has(el)) {
+        origPlaceholderMap.set(el, el.getAttribute("placeholder") || "");
+      }
+      const origPh = origPlaceholderMap.get(el);
+      const nextPh = lang === "bn" ? translateStr(origPh, "bn") : origPh;
+      if (el.getAttribute("placeholder") !== nextPh) {
+        el.setAttribute("placeholder", nextPh);
+      }
+    });
+  }
+
+  function updateToggleUI() {
+    document.querySelectorAll(".lang-switch-btn").forEach((btn) => {
+      const isBn = currentLang === "bn";
+      btn.querySelectorAll("[data-lang-opt]").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.langOpt === currentLang);
+      });
+      btn.setAttribute("aria-label", isBn ? "Switch to English" : "বাংলায় দেখুন");
+    });
+  }
+
+  function applyLanguage(lang, emitEvent) {
+    currentLang = lang === "bn" ? "bn" : "en";
+    localStorage.setItem(STORAGE_KEY, currentLang);
+    document.documentElement.lang = currentLang;
+    document.body.classList.toggle("lang-bn", currentLang === "bn");
+    document.body.classList.toggle("lang-en", currentLang === "en");
+
+    isApplying = true;
+    try {
+      walkAndApply(document.body, currentLang);
+      updateToggleUI();
+    } finally {
+      isApplying = false;
+    }
+
+    if (emitEvent) {
+      window.dispatchEvent(new CustomEvent("mech:langchange", { detail: { lang: currentLang } }));
+    }
+  }
+
+  function injectLangToggle() {
+    const targets = document.querySelectorAll(".nav-actions, #authLangSlot");
+    targets.forEach((container) => {
+      if (container.querySelector(".lang-switch-btn")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lang-switch-btn";
+      btn.setAttribute("data-i18n-skip", "1");
+      btn.innerHTML = `<span class="lang-opt" data-lang-opt="en">EN</span><span class="lang-opt" data-lang-opt="bn">বাংলা</span>`;
+      btn.addEventListener("click", () => {
+        applyLanguage(currentLang === "en" ? "bn" : "en", true);
+      });
+      container.prepend(btn);
+    });
+    updateToggleUI();
+  }
+
+  function initI18n() {
+    injectLangToggle();
+    applyLanguage(currentLang, false);
+
+    // Watch dynamic portal renders so Customer Wizard, Workshop & Admin stay 100% translated
+    let timer = null;
+    const mo = new MutationObserver(() => {
+      if (isApplying) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        isApplying = true;
+        try {
+          injectLangToggle();
+          walkAndApply(document.body, currentLang);
+          updateToggleUI();
+        } finally {
+          isApplying = false;
+        }
+      }, 40);
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.MECH_I18N = {
+    getLang: () => currentLang,
+    setLang: (l) => applyLanguage(l, true),
+    t: (s) => translateStr(s, currentLang),
+    apply: () => applyLanguage(currentLang, false),
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initI18n);
+  } else {
+    initI18n();
+  }
+})();
