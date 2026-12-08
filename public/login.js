@@ -244,21 +244,59 @@
     });
   }
 
+  const sendEmailOtpBtn = document.getElementById("sendEmailOtpBtn");
+  if (sendEmailOtpBtn) {
+    sendEmailOtpBtn.addEventListener("click", async () => {
+      resetMsg.style.display = "none";
+      const val = document.getElementById("resetPhone").value.trim();
+      if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val)) {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "Enter your registered Gmail / email address above to receive a 6-digit code.";
+        resetMsg.style.display = "block";
+        return;
+      }
+      sendEmailOtpBtn.disabled = true;
+      sendEmailOtpBtn.textContent = "Sending...";
+      try {
+        const res = await fetch("/api/auth/email-otp/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: val, purpose: "reset" }),
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        resetMsg.className = res.ok ? "alert alert-green" : "alert alert-red";
+        resetMsg.textContent = data.message || data.error || "Check your email inbox.";
+        resetMsg.style.display = "block";
+      } catch {
+        resetMsg.className = "alert alert-red";
+        resetMsg.textContent = "Network error while sending email code.";
+        resetMsg.style.display = "block";
+      } finally {
+        sendEmailOtpBtn.disabled = false;
+        sendEmailOtpBtn.textContent = "Send 6-Digit Email Code";
+      }
+    });
+  }
+
   if (submitResetBtn) {
     submitResetBtn.addEventListener("click", async () => {
       resetMsg.style.display = "none";
-      const phone = normalizeBdPhoneClient(document.getElementById("resetPhone").value.trim());
+      const rawId = document.getElementById("resetPhone").value.trim();
+      const isEmail = rawId.includes("@");
+      const phone = isEmail ? "" : normalizeBdPhoneClient(rawId);
+      const email = isEmail ? rawId : "";
       const reset_code = document.getElementById("resetCode").value.trim();
       const new_password = document.getElementById("resetNewPass").value;
-      if (!phone) {
+      if (!isEmail && !phone) {
         resetMsg.className = "alert alert-red";
-        resetMsg.textContent = "Enter a valid 11-digit Bangladesh mobile number (013–019).";
+        resetMsg.textContent = "Enter a valid Gmail/email address or 11-digit Bangladesh mobile number (013–019).";
         resetMsg.style.display = "block";
         return;
       }
       if (!/^\d{6}$/.test(reset_code)) {
         resetMsg.className = "alert alert-red";
-        resetMsg.textContent = "Enter the 6-digit reset code provided by MECH support.";
+        resetMsg.textContent = "Enter the 6-digit reset code.";
         resetMsg.style.display = "block";
         return;
       }
@@ -274,7 +312,7 @@
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, reset_code, new_password }),
+          body: JSON.stringify({ phone, email, reset_code, new_password }),
           credentials: "same-origin",
         });
         const data = await res.json();
@@ -282,7 +320,7 @@
           resetMsg.className = "alert alert-green";
           resetMsg.textContent = data.message || "Password updated! You can now sign in above.";
           resetMsg.style.display = "block";
-          document.getElementById("loginUsername").value = phone;
+          document.getElementById("loginUsername").value = isEmail ? email : phone;
           document.getElementById("resetCode").value = "";
           document.getElementById("resetNewPass").value = "";
         } else {

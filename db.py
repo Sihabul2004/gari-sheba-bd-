@@ -1086,6 +1086,16 @@ def init_db():
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (shop_id) REFERENCES partner_shops(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS email_otp_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL,
+                purpose TEXT NOT NULL DEFAULT 'verify',
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -1101,6 +1111,7 @@ def init_db():
             ("default_landmark", "TEXT DEFAULT ''"),
             ("membership_expires_at", "TEXT DEFAULT ''"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
+            ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "vehicle_profiles", [
             ("odometer_km", "INTEGER DEFAULT 0"),
@@ -1209,6 +1220,7 @@ def init_db():
         # Clean up expired sessions & used/expired reset codes on startup
         conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now_iso(),))
         conn.execute("DELETE FROM password_reset_codes WHERE used = 1 OR expires_at < ?", (now_iso(),))
+        conn.execute("DELETE FROM email_otp_codes WHERE used = 1 OR expires_at < ?", (now_iso(),))
 
         # Enforce 3-Portal Architecture: disable any legacy technician logins & sessions
         conn.execute("DELETE FROM sessions WHERE role NOT IN ('customer', 'workshop', 'admin')")

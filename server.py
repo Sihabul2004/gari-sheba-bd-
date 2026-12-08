@@ -8,6 +8,7 @@ import os
 import random
 import re
 import secrets
+import smtplib
 import sqlite3
 import threading
 import time
@@ -15,6 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
+from email.message import EmailMessage
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -336,6 +338,153 @@ def build_whatsapp_url(phone, text):
     norm = normalize_phone(phone)
     wa_num = f"88{norm}" if norm.startswith("01") and len(norm) == 11 else re.sub(r"\D", "", str(phone or ""))
     return f"https://wa.me/{wa_num}?text={urllib.parse.quote(str(text or ''), safe='')}"
+
+
+# ── Zero-Cost Async Email Engine (Resend Free 3k/mo OR Gmail SMTP 500/day) ──
+
+def get_email_provider_status():
+    if os.environ.get("RESEND_API_KEY", "").strip():
+        return {"configured": True, "provider": "Resend API (Free Tier)"}
+    if os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASS", "").strip():
+        return {"configured": True, "provider": f"SMTP ({os.environ.get('SMTP_HOST', 'smtp.gmail.com')})"}
+    return {"configured": False, "provider": "Not configured (set RESEND_API_KEY or SMTP_USER + SMTP_PASS)"}
+
+
+def _send_email_sync(to_email, subject, text_body, html_body=""):
+    to_addr = str(to_email or "").strip()
+    if not to_addr or "@" not in to_addr:
+        return False, "Missing recipient email"
+
+    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+    from_addr = os.environ.get("EMAIL_FROM", "").strip()
+
+    if resend_key:
+        sender = from_addr or "MECH Bangladesh <onboarding@resend.dev>"
+        payload = {
+            "from": sender,
+            "to": [to_addr],
+            "subject": subject,
+            "text": text_body,
+        }
+        if html_body:
+            payload["html"] = html_body
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {resend_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "MECH-BD/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return 200 <= resp.status < 300, f"Resend HTTP {resp.status}"
+        except Exception as e:
+            return False, f"Resend error: {e}"
+
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
+    if smtp_user and smtp_pass:
+        smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+        smtp_port = int(os.environ.get("SMTP_PORT", "465").strip() or "465")
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = from_addr or f"MECH Bangladesh <{smtp_user}>"
+        msg["To"] = to_addr
+        msg.set_content(text_body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
+        try:
+            if smtp_port == 465:
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=8) as srv:
+                    srv.login(smtp_user, smtp_pass)
+                    srv.send_message(msg)
+            else:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=8) as srv:
+                    srv.starttls()
+                    srv.login(smtp_user, smtp_pass)
+                    srv.send_message(msg)
+            return True, "SMTP sent"
+        except Exception as e:
+            return False, f"SMTP error: {e}"
+
+    return False, "No email provider configured"
+
+
+def send_mech_email_async(to_email, subject, text_body, html_body=""):
+    """Fire-and-forget email delivery in a background daemon thread (0ms API latency)."""
+    if not to_email or "@" not in str(to_email):
+        return False
+    if not get_email_provider_status()["configured"]:
+        return False
+    t = threading.Thread(
+        target=_send_email_sync,
+        args=(to_email, subject, text_body, html_body),
+        daemon=True,
+    )
+    t.start()
+    return True
+
+
+def send_payment_receipt_email(conn, booking_row, amount_bdt, payment_method):
+    """Automatically email customer an official payment receipt when Workshop confirms payment."""
+    if not booking_row or not booking_row["user_id"]:
+        return False
+    u = conn.execute("SELECT name, email FROM users WHERE id = ?", (booking_row["user_id"],)).fetchone()
+    if not u or not u["email"]:
+        return False
+    shop_name = "MECH Partner Workshop"
+    if booking_row["assigned_shop_id"]:
+        sh = conn.execute("SELECT shop_name FROM partner_shops WHERE id = ?", (booking_row["assigned_shop_id"],)).fetchone()
+        if sh:
+            shop_name = sh["shop_name"]
+    code = booking_row["booking_code"]
+    inv = booking_row["invoice_number"] or f"INV-{code}"
+    w_exp = booking_row["warranty_expires_at"] or f"{booking_row['warranty_days']} days"
+    subject = f"MECH Payment Receipt — {code} (৳{amount_bdt:,} Confirmed)"
+    text_body = (
+        f"Assalamu Alaikum {u['name']},\n\n"
+        f"Your payment has been confirmed on MECH Bangladesh.\n"
+        f"Booking Code: {code}\n"
+        f"Invoice Number: {inv}\n"
+        f"Partner Workshop: {shop_name}\n"
+        f"Vehicle: {booking_row['vehicle_model'] or booking_row['vehicle_type']}\n"
+        f"Confirmed Amount Paid: ৳{amount_bdt:,}\n"
+        f"Payment Method: {payment_method}\n"
+        f"Workmanship Warranty: Valid until {w_exp}\n\n"
+        f"ANTI-FRAUD CHECK: If you paid a different amount than ৳{amount_bdt:,}, please sign in at "
+        f"https://gari-sheba-bd.onrender.com and report it under Complaints & Support immediately.\n\n"
+        f"Thank you for trusting MECH Bangladesh."
+    )
+    html_body = f"""
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="background:#181e24;color:#ffffff;padding:20px 24px;">
+        <div style="font-size:12px;letter-spacing:1px;color:#ff8b5c;font-weight:700;">MECH BANGLADESH · OFFICIAL RECEIPT</div>
+        <h2 style="margin:6px 0 0;font-size:20px;">Payment Confirmed: ৳{amount_bdt:,}</h2>
+      </div>
+      <div style="padding:22px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
+        <p style="margin-top:0;">Assalamu Alaikum <strong>{u['name']}</strong>,</p>
+        <p><strong>{shop_name}</strong> has confirmed receipt of your payment for booking <strong>{code}</strong>.</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;">
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Invoice</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">{inv}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Vehicle</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{booking_row['vehicle_model'] or booking_row['vehicle_type']}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Payment Method</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{payment_method}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Warranty</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{w_exp}</td></tr>
+          <tr><td style="padding:10px 0;font-weight:700;">Confirmed Amount</td><td style="padding:10px 0;text-align:right;font-weight:700;color:#b84a1e;font-size:16px;">৳{amount_bdt:,}</td></tr>
+        </table>
+        <div style="background:#fef9ec;border:1px solid #f59e0b;border-radius:8px;padding:12px;font-size:12.5px;color:#78350f;">
+          <strong>Paid a different amount?</strong> If the workshop collected more or less than ৳{amount_bdt:,}, please open
+          <a href="https://gari-sheba-bd.onrender.com" style="color:#b84a1e;font-weight:600;">MECH Complaints &amp; Support</a> immediately.
+        </div>
+      </div>
+    </div>
+    """
+    sent = send_mech_email_async(u["email"], subject, text_body, html_body)
+    if sent:
+        log_audit(conn, booking_row["user_id"], "system", "MECH Mailer", "PAYMENT_RECEIPT_EMAILED", "booking", code, f"Receipt emailed to {u['email']} (৳{amount_bdt})")
+    return sent
 
 
 def find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone="bashundhara", address_text=""):
@@ -1584,6 +1733,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "db_engine": DB_ENGINE,
                     "ephemeral_storage": IS_EPHEMERAL_ENV and not USE_POSTGRES,
                     "whatsapp_business_phone": wa_biz,
+                    "email_status": get_email_provider_status(),
                     "audit_logs": audits,
                 }
                 return self.send_json({
@@ -1935,23 +2085,97 @@ class AppHandler(SimpleHTTPRequestHandler):
                     csrf,
                 )
 
-        # ── Zero-Cost Password Reset via Admin-Issued 1-Time Code ────────────
+        # ── Zero-Cost 6-Digit Email OTP (Verify Email OR Self-Service Password Reset) ──
+        if path == "/api/auth/email-otp/send":
+            if not self._check_rate_limit("email_otp_send", 6, 300):
+                return
+            email_addr, em_err = validate_email_addr(data.get("email", ""))
+            if em_err or not email_addr:
+                return self.send_json({"error": em_err or "Please enter a valid email address."}, HTTPStatus.BAD_REQUEST)
+            purpose = str(data.get("purpose", "verify")).strip().lower()
+            if purpose not in ("verify", "reset"):
+                purpose = "verify"
+            if not get_email_provider_status()["configured"]:
+                return self.send_json({"error": "Email OTP delivery is not configured yet. Please use WhatsApp support code or Google Sign-In."}, HTTPStatus.SERVICE_UNAVAILABLE)
+
+            with get_conn() as conn:
+                u = conn.execute("SELECT id, name, email FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
+                if purpose == "reset" and not u:
+                    # Do not reveal whether email exists
+                    return self.send_json({"ok": True, "message": "If an account exists for this email, a 6-digit code has been sent."})
+                code_6 = f"{secrets.randbelow(900000) + 100000}"
+                t = now_iso()
+                exp = (datetime.now() + timedelta(minutes=10)).isoformat(timespec="seconds")
+                conn.execute("UPDATE email_otp_codes SET used = 1 WHERE LOWER(email) = ? AND purpose = ? AND used = 0", (email_addr, purpose))
+                conn.execute(
+                    "INSERT INTO email_otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                    (email_addr, purpose, hash_password(code_6), exp, t),
+                )
+                subj = "MECH Password Reset Code" if purpose == "reset" else "MECH Email Verification Code"
+                txt = f"Your MECH 6-digit code is: {code_6}\nValid for 10 minutes. Do not share this code with anyone."
+                html = f"<div style='font-family:Arial,sans-serif;padding:20px;'><h2 style='color:#181e24;margin:0 0 8px;'>{subj}</h2><p>Use this 6-digit code within 10 minutes:</p><div style='font-size:28px;font-weight:700;letter-spacing:6px;color:#b84a1e;padding:12px 16px;background:#fdf3ee;border-radius:8px;display:inline-block;'>{code_6}</div><p style='color:#64748b;font-size:12px;margin-top:14px;'>If you did not request this, you can safely ignore this email.</p></div>"
+                send_mech_email_async(email_addr, subj, txt, html)
+                return self.send_json({"ok": True, "message": "A 6-digit code has been sent to your email (valid for 10 minutes)."})
+
+        if path == "/api/auth/email-otp/verify":
+            if not self._check_rate_limit("email_otp_verify", 10, 300):
+                return
+            email_addr, em_err = validate_email_addr(data.get("email", ""))
+            otp_code = re.sub(r"\s+", "", str(data.get("otp_code", "")).strip())
+            if em_err or not email_addr or not re.match(r"^\d{6}$", otp_code):
+                return self.send_json({"error": "Valid email and 6-digit OTP code are required."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                t = now_iso()
+                rows = conn.execute(
+                    "SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose = 'verify' AND used = 0 ORDER BY id DESC LIMIT 5",
+                    (email_addr,),
+                ).fetchall()
+                matched = next((r for r in rows if r["expires_at"] >= t and verify_password(otp_code, r["code_hash"])), None)
+                if not matched:
+                    return self.send_json({"error": "Invalid or expired 6-digit email OTP."}, HTTPStatus.BAD_REQUEST)
+                conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched["id"],))
+                conn.execute("UPDATE users SET email_verified = 1 WHERE LOWER(email) = ?", (email_addr,))
+                return self.send_json({"ok": True, "email_verified": True})
+
+        # ── Zero-Cost Password Reset (Admin 6-Digit Phone Code OR Self-Service 6-Digit Email OTP) ──
         if path == "/api/auth/reset-password":
             if not self._check_rate_limit("auth_reset", 10, 300):
                 return
             phone_raw = str(data.get("phone", "")).strip()
+            email_raw = str(data.get("email", "")).strip()
             reset_code = re.sub(r"\s+", "", str(data.get("reset_code", "")).strip())
             new_password = str(data.get("new_password", ""))
-            norm_phone, ph_err = validate_bd_phone(phone_raw)
-            if ph_err:
-                return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
             if not re.match(r"^\d{6}$", reset_code):
-                return self.send_json({"error": "Enter the valid 6-digit reset code provided by MECH support."}, HTTPStatus.BAD_REQUEST)
+                return self.send_json({"error": "Enter the valid 6-digit reset code."}, HTTPStatus.BAD_REQUEST)
             if len(new_password) < 6 or len(new_password) > 100:
                 return self.send_json({"error": "New password must be between 6 and 100 characters."}, HTTPStatus.BAD_REQUEST)
 
             with get_conn() as conn:
                 t = now_iso()
+                if email_raw and "@" in email_raw:
+                    email_addr, em_err = validate_email_addr(email_raw)
+                    if em_err or not email_addr:
+                        return self.send_json({"error": em_err or "Invalid email address."}, HTTPStatus.BAD_REQUEST)
+                    codes = conn.execute(
+                        "SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose = 'reset' AND used = 0 ORDER BY id DESC LIMIT 5",
+                        (email_addr,),
+                    ).fetchall()
+                    matched = next((row for row in codes if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"])), None)
+                    if not matched:
+                        return self.send_json({"error": "Invalid or expired 6-digit email code. Request a fresh code."}, HTTPStatus.BAD_REQUEST)
+                    u = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
+                    if not u:
+                        return self.send_json({"error": "Account not found."}, HTTPStatus.NOT_FOUND)
+                    conn.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?", (hash_password(new_password), u["id"]))
+                    conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched["id"],))
+                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (u["id"],))
+                    _cache_session_del(user_id=u["id"])
+                    log_audit(conn, u["id"], "customer", email_addr, "PASSWORD_RESET_VIA_EMAIL_OTP", "user", u["id"], "Self-service email OTP password reset")
+                    return self.send_json({"ok": True, "message": "Password updated successfully! You can now sign in with your new password."})
+
+                norm_phone, ph_err = validate_bd_phone(phone_raw)
+                if ph_err:
+                    return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
                 codes = conn.execute(
                     "SELECT * FROM password_reset_codes WHERE phone = ? AND used = 0 ORDER BY id DESC LIMIT 5",
                     (norm_phone,),
@@ -3679,6 +3903,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 )
                 log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_PAYMENT_CONFIRMED", "booking", code, f"৳{totals['total']} via {eff_method}")
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                send_payment_receipt_email(conn, row, totals["total"], eff_method)
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 
         # ── Admin POST endpoints ─────────────────────────────────────────────
@@ -3929,6 +4154,20 @@ class AppHandler(SimpleHTTPRequestHandler):
                     conn.execute("UPDATE bookings SET payment_status = 'REFUND_PENDING', status = 'REFUND_PENDING', updated_at = ? WHERE id = ?", (now_iso(), b["id"]))
                     record_status_change(conn, b["id"], b["status"], "REFUND_PENDING", s.get("user_id"), "admin", s["username"], f"Refund initiated: ৳{amount} ({reason})")
                     return self.send_json({"refund": dict(conn.execute("SELECT * FROM refunds WHERE id = ?", (cur.lastrowid,)).fetchone())}, HTTPStatus.CREATED)
+
+            if path == "/api/admin/settings/test-email":
+                to_addr, em_err = validate_email_addr(data.get("email", ""))
+                if em_err or not to_addr:
+                    return self.send_json({"error": em_err or "Please enter a valid recipient email address."}, HTTPStatus.BAD_REQUEST)
+                ok, info = _send_email_sync(
+                    to_addr,
+                    "MECH Email System Test — Connected!",
+                    "Your MECH Bangladesh zero-cost email receipt & OTP system is working properly.",
+                    "<div style='font-family:Arial,sans-serif;padding:20px;'><h2 style='color:#181e24;'>MECH Email Connected!</h2><p>Automated payment receipts and 6-digit Email OTPs are active.</p></div>",
+                )
+                if not ok:
+                    return self.send_json({"error": info}, HTTPStatus.BAD_REQUEST)
+                return self.send_json({"ok": True, "message": f"Test email sent to {to_addr} ({info})."})
 
             # Admin Quick Intake: Log Direct WhatsApp / Phone Customer Booking into DB
             if path == "/api/admin/bookings/whatsapp":

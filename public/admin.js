@@ -1794,6 +1794,17 @@
           </div>
 
           <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+            <h4 class="card-title" style="font-size:14px;margin-bottom:6px;">Free Automated Email Receipts &amp; Email OTP</h4>
+            <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">
+              Status: <strong>${esc((state.analytics && state.analytics.email_status && state.analytics.email_status.provider) || "Not configured")}</strong>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input type="email" id="admTestEmailInput" placeholder="your@gmail.com" style="max-width:220px;" />
+              <button type="button" id="admSendTestEmailBtn" class="btn btn-secondary btn-sm">Send Test Email</button>
+            </div>
+          </div>
+
+          <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
             <h4 class="card-title" style="font-size:14px;margin-bottom:6px;">Database Storage &amp; Backup</h4>
             <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">
               Engine: <strong class="mono">${esc((state.analytics && state.analytics.db_engine) || "sqlite")}</strong>
@@ -1843,6 +1854,20 @@
         });
         await loadAllAdminData();
         showToast("MECH WhatsApp Business number updated.");
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    document.getElementById("admSendTestEmailBtn").onclick = async () => {
+      const email = document.getElementById("admTestEmailInput").value.trim();
+      if (!email) return showToast("Enter a recipient email address first.");
+      try {
+        const res = await api("/api/admin/settings/test-email", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        showToast(res.message || "Test email sent!");
       } catch (err) {
         showToast(err.message);
       }
