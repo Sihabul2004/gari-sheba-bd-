@@ -3,14 +3,16 @@
   "use strict";
 
   const WS_SECTIONS = [
-    { id: "dashboard", label: "Dashboard" },
-    { id: "requests", label: "New requests" },
-    { id: "active", label: "Active jobs" },
-    { id: "quotations", label: "Quotations" },
-    { id: "history", label: "Work history" },
-    { id: "earnings", label: "Earnings" },
-    { id: "reviews", label: "Reviews" },
-    { id: "profile", label: "Workshop profile" },
+    { id: "dashboard", label: "Dashboard", icon: "grid" },
+    { id: "requests", label: "Booking requests", icon: "bell" },
+    { id: "active", label: "Active jobs", icon: "wrench" },
+    { id: "quotations", label: "Quotations", icon: "file-text" },
+    { id: "profile", label: "Workshop profile", icon: "building" },
+    { id: "services", label: "Services & pricing", icon: "sliders" },
+    { id: "mechanics", label: "Mechanics", icon: "users" },
+    { id: "earnings", label: "Earnings & payments", icon: "credit-card" },
+    { id: "reviews", label: "Reviews", icon: "star" },
+    { id: "history", label: "Work history", icon: "clock" },
   ];
 
   const ALL_CAPS = [
@@ -219,16 +221,30 @@
       requests: c.new_requests || "",
       active: getActiveJobs().length || "",
       quotations: c.pending_quotations || "",
+      reviews: (state.reviews || []).length || "",
       history: c.completed_jobs || "",
+      mechanics: (state.shop?.mechanics || []).length || "",
     };
+    const ico = (name) => (window.MECH_UI ? window.MECH_UI.icon(name, 17) : "");
     nav.innerHTML = WS_SECTIONS.map(
       (s) => `
       <button type="button" class="sidebar-link ${state.activeTab === s.id ? "active" : ""}" data-tab="${s.id}">
-        <span class="sidebar-link-left bn-text">${esc(s.label)}</span>
+        <span class="sidebar-link-left bn-text">${ico(s.icon)}<span>${esc(s.label)}</span></span>
         ${badgeMap[s.id] ? `<span class="sidebar-count">${badgeMap[s.id]}</span>` : ""}
       </button>
     `
     ).join("");
+
+    document.querySelectorAll("#wsMobileBottomNav .mbn-item").forEach((mbtn) => {
+      mbtn.classList.toggle("active", mbtn.dataset.wstab === state.activeTab);
+      mbtn.onclick = () => {
+        state.simpleMode = false;
+        state.activeTab = mbtn.dataset.wstab || "dashboard";
+        renderHeader();
+        renderSidebar();
+        renderMain();
+      };
+    });
 
     nav.querySelectorAll(".sidebar-link").forEach((btn) => {
       btn.onclick = () => {
@@ -431,6 +447,10 @@
         return renderWsReviews(main);
       case "profile":
         return renderWsProfile(main);
+      case "services":
+        return renderWsServices(main);
+      case "mechanics":
+        return renderWsMechanics(main);
       default:
         return renderWsDashboard(main);
     }
@@ -480,21 +500,21 @@
         `;
       })()}
 
-      <div class="stat-row-5">
+      <div class="saas-kpi-grid">
         <div class="stat-card">
           <div class="stat-label bn-text">New requests · নতুন কাজ</div>
           <div class="stat-value">${c.new_requests || 0}</div>
-          <div class="stat-meta">Within 25 km radius</div>
+          <div class="stat-meta">Awaiting acceptance</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label bn-text">Accepted jobs · গৃহীত কাজ</div>
+          <div class="stat-label bn-text">Accepted bookings</div>
           <div class="stat-value">${c.accepted_jobs || 0}</div>
           <div class="stat-meta">Ready for arrival</div>
         </div>
         <div class="stat-card">
           <div class="stat-label bn-text">Active repairs · চলমান কাজ</div>
-          <div class="stat-value">${c.active_repairs || 0}</div>
-          <div class="stat-meta">In progress / payment due</div>
+          <div class="stat-value">${c.active_repairs || 0} / ${c.max_active_jobs || 5}</div>
+          <div class="stat-meta">Capacity usage</div>
         </div>
         <div class="stat-card">
           <div class="stat-label bn-text">Pending quotes · পেন্ডিং বিল</div>
@@ -502,9 +522,14 @@
           <div class="stat-meta">Awaiting customer consent</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label bn-text">Completed · সম্পন্ন কাজ</div>
+          <div class="stat-label bn-text">Completed jobs</div>
           <div class="stat-value">${c.completed_jobs || 0}</div>
           <div class="stat-meta">OTP &amp; payment verified</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label bn-text">Net earnings</div>
+          <div class="stat-value">${bdt((state.financialSummary && state.financialSummary.workshop_net) || 0)}</div>
+          <div class="stat-meta">After MECH commission</div>
         </div>
       </div>
 
@@ -1716,6 +1741,132 @@
           await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
           await loadWorkshopData();
           renderWsProfile(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 9. Dedicated Services & Pricing Tab ──────────────────────────────────
+  function renderWsServices(main) {
+    const sh = state.shop;
+    const cp = sh.custom_pricing || {};
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Services, Modes &amp; Approximate Pricing</h1>
+          <p class="portal-page-sub">Configure which vehicles, service modes, and repair specialties customers see on your marketplace storefront.</p>
+        </div>
+      </div>
+      <form id="wsServicesForm" class="card">
+        <h3 class="card-title" style="margin-bottom:12px;">Supported Vehicles &amp; Service Modes</h3>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;margin-bottom:16px;">
+          <label><input type="checkbox" name="supports_car" ${sh.supports_car ? "checked" : ""} /> Cars</label>
+          <label><input type="checkbox" name="supports_bike" ${sh.supports_bike ? "checked" : ""} /> Motorcycles</label>
+          <label><input type="checkbox" name="supports_sos" ${sh.supports_sos ? "checked" : ""} /> SOS Emergency Roadside</label>
+          <label><input type="checkbox" name="supports_home" ${sh.supports_home ? "checked" : ""} /> In-Home Service</label>
+          <label><input type="checkbox" name="supports_in_workshop" ${sh.supports_in_workshop ? "checked" : ""} /> In-Workshop Bay</label>
+        </div>
+        <h3 class="card-title" style="margin-bottom:10px;">Repair Capabilities</h3>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:16px;">
+          ${ALL_CAPS.map((cap) => `<label style="padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;"><input type="checkbox" name="cap" value="${cap}" ${(sh.capabilities || []).includes(cap) ? "checked" : ""} /> ${esc(cap.replace(/_/g, " "))}</label>`).join("")}
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label>Approximate Inspection Fee (BDT)</label><input type="number" min="0" name="inspection_fee" value="${cp.inspection_fee ?? ""}" placeholder="e.g. 200" /></div>
+          <div class="field"><label>Max Active Jobs Capacity</label><input type="number" min="1" max="50" name="max_active_jobs" value="${sh.max_active_jobs || 5}" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Service Capabilities</button>
+      </form>
+    `;
+    document.getElementById("wsServicesForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const caps = Array.from(e.target.querySelectorAll("input[name='cap']:checked")).map((c) => c.value);
+      const insp = fd.get("inspection_fee");
+      const customPricing = { ...(sh.custom_pricing || {}) };
+      if (insp !== "" && insp !== null) customPricing.inspection_fee = Number(insp);
+      try {
+        await api("/api/workshop/profile", {
+          method: "PATCH",
+          body: JSON.stringify({
+            supports_car: !!e.target.querySelector("input[name='supports_car']").checked,
+            supports_bike: !!e.target.querySelector("input[name='supports_bike']").checked,
+            supports_sos: !!e.target.querySelector("input[name='supports_sos']").checked,
+            supports_home: !!e.target.querySelector("input[name='supports_home']").checked,
+            supports_in_workshop: !!e.target.querySelector("input[name='supports_in_workshop']").checked,
+            capabilities: caps,
+            max_active_jobs: Number(fd.get("max_active_jobs") || 5),
+            custom_pricing: customPricing,
+          }),
+        });
+        await loadWorkshopData();
+        showToast("Workshop services & pricing updated.");
+        renderWsServices(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+  }
+
+  // ── 10. Dedicated Internal Mechanics Tab (No Technician Login) ───────────
+  function renderWsMechanics(main) {
+    const mechs = state.shop.mechanics || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Internal Mechanics Roster (${mechs.length})</h1>
+          <p class="portal-page-sub">Manage your workshop's own technicians internally for job assignment notes. There is no separate mechanic login.</p>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3 class="card-title" style="margin-bottom:10px;">Add Mechanic to Roster</h3>
+        <form id="wsDedicatedAddMechForm" class="form-grid-3" style="align-items:end;">
+          <div class="field" style="margin:0;"><label>Mechanic Name</label><input type="text" name="m_name" placeholder="Full name" required /></div>
+          <div class="field" style="margin:0;"><label>Specialty</label><input type="text" name="m_spec" placeholder="e.g. Car AC & Electrical" /></div>
+          <div class="field" style="margin:0;"><label>Internal Phone (optional)</label><input type="text" name="m_phone" placeholder="01XXXXXXXXX" /></div>
+          <div style="grid-column:1 / -1;"><button type="submit" class="btn btn-primary btn-sm">Add Internal Mechanic</button></div>
+        </form>
+      </div>
+      <div class="grid-2">
+        ${mechs.length === 0
+          ? `<div class="card"><p class="card-sub">No internal mechanics added yet.</p></div>`
+          : mechs.map((m, idx) => `
+              <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div>
+                  <strong>${esc(m.name)}</strong>
+                  <div style="font-size:13px;color:var(--mech-steel);margin-top:2px;">${esc(m.specialty || "General Mechanic")}${m.phone ? " · " + esc(m.phone) : ""}</div>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm ws-ded-rem-mech" data-idx="${idx}">Remove</button>
+              </div>
+            `).join("")
+        }
+      </div>
+    `;
+    document.getElementById("wsDedicatedAddMechForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const updated = [...mechs, { name: fd.get("m_name").trim(), specialty: fd.get("m_spec").trim() || "General Mechanic", phone: fd.get("m_phone").trim(), active: true }];
+      try {
+        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
+        await loadWorkshopData();
+        showToast("Mechanic added to workshop roster.");
+        renderSidebar();
+        renderWsMechanics(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+    main.querySelectorAll(".ws-ded-rem-mech").forEach((btn) => {
+      btn.onclick = async () => {
+        const idx = Number(btn.dataset.idx);
+        const updated = mechs.filter((_, i) => i !== idx);
+        try {
+          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
+          await loadWorkshopData();
+          showToast("Mechanic removed.");
+          renderSidebar();
+          renderWsMechanics(main);
         } catch (err) {
           showToast(err.message);
         }

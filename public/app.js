@@ -3,18 +3,19 @@
   "use strict";
 
   const CUSTOMER_SECTIONS = [
-    { id: "dashboard", label: "Dashboard" },
-    { id: "book", label: "Book a service" },
-    { id: "vehicles", label: "My vehicles" },
-    { id: "active", label: "Active bookings" },
-    { id: "history", label: "Service history" },
-    { id: "notifications", label: "Notifications" },
-    { id: "invoices", label: "Invoices" },
-    { id: "warranty", label: "Warranty" },
-    { id: "membership", label: "Membership" },
-    { id: "vouchers", label: "Vouchers" },
-    { id: "complaints", label: "Complaints" },
-    { id: "settings", label: "Settings" },
+    { id: "dashboard", label: "Dashboard", icon: "grid" },
+    { id: "book", label: "Book a service", icon: "wrench" },
+    { id: "vehicles", label: "My vehicles", icon: "car" },
+    { id: "active", label: "Active bookings", icon: "clipboard" },
+    { id: "history", label: "Service history", icon: "clock" },
+    { id: "saved", label: "Saved workshops", icon: "heart" },
+    { id: "notifications", label: "Notifications", icon: "bell" },
+    { id: "invoices", label: "Invoices", icon: "file-text" },
+    { id: "warranty", label: "Warranty", icon: "shield-check" },
+    { id: "membership", label: "Membership", icon: "award" },
+    { id: "vouchers", label: "Vouchers", icon: "tag" },
+    { id: "complaints", label: "Complaints", icon: "message-square" },
+    { id: "settings", label: "Settings", icon: "settings" },
   ];
 
   const ZONE_LABELS = {
@@ -61,6 +62,8 @@
     wsFilterCap: "all",
     wsSort: "recommended",
     wsAvailableNow: false,
+    wsMinRating: 0,
+    wsViewMode: "cards",
     notifications: [],
     unreadNotifs: 0,
 
@@ -537,7 +540,9 @@
     if (!grid) return;
     const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
     const toBn = (n) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
-    const list = state.discoveredWorkshops || [];
+    const minR = Number(state.wsMinRating || 0);
+    const list = (state.discoveredWorkshops || []).filter((w) => minR <= 0 || (w.review_count > 0 && Number(w.avg_rating || 0) >= minR));
+    const ico = (name, sz = 16) => (window.MECH_UI ? window.MECH_UI.icon(name, sz) : "");
 
     if (badge) {
       badge.textContent = isBn
@@ -546,104 +551,134 @@
     }
 
     if (!list.length) {
+      grid.className = "mp-workshop-grid";
       grid.innerHTML = `
-        <div class="card" style="grid-column:1 / -1;text-align:center;padding:28px;">
-          <h3 class="card-title">${isBn ? "এই ফিল্টারে কোনো ওয়ার্কশপ পাওয়া যায়নি" : "No workshops match this exact filter"}</h3>
-          <p class="card-sub" style="margin:6px auto 16px;max-width:460px;">${isBn ? "সব ঢাকা এলাকার ওয়ার্কশপ দেখুন অথবা সরাসরি হোয়াটসঅ্যাপে বুক করুন।" : "View all independent workshops across Dhaka or book instantly via WhatsApp."}</p>
+        <div class="card" style="grid-column:1 / -1;text-align:center;padding:32px;">
+          <h3 class="card-title">${isBn ? "এই ফিল্টারে কোনো ওয়ার্কশপ পাওয়া যায়নি" : "No workshops match these filters"}</h3>
+          <p class="card-sub" style="margin:6px auto 16px;max-width:460px;">${isBn ? "সব ঢাকা এলাকার ওয়ার্কশপ দেখুন অথবা সরাসরি হোয়াটসঅ্যাপে বুক করুন।" : "Reset filters to view all registered Dhaka workshops or book via WhatsApp."}</p>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-3d btn-sm" id="wsResetFiltersBtn">${isBn ? "সব ঢাকার ওয়ার্কশপ দেখুন" : "Show All Dhaka Workshops"}</button>
-            <button type="button" class="btn btn-whatsapp btn-3d btn-sm" id="wsEmptyWaBtn">${isBn ? "হোয়াটসঅ্যাপে বুক করুন" : "Book via WhatsApp"}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="wsResetFiltersBtn">${isBn ? "সব ঢাকার ওয়ার্কশপ দেখুন" : "Show All Dhaka Workshops"}</button>
+            <button type="button" class="btn btn-whatsapp btn-sm" id="wsEmptyWaBtn">${isBn ? "হোয়াটসঅ্যাপে বুক করুন" : "Book via WhatsApp"}</button>
           </div>
         </div>
       `;
-      document.getElementById("wsResetFiltersBtn")?.addEventListener("click", () => {
-        state.wsFilterMode = "all";
-        state.wsFilterZone = "all";
-        state.wsFilterVehicle = "all";
-        state.wsFilterCap = "all";
-        const zEl = document.getElementById("wsZoneFilter");
-        const vEl = document.getElementById("wsVehicleFilter");
-        const sEl = document.getElementById("wsProblemSearch");
-        if (zEl) zEl.value = "all";
-        if (vEl) vEl.value = "all";
-        if (sEl) sEl.value = "";
-        document.querySelectorAll(".fp-mode-tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === "all"));
-        document.querySelectorAll(".spec-chip").forEach((c) => c.classList.toggle("active", c.dataset.cap === "all"));
-        loadWorkshopDiscovery();
-      });
+      document.getElementById("wsResetFiltersBtn")?.addEventListener("click", () => document.getElementById("wsSidebarResetBtn")?.click());
       document.getElementById("wsEmptyWaBtn")?.addEventListener("click", () => document.getElementById("heroBookWhatsappBtn")?.click());
       return;
     }
 
-    grid.innerHTML = list.map((w) => {
-      const ratingStr = w.review_count > 0
-        ? `★ ${isBn ? toBn(w.avg_rating) : w.avg_rating} (${isBn ? toBn(w.review_count) : w.review_count})`
-        : (isBn ? "নতুন ওয়ার্কশপ" : "New workshop");
-      const jobsStr = isBn ? `${toBn(w.completed_jobs)} কাজ` : `${w.completed_jobs} jobs`;
-      const etaStr = w.approx_distance_km != null
-        ? (isBn ? `~${toBn(w.approx_distance_km)} কিমি` : `~${w.approx_distance_km} km`)
-        : (isBn ? `~${toBn(w.avg_eta_mins)} মি.` : `~${w.avg_eta_mins}m`);
-      const statusHtml = w.at_capacity
-        ? `<span class="badge badge-amber">${isBn ? "পূর্ণ বুকিং" : "Busy / Full"}</span>`
-        : w.is_online
-        ? `<span class="badge badge-green" style="background:rgba(34,197,94,0.18);color:#86efac;border-color:rgba(74,222,128,0.4);"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> ${isBn ? "এখন খোলা" : "Open Now"}</span>`
-        : `<span class="badge" style="background:rgba(148,163,184,0.16);color:#cbd5e1;border-color:rgba(148,163,184,0.3);">${isBn ? "বর্তমানে বন্ধ" : "Offline"}</span>`;
-      const vehBadges = [
-        w.supports_car ? (isBn ? "গাড়ি" : "Car") : "",
-        w.supports_bike ? (isBn ? "বাইক" : "Bike") : "",
-      ].filter(Boolean).join(" & ");
-      const modeTagsHtml = [
-        w.supports_home ? `<span class="ws-mode-tag home">${isBn ? "হোম সার্ভিস" : "In-Home"}</span>` : "",
-        w.supports_sos ? `<span class="ws-mode-tag sos">${isBn ? "জরুরি এসওএস" : "SOS"}</span>` : "",
-        w.supports_in_workshop ? `<span class="ws-mode-tag bay">${isBn ? "ওয়ার্কশপ" : "In-Workshop"}</span>` : "",
-      ].filter(Boolean).join("");
-      const capHtml = (w.capabilities || []).slice(0, 4).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("");
-      const partialHtml = w.match_type === "partial"
-        ? `<div style="margin-top:6px;"><span class="partial-match-pill">Partial match · Missing: ${(w.missing_capabilities || []).map(capLabel).join(", ")}</span></div>`
-        : "";
-      const estStr = w.est_mode_price > 0 ? `Est. ${bdt(w.est_mode_price)}` : (w.est_inspection_price > 0 ? `Inspection ~${bdt(w.est_inspection_price)}` : "৳0 visit fee");
-
-      return `
-        <article class="card ws-market-card ${w.is_online ? "" : "offline"}">
-          <div class="ws-card-banner" ${w.cover_path ? `style="background-image:linear-gradient(180deg,rgba(15,23,42,0.55),rgba(15,23,42,0.88)),url('${esc(w.cover_path)}');background-size:cover;background-position:center;"` : ""}>
-            <div class="ws-card-banner-top">
-              <span class="badge badge-copper-glow" style="font-size:11px;">${w.verification_status === "VERIFIED" ? (isBn ? "যাচাইকৃত ওয়ার্কশপ" : "Verified Workshop") : (isBn ? "নিবন্ধিত ওয়ার্কশপ" : "Listed Workshop")}</span>
-              ${statusHtml}
+    if (state.wsViewMode === "map") {
+      grid.className = "";
+      grid.innerHTML = `
+        <div class="card" style="padding:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <div>
+              <h3 class="card-title" style="margin:0;">Dhaka Workshop Area Map Directory</h3>
+              <p class="card-sub" style="margin:2px 0 0;">Zero-fee OpenStreetMap coordinate links for every matching workshop.</p>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
-              ${w.logo_path ? `<img src="${esc(w.logo_path)}" alt="${esc(w.shop_name)}" class="ws-logo-avatar" loading="lazy" />` : ""}
-              <div>
-                <h3 class="ws-card-name" style="margin:0;">${esc(w.shop_name)}</h3>
-                <div class="ws-card-zone">
-                  <svg class="icon" style="width:13px;height:13px;color:#ff8b5c;" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                  <span>${esc(w.zone_label)} · ${esc(vehBadges)} · ${esc(w.operating_hours || "8 AM–11 PM")}</span>
+            <span class="badge badge-steel">${list.length} locations</span>
+          </div>
+          <div class="grid-2" style="gap:12px;">
+            ${list.map((w) => {
+              const osmUrl = (w.lat && w.lng) ? `https://www.openstreetmap.org/?mlat=${w.lat}&mlon=${w.lng}#map=15/${w.lat}/${w.lng}` : "";
+              return `
+                <div class="card-muted" style="padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <strong>${esc(w.shop_name)}</strong>
+                      <span class="badge ${w.is_online ? "badge-green" : ""}">${w.is_online ? "Open Now" : "Offline"}</span>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--mech-steel);margin-top:4px;">${ico("map-pin", 14)} ${esc(w.zone_label)} · ${w.approx_distance_km != null ? `~${w.approx_distance_km} km approx.` : esc(w.operating_hours || "8 AM–11 PM")}</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:4px;">Rating: ${w.review_count > 0 ? `${w.avg_rating}/5 (${w.review_count})` : "New Workshop"}</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${osmUrl ? `<a href="${esc(osmUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">${ico("map", 14)} OpenStreetMap</a>` : ""}
+                    <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">View Workshop</button>
+                    <button type="button" class="btn btn-primary btn-sm ws-quick-book-btn" data-wid="${w.id}" ${w.at_capacity ? "disabled" : ""}>Book Now</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    } else {
+      grid.className = "mp-workshop-grid";
+      grid.innerHTML = list.map((w) => {
+        const isSaved = window.MECH_UI ? window.MECH_UI.savedWorkshops.has(w.id) : false;
+        const ratingHtml = w.review_count > 0
+          ? `<span class="ws-rating-pill">${ico("star", 14)} ${isBn ? toBn(w.avg_rating) : w.avg_rating} <span style="font-weight:400;color:var(--mech-steel);">(${isBn ? toBn(w.review_count) : w.review_count})</span></span>`
+          : `<span class="badge" style="font-size:11px;">${isBn ? "নতুন ওয়ার্কশপ" : "New Workshop"}</span>`;
+        const statusHtml = w.at_capacity
+          ? `<span class="badge badge-amber">${isBn ? "পূর্ণ বুকিং" : "Busy"}</span>`
+          : w.is_online
+          ? `<span class="badge badge-green" style="background:rgba(34,197,94,0.2);color:#DCFCE7;border-color:rgba(74,222,128,0.4);">${isBn ? "এখন খোলা" : "Available"}</span>`
+          : `<span class="badge" style="background:rgba(148,163,184,0.2);color:#E2E8F0;border-color:rgba(148,163,184,0.35);">${isBn ? "বন্ধ" : "Offline"}</span>`;
+        const vehBadges = [w.supports_car ? (isBn ? "গাড়ি" : "Car") : "", w.supports_bike ? (isBn ? "বাইক" : "Bike") : ""].filter(Boolean).join(" · ");
+        const modeTagsHtml = [
+          w.supports_sos ? `<span class="ws-mode-tag sos">${isBn ? "এসওএস" : "SOS"}</span>` : "",
+          w.supports_home ? `<span class="ws-mode-tag home">${isBn ? "হোম" : "In-Home"}</span>` : "",
+          w.supports_in_workshop ? `<span class="ws-mode-tag bay">${isBn ? "ওয়ার্কশপ" : "In-Workshop"}</span>` : "",
+        ].filter(Boolean).join("");
+        const capHtml = (w.capabilities || []).slice(0, 3).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("");
+        const partialHtml = w.match_type === "partial"
+          ? `<div><span class="partial-match-pill">Partial match · Missing: ${(w.missing_capabilities || []).map(capLabel).join(", ")}</span></div>`
+          : "";
+        const estStr = w.est_mode_price > 0 ? `Est. ${bdt(w.est_mode_price)}` : (w.est_inspection_price > 0 ? `Inspection ~${bdt(w.est_inspection_price)}` : "৳0 visit fee");
+
+        return `
+          <article class="ws-card-v2 ${w.is_online ? "" : "offline"}">
+            <div class="ws-card-cover-v2">
+              ${w.cover_path ? `<img src="${esc(w.cover_path)}" alt="${esc(w.shop_name)}" class="ws-cover-img" loading="lazy" />` : ""}
+              <div class="ws-card-cover-scrim"></div>
+              <div class="ws-card-cover-top">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  ${w.verification_status === "VERIFIED" ? `<span class="badge" style="background:rgba(34,197,94,0.2);color:#DCFCE7;border-color:rgba(74,222,128,0.4);font-size:11px;">${ico("shield-check", 12)} Verified</span>` : `<span class="badge" style="font-size:11px;">Listed</span>`}
+                  ${statusHtml}
+                </div>
+                <button type="button" class="ws-save-btn ${isSaved ? "saved" : ""}" data-wid="${w.id}" aria-label="Save workshop" title="Save workshop">${ico("heart", 15)}</button>
+              </div>
+              <div class="ws-card-cover-bottom" style="display:flex;align-items:center;gap:10px;">
+                ${w.logo_path ? `<img src="${esc(w.logo_path)}" alt="${esc(w.shop_name)}" class="ws-logo-avatar" loading="lazy" />` : ""}
+                <div style="min-width:0;">
+                  <h3 style="margin:0;font-size:16.5px;font-weight:600;color:#fff;line-height:1.25;">${esc(w.shop_name)}</h3>
+                  <div style="font-size:12px;color:#CBD5E1;margin-top:2px;display:flex;align-items:center;gap:4px;">
+                    ${ico("map-pin", 12)} <span>${esc(w.zone_label)}${w.approx_distance_km != null ? ` · ~${w.approx_distance_km} km` : ""}</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-          <div class="ws-card-body">
-            <div>
-              <div class="ws-mode-tags">${modeTagsHtml}</div>
-              ${partialHtml}
-              <div class="ws-triad">
-                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং" : "Rating"}</div></div>
-                <div><div class="ws-triad-val">${jobsStr}</div><div class="ws-triad-lbl">${isBn ? "সম্পন্ন" : "Completed"}</div></div>
-                <div><div class="ws-triad-val">${etaStr}</div><div class="ws-triad-lbl">${w.approx_distance_km != null ? (isBn ? "আনুমানিক দূরত্ব" : "Approx. dist.") : (isBn ? "পৌঁছানো" : "Est. ETA")}</div></div>
+            <div class="ws-card-content-v2">
+              <div class="ws-card-meta-row">
+                ${ratingHtml}
+                <span class="mono" style="font-weight:600;color:var(--mech-charcoal);">${esc(estStr)}</span>
               </div>
-              <div style="font-size:12px;color:var(--ink-secondary);margin-bottom:8px;">${esc(estStr)} · Capacity: ${w.active_jobs_count || 0}/${w.max_active_jobs || 5}</div>
-              <div class="ws-cap-pills">${capHtml}</div>
+              <div class="ws-card-meta-row" style="font-size:12px;">
+                <span>${esc(vehBadges)} · ${esc(w.operating_hours || "8 AM–11 PM")}</span>
+                <span class="mono">${w.completed_jobs} jobs</span>
+              </div>
+              <div class="ws-mode-tags" style="margin:0;">${modeTagsHtml}</div>
+              ${partialHtml}
+              <div class="ws-cap-pills" style="margin:0;">${capHtml}</div>
+              <div class="ws-card-actions" style="margin-top:auto;padding-top:8px;">
+                <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "বিস্তারিত" : "View Workshop"}</button>
+                <button type="button" class="btn btn-primary btn-sm ws-quick-book-btn" data-wid="${w.id}" ${w.at_capacity ? "disabled" : ""}>${w.at_capacity ? (isBn ? "পূর্ণ" : "Busy") : (isBn ? "বুক করুন" : "Book Now")}</button>
+              </div>
             </div>
-            <div class="ws-card-actions">
-              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "প্রোফাইল ও রিভিউ" : "Profile & Reviews"}</button>
-              <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow ws-quick-book-btn" data-wid="${w.id}" ${w.at_capacity ? "disabled" : ""}>
-                <span>${w.at_capacity ? (isBn ? "ব্যস্ত" : "At Capacity") : (isBn ? "বুক করুন" : "Book Workshop")}</span>
-                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
-        </article>
-      `;
-    }).join("");
+          </article>
+        `;
+      }).join("");
+    }
+
+    grid.querySelectorAll(".ws-save-btn").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        if (!window.MECH_UI) return;
+        const saved = window.MECH_UI.savedWorkshops.toggle(btn.dataset.wid);
+        btn.classList.toggle("saved", saved);
+        showToast(saved ? "Workshop saved to your favorites." : "Workshop removed from saved list.");
+      };
+    });
 
     grid.querySelectorAll(".ws-view-store-btn").forEach((btn) => {
       btn.onclick = () => {
@@ -712,10 +747,11 @@
       <div class="alert alert-amber" style="font-size:12px;margin-bottom:14px;">
         ${isBn ? "নিরাপত্তার জন্য বুকিং নিশ্চিত হওয়ার পর ওয়ার্কশপের ফোন নম্বর দেখানো হবে।" : "For marketplace safety, direct workshop contact is shared once your booking is accepted."}
       </div>
-      <button type="button" class="btn btn-primary btn-3d btn-lg btn-block btn-with-arrow" id="wsStoreBookBtn" ${detail.at_capacity ? "disabled" : ""}>
-        <span>${detail.at_capacity ? "Currently at Capacity" : (isBn ? "৩ ক্লিকে এই ওয়ার্কশপ বুক করুন" : "Book This Workshop")}</span>
-        <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </button>
+      <div class="ws-store-sticky-cta">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="wsStoreBookBtn" ${detail.at_capacity ? "disabled" : ""}>
+          <span>${detail.at_capacity ? "Currently at Capacity" : (isBn ? "এই ওয়ার্কশপ বুক করুন" : "Book This Workshop")}</span>
+        </button>
+      </div>
     `;
     document.getElementById("wsStoreBookBtn").onclick = () => {
       modal.classList.remove("open");
@@ -885,10 +921,12 @@
     const hist = state.me.history || [];
     const activeCnt = hist.filter((b) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(b.status) || !["PAID", "REFUNDED"].includes(b.payment_status)).length;
     const vehCnt = (state.me.vehicles || []).length;
+    const savedCnt = window.MECH_UI ? window.MECH_UI.savedWorkshops.get().length : 0;
     const counts = {
       vehicles: vehCnt || "",
       active: activeCnt || "",
       history: hist.length || "",
+      saved: savedCnt || "",
       notifications: state.unreadNotifs || "",
       invoices: hist.length || "",
     };
@@ -896,7 +934,7 @@
     nav.innerHTML = CUSTOMER_SECTIONS.map(
       (sec) => `
       <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
-        <span class="sidebar-link-left">${esc(sec.label)}</span>
+        <span class="sidebar-link-left" style="display:inline-flex;align-items:center;gap:10px;">${window.MECH_UI ? window.MECH_UI.icon(sec.icon || "wrench", 16) : ""}<span>${esc(sec.label)}</span></span>
         ${counts[sec.id] !== undefined && counts[sec.id] !== "" ? `<span class="sidebar-count">${counts[sec.id]}</span>` : ""}
       </button>
     `
@@ -947,6 +985,8 @@
         return renderActiveBookingsTab(main);
       case "history":
         return renderHistoryTab(main);
+      case "saved":
+        return renderSavedWorkshopsTab(main);
       case "notifications":
         return renderNotificationsTab(main);
       case "invoices":
@@ -1203,8 +1243,8 @@
               <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;">Select one or multiple repair problems (visit fee charged once)</div>
             </button>
             <button type="button" class="choice-card ${w.bookingType === "diagnosis" ? "selected" : ""}" id="wizChooseDiagnosisBtn">
-              <div style="font-weight:600;color:var(--ink);">Option 2: I am not sure — Diagnose my vehicle</div>
-              <div class="bn-text" style="font-size:12.5px;color:var(--mech-copper);margin-top:2px;">গাড়িতে সমস্যা হচ্ছে কিন্তু কারণ বুঝতে পারছেন না? আমাদের মাধ্যমে পরীক্ষা করান।</div>
+              <div style="font-weight:600;color:var(--ink);">I don't know what's wrong with my vehicle. I need a mechanic to inspect it.</div>
+              <div style="font-size:12.5px;color:var(--mech-steel);margin-top:4px;">Transparent upfront visit &amp; inspection fee. Final repair quote requires your approval.</div>
             </button>
           </div>
 
@@ -2256,7 +2296,9 @@
             <div class="mono" style="font-size:20px;font-weight:600;color:var(--mech-copper);">${bdt(pq.new_total)}</div>
           </div>
 
-          <p style="font-size:13.5px;margin:0 0 12px;"><strong>Workshop explanation:</strong> ${esc(pq.reason)}</p>
+          ${window.MECH_UI ? window.MECH_UI.quoteDiffHtml(ab.approved_total, pq.new_total, pq.version_num, bdt) : ""}
+
+          <p style="font-size:13.5px;margin:0 0 12px;" data-i18n-skip="1"><strong>Workshop explanation:</strong> ${esc(pq.reason)}</p>
 
           <div class="jobsheet-ledger">
             ${(pq.items || []).map((it) => `
@@ -2718,6 +2760,60 @@
         } catch (err) {
           showToast(err.message);
         }
+      };
+    });
+  }
+
+  function renderSavedWorkshopsTab(main) {
+    const savedIds = window.MECH_UI ? window.MECH_UI.savedWorkshops.get() : [];
+    const savedList = (state.discoveredWorkshops || []).filter((w) => savedIds.includes(Number(w.id)));
+    main.innerHTML = `
+      <div class="portal-header">
+        <div>
+          <h1 class="portal-title">Saved Workshops (${savedList.length})</h1>
+          <p class="portal-sub">Your bookmarked Dhaka partner workshops for quick repeat booking.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="savedExploreBtn">Explore Marketplace</button>
+      </div>
+      ${savedList.length === 0
+        ? `<div class="card"><p class="card-sub">No saved workshops yet. Tap the heart icon on any workshop card in the marketplace to bookmark it here.</p></div>`
+        : `<div class="grid-2">${savedList.map((w) => `
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <h3 class="card-title" style="margin:0;">${esc(w.shop_name)}</h3>
+                <span class="badge ${w.is_online ? "badge-green" : ""}">${w.is_online ? "Available" : "Offline"}</span>
+              </div>
+              <p class="card-sub" style="margin:6px 0 12px;">${esc(w.zone_label)} · ${w.review_count > 0 ? `★ ${w.avg_rating} (${w.review_count} reviews)` : "New Workshop"}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm sv-open-btn" data-wid="${w.id}">View Profile</button>
+                <button type="button" class="btn btn-primary btn-sm sv-book-btn" data-wid="${w.id}">Book Now</button>
+                <button type="button" class="btn btn-outline btn-sm sv-rem-btn" data-wid="${w.id}">Remove</button>
+              </div>
+            </div>
+          `).join("")}</div>`
+      }
+    `;
+    document.getElementById("savedExploreBtn")?.addEventListener("click", () => {
+      openPublicHome();
+      document.getElementById("workshopsSection")?.scrollIntoView({ behavior: "smooth" });
+    });
+    main.querySelectorAll(".sv-open-btn").forEach((b) => {
+      b.onclick = () => {
+        const w = state.discoveredWorkshops.find((x) => String(x.id) === String(b.dataset.wid));
+        if (w) openWorkshopStorefront(w);
+      };
+    });
+    main.querySelectorAll(".sv-book-btn").forEach((b) => {
+      b.onclick = () => {
+        const w = state.discoveredWorkshops.find((x) => String(x.id) === String(b.dataset.wid));
+        if (w) openQuickBookModal(w);
+      };
+    });
+    main.querySelectorAll(".sv-rem-btn").forEach((b) => {
+      b.onclick = () => {
+        if (window.MECH_UI) window.MECH_UI.savedWorkshops.toggle(b.dataset.wid);
+        renderCustomerSidebar();
+        renderSavedWorkshopsTab(main);
       };
     });
   }
@@ -3306,6 +3402,75 @@
     document.getElementById("wsAvailableNowChk")?.addEventListener("change", (e) => {
       state.wsAvailableNow = !!e.target.checked;
       loadWorkshopDiscovery();
+    });
+    document.getElementById("wsRatingFilter")?.addEventListener("change", (e) => {
+      state.wsMinRating = Number(e.target.value || 0);
+      renderWorkshopDiscovery();
+    });
+    document.getElementById("wsSidebarResetBtn")?.addEventListener("click", () => {
+      state.wsFilterMode = "all";
+      state.wsFilterZone = "all";
+      state.wsFilterVehicle = "all";
+      state.wsFilterCap = "all";
+      state.wsSort = "recommended";
+      state.wsAvailableNow = false;
+      state.wsMinRating = 0;
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal("wsZoneFilter", "all");
+      setVal("wsVehicleFilter", "all");
+      setVal("wsSortFilter", "recommended");
+      setVal("wsRatingFilter", "0");
+      setVal("wsProblemSearch", "");
+      const chk = document.getElementById("wsAvailableNowChk");
+      if (chk) chk.checked = false;
+      document.querySelectorAll(".fp-mode-tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === "all"));
+      document.querySelectorAll(".spec-chip").forEach((c) => c.classList.toggle("active", c.dataset.cap === "all"));
+      loadWorkshopDiscovery();
+    });
+    ["wsViewCardsBtn", "wsViewMapBtn"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("click", (e) => {
+        state.wsViewMode = e.currentTarget.dataset.view || "cards";
+        document.querySelectorAll(".mp-view-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === state.wsViewMode));
+        renderWorkshopDiscovery();
+      });
+    });
+    document.getElementById("heroQuickSearchForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const qVal = (document.getElementById("heroProblemInput")?.value || "").trim();
+      const zVal = document.getElementById("heroZoneSelect")?.value || "all";
+      const wsSearch = document.getElementById("wsProblemSearch");
+      const wsZone = document.getElementById("wsZoneFilter");
+      if (wsSearch) wsSearch.value = qVal;
+      if (wsZone) wsZone.value = zVal;
+      state.wsFilterZone = zVal;
+      loadWorkshopDiscovery();
+      document.getElementById("workshopsSection")?.scrollIntoView({ behavior: "smooth" });
+    });
+    document.querySelectorAll("#customerMobileBottomNav .mbn-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.mbn;
+        document.querySelectorAll("#customerMobileBottomNav .mbn-item").forEach((b) => b.classList.toggle("active", b === btn));
+        if (target === "home") {
+          openPublicHome();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (target === "explore") {
+          openPublicHome();
+          document.getElementById("workshopsSection")?.scrollIntoView({ behavior: "smooth" });
+        } else if (target === "bookings") {
+          if (state.me.authenticated && state.me.role === "customer") {
+            openPortal("active");
+          } else {
+            openPublicHome();
+            document.getElementById("trackSection")?.scrollIntoView({ behavior: "smooth" });
+          }
+        } else if (target === "profile") {
+          if (state.me.authenticated && state.me.role === "customer") {
+            openPortal("dashboard");
+          } else {
+            window.location.href = "/login";
+          }
+        }
+      });
     });
     document.getElementById("wsProblemSearch")?.addEventListener("input", () => {
       clearTimeout(wsSearchTimer);

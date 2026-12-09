@@ -14,7 +14,7 @@
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -47,12 +47,11 @@
       </div>
 
       <nav class="nav-links desktop-only" id="publicNavLinks">
-        <a href="#workshopsSection">Workshops</a>
+        <a href="#topHeroSection">Home</a>
+        <a href="#workshopsSection">Find Workshops</a>
         <a href="#servicesSection">Services</a>
-        <a href="#diagnosisSection">Diagnosis</a>
-        <a href="#howItWorksSection">How it works</a>
-        <a href="#areasSection">Areas</a>
-        <a href="#trackSection">Track booking</a>
+        <a href="#howItWorksSection">How It Works</a>
+        <a href="#trackSection">Track Booking</a>
       </nav>
 
       <div class="nav-actions" id="navActionsSlot">
@@ -85,93 +84,90 @@
   <!-- PUBLIC HOMEPAGE VIEW -->
   <div id="publicHomeWrap">
 
-    <!-- Hero Section (Dark Automotive Studio + 3D Interactive Tilt Stage) -->
-    <section class="hero-section hero-dark">
-      <div class="hero-ambient-glow" aria-hidden="true"></div>
-      <div class="container hero-split">
-        <div class="hero-copy">
-          <div class="hero-eyebrow hero-eyebrow-dark">
-            <span class="live-dot live-dot-pulse"></span>
-            <span>LIVE IN DHAKA · 8:00 AM – 11:00 PM DAILY</span>
+    <!-- Commercial Marketplace Hero ("Your Vehicle. Our Care.") -->
+    <section class="mech-hero" id="topHeroSection">
+      <div class="container mech-hero-grid">
+        <div>
+          <div class="mech-hero-hours">
+            <span class="live-dot"></span>
+            <span>Dhaka Service Hours: 8:00 AM – 11:00 PM Daily · Bashundhara R/A, 300ft, 100ft &amp; Dhanmondi</span>
           </div>
-          <h1 class="hero-title">Find &amp; choose trusted car &amp; bike workshops <span class="hero-accent">across Dhaka</span></h1>
-          <p class="hero-lead">
-            Compare independent verified workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi by specialty, rating, and availability — book your chosen workshop in 3 taps with written quote consent and 4-digit OTP protection.
+          <h1 class="mech-hero-title">Your Vehicle. Our Care.</h1>
+          <p class="mech-hero-lead">
+            Find trusted workshops, compare services and get your vehicle repaired with confidence.
           </p>
-          <div class="hero-cta-row">
-            <a href="#workshopsSection" class="btn btn-primary btn-3d btn-lg btn-with-arrow" id="heroFindWorkshopsBtn">
-              <span>Find a Workshop</span>
-              <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </a>
-            <button type="button" class="btn btn-glass btn-lg" id="heroBookSpecificBtn">
-              <span>Quick Repair Wizard</span>
+
+          <!-- Integrated Problem + Location Search Bar -->
+          <form class="hero-search-bar" id="heroQuickSearchForm" autocomplete="off">
+            <div class="hero-search-field">
+              <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <input type="search" id="heroProblemInput" placeholder="Search repair problem (wiring, battery, AC, brake) or workshop..." />
+            </div>
+            <div class="hero-search-field">
+              <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              <select id="heroZoneSelect" aria-label="Select Dhaka location">
+                <option value="all">All Dhaka Areas</option>
+                <option value="bashundhara">Bashundhara R/A</option>
+                <option value="300ft">300 Feet Corridor</option>
+                <option value="100ft">100 Feet Corridor</option>
+                <option value="dhanmondi">Dhanmondi</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" id="heroFindWorkshopsBtn">
+              <span>Search Workshops</span>
             </button>
-            <button type="button" class="btn btn-whatsapp btn-3d btn-lg btn-with-arrow" id="heroBookWhatsappBtn">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </form>
+
+          <div class="hero-action-strip">
+            <button type="button" class="btn btn-sos-solid btn-lg mode-jump-btn" data-mode="roadside" id="heroSosBtn">
+              <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>SOS Emergency Help</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg" id="heroBookSpecificBtn" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.22);">
+              <span>Guided Booking Wizard</span>
+            </button>
+            <button type="button" class="btn btn-whatsapp btn-lg" id="heroBookWhatsappBtn">
               <span>Book via WhatsApp</span>
             </button>
           </div>
-          <div class="hero-facts">
-            <div class="hero-fact-card hero-fact-dark">
-              <div class="hero-fact-icon" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-              </div>
-              <div class="hero-fact-val">1 Visit Fee</div>
-              <div class="hero-fact-lbl">Charged once even for multiple issues</div>
+
+          <div class="hero-trust-strip">
+            <div class="hero-trust-item">
+              <strong>One Visit Fee</strong>
+              <span>Charged once even for multiple problems</span>
             </div>
-            <div class="hero-fact-card hero-fact-dark">
-              <div class="hero-fact-icon" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
-              </div>
-              <div class="hero-fact-val">Written Quotes</div>
-              <div class="hero-fact-lbl">Approve parts &amp; labour before work</div>
+            <div class="hero-trust-item">
+              <strong>Written Quote Approval</strong>
+              <span>Approve any revised cost before repair</span>
             </div>
-            <div class="hero-fact-card hero-fact-dark">
-              <div class="hero-fact-icon" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              </div>
-              <div class="hero-fact-val">4-Digit OTP</div>
-              <div class="hero-fact-lbl">Required with after-photo to close</div>
+            <div class="hero-trust-item">
+              <strong>4-Digit OTP Lock</strong>
+              <span>Verified completion with after-work photos</span>
             </div>
           </div>
         </div>
 
-        <!-- 3D Interactive Perspective-Tilting Dispatch & Promotions Stage -->
+        <!-- Clean Promotions & Dispatch Notice Panel -->
         <div class="hero-stage-3d">
           <div class="hero-ads-panel" id="heroAdsPanel" aria-label="MECH promotions and announcements">
             <div class="hero-ads-accent-rail" aria-hidden="true"></div>
             <div>
               <div class="hero-ads-top">
-                <span class="badge badge-copper-glow" id="heroAdBadge">MECH OFFERS</span>
+                <span class="badge badge-copper-glow" id="heroAdBadge">MECH Updates</span>
                 <span class="mono hero-ads-counter" id="heroAdCounter">1 / 1</span>
               </div>
-              <h2 class="hero-ads-title" id="heroAdTitle">Dhaka Car &amp; Motorcycle Dispatch — 8:00 AM to 11:00 PM</h2>
-              <p class="hero-ads-sub" id="heroAdSubtitle">Verified partner workshops across Bashundhara R/A, 300ft, 100ft, and Dhanmondi with upfront estimates and 4-digit OTP completion lock.</p>
+              <h2 class="hero-ads-title" id="heroAdTitle">Verified Workshops Across Dhaka — 8:00 AM to 11:00 PM</h2>
+              <p class="hero-ads-sub" id="heroAdSubtitle">Compare real workshop ratings, service categories, and transparent estimates before booking.</p>
             </div>
-
-            <!-- Crisp Precision Vector Automotive Telemetry Graphic -->
-            <div class="hero-blueprint-bar" aria-hidden="true">
-              <svg viewBox="0 0 420 58" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:52px;">
-                <path d="M18 42 H74 L92 22 C102 12 126 10 162 10 H242 C272 10 294 14 312 24 L350 28 C374 30 390 35 398 42 H406" stroke="rgba(255,255,255,0.28)" stroke-width="1.8" stroke-linecap="round"/>
-                <circle cx="116" cy="42" r="11" stroke="#E05A2B" stroke-width="2" fill="rgba(224,90,43,0.14)"/>
-                <circle cx="116" cy="42" r="4" fill="#E05A2B"/>
-                <circle cx="326" cy="42" r="11" stroke="#E05A2B" stroke-width="2" fill="rgba(224,90,43,0.14)"/>
-                <circle cx="326" cy="42" r="4" fill="#E05A2B"/>
-                <path d="M132 42 H310" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" stroke-dasharray="4 4"/>
-                <path d="M148 22 H260" stroke="#F59E0B" stroke-width="1.5" stroke-opacity="0.7" stroke-linecap="round"/>
-                <circle cx="204" cy="22" r="3" fill="#22C55E"/>
-              </svg>
-            </div>
-
             <div>
               <div class="hero-telemetry-strip">
                 <div class="telemetry-cell">
-                  <span class="telemetry-val mono">4 Zones</span>
+                  <span class="telemetry-val mono">4 Areas</span>
                   <span class="telemetry-lbl">Dhaka Coverage</span>
                 </div>
                 <div class="telemetry-cell">
-                  <span class="telemetry-val mono">35–55m</span>
-                  <span class="telemetry-lbl">Avg SOS Dispatch</span>
+                  <span class="telemetry-val mono">8 AM–11 PM</span>
+                  <span class="telemetry-lbl">Operating Hours</span>
                 </div>
                 <div class="telemetry-cell">
                   <span class="telemetry-val mono">৳0 Hidden</span>
@@ -179,10 +175,7 @@
                 </div>
               </div>
               <div class="hero-ads-footer">
-                <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow" id="heroAdCtaBtn">
-                  <span>Book Now</span>
-                  <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="heroAdCtaBtn">Book Now</button>
                 <div class="hero-ads-nav">
                   <button type="button" class="ads-arrow-btn" id="heroAdPrevBtn" aria-label="Previous offer">‹</button>
                   <div id="heroAdDots" style="display:inline-flex;align-items:center;gap:6px;margin:0 4px;"></div>
@@ -195,19 +188,68 @@
       </div>
     </section>
 
-    <!-- Foodpanda-Style Independent Workshop Marketplace Discovery Hub -->
+    <!-- 3 Prominent Service Category Cards Directly Below Hero -->
+    <section class="mech-modes-band" aria-label="Choose service category">
+      <div class="container">
+        <div class="mech-mode-cards">
+          <div class="mech-mode-card is-sos">
+            <div>
+              <div class="mech-mode-head" style="margin-bottom:10px;">
+                <span class="mech-mode-icon" aria-hidden="true">
+                  <svg class="mech-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </span>
+                <span class="mono" style="font-size:12.5px;font-weight:600;color:var(--mech-crimson);">Car ৳600 · Bike ৳350 visit</span>
+              </div>
+              <h3 class="card-title" style="margin:0 0 6px;">SOS — Emergency Roadside Assistance</h3>
+              <p class="card-sub" style="margin:0;">Stranded on the road with a dead battery, puncture, overheating, or breakdown? Request nearby SOS-equipped workshops immediately (8 AM–11 PM).</p>
+            </div>
+            <button type="button" class="btn btn-sos-solid btn-block mode-jump-btn" data-mode="roadside">Get Help Now</button>
+          </div>
+
+          <div class="mech-mode-card is-home">
+            <div>
+              <div class="mech-mode-head" style="margin-bottom:10px;">
+                <span class="mech-mode-icon" aria-hidden="true">
+                  <svg class="mech-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+                </span>
+                <span class="mono" style="font-size:12.5px;font-weight:600;color:var(--mech-copper);">Car ৳400 · Bike ৳250 visit</span>
+              </div>
+              <h3 class="card-title" style="margin:0 0 6px;">In-Home Service</h3>
+              <p class="card-sub" style="margin:0;">Schedule a workshop mechanic to visit your home or office parking for inspection, battery, brake, wiring, or routine servicing.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-block mode-jump-btn" data-mode="home">Book Home Service</button>
+          </div>
+
+          <div class="mech-mode-card is-shop">
+            <div>
+              <div class="mech-mode-head" style="margin-bottom:10px;">
+                <span class="mech-mode-icon" aria-hidden="true">
+                  <svg class="mech-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                </span>
+                <span class="mono" style="font-size:12.5px;font-weight:600;color:#15803D;">৳0 visit fee</span>
+              </div>
+              <h3 class="card-title" style="margin:0 0 6px;">In-Workshop Service</h3>
+              <p class="card-sub" style="margin:0;">Bring your vehicle to a chosen partner garage for lift inspection, AC servicing, suspension, or major repair with full vehicle handover logging.</p>
+            </div>
+            <button type="button" class="btn btn-charcoal btn-block mode-jump-btn" data-mode="in_workshop">Book Workshop Bay</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Marketplace Workshop Discovery (Desktop Left Filter Sidebar + Cards / Map Toggle) -->
     <section class="section" id="workshopsSection">
       <div class="container">
         <div class="section-head">
           <div>
-            <span class="section-kicker">WORKSHOP MARKETPLACE · 3-TAP BOOKING</span>
-            <h2 class="section-title">Choose an independent workshop in your area</h2>
-            <p class="section-desc">Search by problem (wiring, battery, AC, brakes, tire) and area. Compare ratings and specialties, then book your chosen workshop directly in 3 taps.</p>
+            <span class="section-kicker">Workshop Marketplace</span>
+            <h2 class="section-title">Discover and compare verified Dhaka workshops</h2>
+            <p class="section-desc">Filter by service category, vehicle type, specialty, availability, and rating. Inspect real profiles and book the workshop you trust.</p>
           </div>
           <span class="badge badge-steel" id="wsDiscoverCountBadge">Loading workshops...</span>
         </div>
 
-        <!-- Step 1: Big Foodpanda-Style Service Category Tabs (In-Home | SOS Roadside | In-Workshop) -->
+        <!-- Quick Category Tabs -->
         <div class="fp-mode-tabs" id="wsModeTabs" role="tablist" aria-label="Choose service category">
           <button type="button" class="fp-mode-tab active" data-mode="all">
             <span class="fp-mode-tab-title">All Categories</span>
@@ -215,155 +257,103 @@
           </button>
           <button type="button" class="fp-mode-tab" data-mode="home">
             <span class="fp-mode-tab-title">In-Home Service</span>
-            <span class="fp-mode-tab-sub">Mechanic comes to your parking</span>
+            <span class="fp-mode-tab-sub">Mechanic comes to you</span>
           </button>
           <button type="button" class="fp-mode-tab fp-mode-sos" data-mode="roadside">
             <span class="fp-mode-tab-title">SOS Roadside</span>
-            <span class="fp-mode-tab-sub">Emergency breakdown rescue</span>
+            <span class="fp-mode-tab-sub">Emergency roadside rescue</span>
           </button>
           <button type="button" class="fp-mode-tab fp-mode-bay" data-mode="in_workshop">
             <span class="fp-mode-tab-title">In-Workshop Bay</span>
-            <span class="fp-mode-tab-sub">Drop in at garage · ৳0 visit fee</span>
+            <span class="fp-mode-tab-sub">Garage drop-off · ৳0 visit fee</span>
           </button>
         </div>
 
-        <!-- Step 2: Location + Vehicle + Sort + Problem OR Workshop Name Search Bar -->
-        <div class="fp-discovery-bar">
-          <div class="fp-field">
-            <label for="wsZoneFilter">Dhaka Area</label>
-            <select id="wsZoneFilter">
-              <option value="all">All Dhaka Areas</option>
-              <option value="bashundhara">Bashundhara R/A</option>
-              <option value="300ft">300 Feet Corridor</option>
-              <option value="100ft">100 Feet Corridor</option>
-              <option value="dhanmondi">Dhanmondi</option>
-            </select>
-          </div>
-          <div class="fp-field">
-            <label for="wsVehicleFilter">Vehicle</label>
-            <select id="wsVehicleFilter">
-              <option value="all">Car &amp; Motorcycle</option>
-              <option value="car">Car Only</option>
-              <option value="bike">Motorcycle Only</option>
-            </select>
-          </div>
-          <div class="fp-field">
-            <label for="wsSortFilter">Sort By</label>
-            <select id="wsSortFilter">
-              <option value="recommended">Recommended</option>
-              <option value="nearest">Nearest (Approx.)</option>
-              <option value="highest_rated">Highest Rated</option>
-              <option value="most_reviewed">Most Reviewed</option>
-              <option value="lowest_price">Lowest Est. Price</option>
-            </select>
-          </div>
-          <div class="fp-field fp-field-grow">
-            <label for="wsProblemSearch">Search problem (e.g. wiring) OR workshop name</label>
-            <div class="service-search-wrap" style="max-width:none;min-width:0;width:100%;">
-              <svg class="icon service-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-              <input type="search" id="wsProblemSearch" class="service-search-input" placeholder="Search problem (wiring, AC, battery) or workshop name..." autocomplete="off" />
+        <div class="mp-discovery-layout">
+          <!-- Left Filter Sidebar (Desktop/Laptop sticky, Tablet/Mobile responsive grid) -->
+          <aside class="mp-filter-sidebar" aria-label="Workshop filters">
+            <div class="mp-filter-title">
+              <span>Filters</span>
+              <button type="button" class="btn btn-outline btn-sm" id="wsSidebarResetBtn" style="padding:4px 8px;font-size:12px;">Reset</button>
             </div>
-          </div>
-          <div class="fp-field" style="justify-content:flex-end;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;">
-              <input type="checkbox" id="wsAvailableNowChk" />
-              <span>Available Now</span>
-            </label>
-          </div>
-        </div>
+            <div class="mp-filter-group">
+              <label for="wsProblemSearch">Search Problem or Workshop</label>
+              <input type="search" id="wsProblemSearch" placeholder="e.g. wiring, AC, AutoTrust..." autocomplete="off" />
+            </div>
+            <div class="mp-filter-group">
+              <label for="wsZoneFilter">Dhaka Area</label>
+              <select id="wsZoneFilter">
+                <option value="all">All Dhaka Areas</option>
+                <option value="bashundhara">Bashundhara R/A</option>
+                <option value="300ft">300 Feet Corridor</option>
+                <option value="100ft">100 Feet Corridor</option>
+                <option value="dhanmondi">Dhanmondi</option>
+              </select>
+            </div>
+            <div class="mp-filter-group">
+              <label for="wsVehicleFilter">Vehicle Type</label>
+              <select id="wsVehicleFilter">
+                <option value="all">Car &amp; Motorcycle</option>
+                <option value="car">Car Only</option>
+                <option value="bike">Motorcycle Only</option>
+              </select>
+            </div>
+            <div class="mp-filter-group">
+              <label for="wsRatingFilter">Minimum Rating</label>
+              <select id="wsRatingFilter">
+                <option value="0">Any rating (incl. New)</option>
+                <option value="4">4.0+ stars</option>
+                <option value="4.5">4.5+ stars</option>
+              </select>
+            </div>
+            <div class="mp-filter-group">
+              <label for="wsSortFilter">Sort Results</label>
+              <select id="wsSortFilter">
+                <option value="recommended">Recommended</option>
+                <option value="nearest">Nearest (Approx.)</option>
+                <option value="highest_rated">Highest Rated</option>
+                <option value="most_reviewed">Most Reviewed</option>
+                <option value="lowest_price">Lowest Est. Price</option>
+              </select>
+            </div>
+            <div class="mp-filter-group" style="margin-bottom:0;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:var(--mech-charcoal);padding-top:4px;">
+                <input type="checkbox" id="wsAvailableNowChk" />
+                <span>Available Now Only</span>
+              </label>
+            </div>
+          </aside>
 
-        <!-- One-Tap Specialty Filter Chips (Like Foodpanda Cuisines) -->
-        <div class="specialty-chip-row" id="wsSpecialtyChips" role="tablist" aria-label="Filter by specialty">
-          <button type="button" class="spec-chip active" data-cap="all">All Specialties</button>
-          <button type="button" class="spec-chip" data-cap="battery_electrical">Electrical &amp; Wiring</button>
-          <button type="button" class="spec-chip" data-cap="tire_puncture">Tire &amp; Puncture</button>
-          <button type="button" class="spec-chip" data-cap="brake_clutch">Brakes &amp; Clutch</button>
-          <button type="button" class="spec-chip" data-cap="ac_cooling">AC &amp; Cooling</button>
-          <button type="button" class="spec-chip" data-cap="obd_diagnostics">OBD &amp; Inspection</button>
-          <button type="button" class="spec-chip" data-cap="engine_overhaul">Engine &amp; Overheating</button>
-          <button type="button" class="spec-chip" data-cap="general_repair">General Tune-Up</button>
-        </div>
-
-        <!-- Live Workshop Cards Grid -->
-        <div class="grid-3" id="workshopDiscoveryGrid">
-          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
-          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
-          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
-        </div>
-
-        <div class="marketplace-notice-bar">
-          <svg class="icon" viewBox="0 0 24 24" style="color:var(--mech-copper);flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span><strong>Independent Marketplace Notice (8:00 AM – 11:00 PM):</strong> MECH connects vehicle owners with independent registered workshops. You choose your preferred workshop directly. For immediate physical danger, fire, or road injuries, please call National Emergency Service <strong>999</strong> immediately.</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Service Modes (SOS / Home / Workshop) -->
-    <section class="section section-alt">
-      <div class="container">
-        <div class="section-head reveal">
+          <!-- Right Results Column: Specialty Chips + View Toggle + Cards/Map -->
           <div>
-            <span class="section-kicker">DISPATCH CHANNELS</span>
-            <h2 class="section-title">Three ways to service your vehicle</h2>
-            <p class="section-desc">Every request is handled by an authorised MECH partner workshop within 25 km that matches your vehicle type and required repair capability.</p>
+            <div class="mp-results-toolbar">
+              <div class="specialty-chip-row" id="wsSpecialtyChips" role="tablist" aria-label="Filter by specialty" style="margin:0;flex:1;">
+                <button type="button" class="spec-chip active" data-cap="all">All Specialties</button>
+                <button type="button" class="spec-chip" data-cap="battery_electrical">Electrical &amp; Wiring</button>
+                <button type="button" class="spec-chip" data-cap="tire_puncture">Tire &amp; Puncture</button>
+                <button type="button" class="spec-chip" data-cap="brake_clutch">Brakes &amp; Clutch</button>
+                <button type="button" class="spec-chip" data-cap="ac_cooling">AC &amp; Cooling</button>
+                <button type="button" class="spec-chip" data-cap="obd_diagnostics">OBD &amp; Inspection</button>
+                <button type="button" class="spec-chip" data-cap="engine_overhaul">Engine &amp; Overheating</button>
+                <button type="button" class="spec-chip" data-cap="general_repair">General Tune-Up</button>
+              </div>
+              <div class="mp-view-toggle" role="group" aria-label="Results view mode">
+                <button type="button" class="mp-view-btn active" id="wsViewCardsBtn" data-view="cards">Cards</button>
+                <button type="button" class="mp-view-btn" id="wsViewMapBtn" data-view="map">Map View</button>
+              </div>
+            </div>
+
+            <!-- Live Workshop Cards Grid / Map View -->
+            <div class="mp-workshop-grid" id="workshopDiscoveryGrid">
+              <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
+              <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
+            </div>
           </div>
         </div>
-        <div class="grid-3">
-          <div class="card mode-card mode-card-sos reveal">
-            <div class="mode-card-top">
-              <div class="mode-icon mode-icon-red" aria-hidden="true">
-                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              </div>
-              <span class="mono mode-fee">Car ৳600 · Bike ৳350 visit</span>
-            </div>
-            <span class="badge badge-red" style="margin-bottom:10px;">SOS / Roadside</span>
-            <h3 class="card-title">Roadside Breakdown Dispatch</h3>
-            <p class="card-sub">Stranded with a dead battery, flat tire, snapped clutch cable, or overheating engine? Nearest capable workshop dispatches immediately.</p>
-            <div style="margin-top:20px;">
-              <button type="button" class="btn btn-sos-solid btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="roadside">
-                <span>Book SOS Assistance</span>
-                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
 
-          <div class="card mode-card mode-card-home reveal" data-tilt-3d>
-            <div class="tilt-glare" aria-hidden="true"></div>
-            <div class="mode-card-top">
-              <div class="mode-icon mode-icon-copper" aria-hidden="true">
-                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-              </div>
-              <span class="mono mode-fee">Car ৳400 · Bike ৳250 visit</span>
-            </div>
-            <span class="badge badge-copper" style="margin-bottom:10px;">In-Home Parking</span>
-            <h3 class="card-title">At-Home Inspection &amp; Repair</h3>
-            <p class="card-sub">Scheduled inspection, oil service, brake pad replacement, electrical troubleshooting, and OBD scanning right in your residential garage.</p>
-            <div style="margin-top:20px;">
-              <button type="button" class="btn btn-primary btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="home">
-                <span>Book Home Service</span>
-                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="card mode-card mode-card-bay reveal" data-tilt-3d>
-            <div class="tilt-glare" aria-hidden="true"></div>
-            <div class="mode-card-top">
-              <div class="mode-icon mode-icon-green" aria-hidden="true">
-                <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-              </div>
-              <span class="mono mode-fee" style="color:var(--teal);font-weight:700;">৳0 visit fee</span>
-            </div>
-            <span class="badge badge-green" style="margin-bottom:10px;">In-Workshop Bay</span>
-            <h3 class="card-title">Priority Partner Workshop Bay</h3>
-            <p class="card-sub">Bring your car or motorcycle directly to a verified MECH partner bay for lift inspection, AC work, suspension, or master tune-up with zero visit fee.</p>
-            <div style="margin-top:20px;">
-              <button type="button" class="btn btn-whatsapp btn-3d btn-block btn-with-arrow mode-jump-btn" data-mode="in_workshop">
-                <span>Reserve Workshop Bay</span>
-                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-              </button>
-            </div>
-          </div>
+        <div class="marketplace-notice-bar" style="margin-top:20px;">
+          <svg class="icon" viewBox="0 0 24 24" style="color:var(--mech-copper);flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span><strong>Independent Marketplace Notice (8:00 AM – 11:00 PM):</strong> MECH connects vehicle owners with independent registered workshops. You choose your preferred workshop directly. For immediate physical danger, fire, or road injuries, call National Emergency Service <strong>999</strong> immediately.</span>
         </div>
       </div>
     </section>
@@ -804,8 +794,29 @@
     <span>WhatsApp Book</span>
   </button>
 
+  <!-- Mobile Bottom Navigation (320px - 767px) -->
+  <nav class="mobile-bottom-nav" id="customerMobileBottomNav" aria-label="Mobile navigation">
+    <button type="button" class="mbn-item active" data-mbn="home">
+      <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="mbn-item" data-mbn="explore">
+      <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <span>Explore</span>
+    </button>
+    <button type="button" class="mbn-item" data-mbn="bookings">
+      <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+      <span>Bookings</span>
+    </button>
+    <button type="button" class="mbn-item" data-mbn="profile">
+      <svg class="mech-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Profile</span>
+    </button>
+  </nav>
+
   <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
 
+  <script src="/ui-components.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>

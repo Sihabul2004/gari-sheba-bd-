@@ -2984,3 +2984,785 @@ textarea:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* ==========================================================================
+   MECH 2.0 MASTER DESIGN SYSTEM (Inter + Hind Siliguri · Marketplace + SaaS)
+   ========================================================================== */
+
+:root {
+  --mech-charcoal: #232B32;
+  --mech-charcoal-deep: #1A2127;
+  --mech-charcoal-hover: #2E3841;
+  --mech-copper: #B84218;
+  --mech-copper-hover: #9C3714;
+  --mech-copper-soft: #FDF3EE;
+  --mech-steel: #536B82;
+  --mech-alabaster: #F8F7F4;
+  --mech-crimson: #DC2626;
+  --mech-emerald: #22C55E;
+  --font-sans: "Inter", "Hind Siliguri", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Inter", "Hind Siliguri", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--mech-alabaster);
+  color: var(--mech-charcoal);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono,
+.stat-value,
+.num-col,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Remove decorative AI slop (glows, blobs, pulsing dots, beveled 3D gradients) */
+.hero-ambient-glow {
+  display: none !important;
+}
+.live-dot-pulse {
+  animation: none !important;
+  box-shadow: none !important;
+}
+.badge-copper-glow {
+  background: rgba(184, 66, 24, 0.14);
+  border: 1px solid rgba(184, 66, 24, 0.28);
+  color: #FDBA74;
+  box-shadow: none;
+}
+.btn-3d,
+.btn-primary.btn-3d,
+.btn-whatsapp.btn-3d,
+.btn-sos-solid.btn-3d {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  transform: none;
+  background-image: none !important;
+}
+.btn-primary.btn-3d {
+  background: var(--mech-copper) !important;
+  border-color: var(--mech-copper) !important;
+}
+.btn-primary.btn-3d:hover:not(:disabled) {
+  background: var(--mech-copper-hover) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(184, 66, 24, 0.22) !important;
+}
+.btn-sos-solid,
+.btn-sos-solid.btn-3d {
+  background: var(--mech-crimson) !important;
+  border-color: var(--mech-crimson) !important;
+  color: #fff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14) !important;
+}
+.btn-sos-solid:hover:not(:disabled) {
+  background: #B91C1C !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(220, 38, 38, 0.22) !important;
+}
+.btn-whatsapp,
+.btn-whatsapp.btn-3d {
+  background: #16A34A !important;
+  border-color: #16A34A !important;
+  color: #fff !important;
+}
+.btn-whatsapp:hover:not(:disabled) {
+  background: #15803D !important;
+}
+
+.mech-ico {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* ── Commercial Marketplace Hero ("Your Vehicle. Our Care.") ─────────────── */
+.mech-hero {
+  background: var(--mech-charcoal);
+  color: #fff;
+  padding: 56px 0 48px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mech-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.mech-hero-hours {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #E2E8F0;
+  margin-bottom: 16px;
+}
+
+.mech-hero-title {
+  font-size: clamp(32px, 4.4vw, 50px);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #fff;
+  margin: 0 0 14px;
+}
+
+.mech-hero-lead {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #CBD5E1;
+  margin: 0 0 24px;
+  max-width: 580px;
+}
+
+/* Integrated Marketplace Search Command Bar */
+.hero-search-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(150px, 0.65fr) auto;
+  gap: 8px;
+  background: #fff;
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+  margin-bottom: 16px;
+}
+
+.hero-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--mech-alabaster);
+  border: 1px solid #E5E7EB;
+  color: var(--mech-steel);
+}
+
+.hero-search-field input,
+.hero-search-field select {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 11px 2px !important;
+  font-size: 14px;
+  color: var(--mech-charcoal);
+  width: 100%;
+  min-height: 44px;
+}
+
+.hero-action-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hero-trust-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.hero-trust-item {
+  font-size: 12.5px;
+  color: #CBD5E1;
+}
+
+.hero-trust-item strong {
+  display: block;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+/* 3 Prominent Service Category Cards Directly Below Hero */
+.mech-modes-band {
+  padding: 32px 0;
+  background: #fff;
+  border-bottom: 1px solid #E5E7EB;
+}
+
+.mech-mode-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.mech-mode-card {
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.mech-mode-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(35, 43, 50, 0.08);
+}
+
+.mech-mode-card.is-sos {
+  border-top: 4px solid var(--mech-crimson);
+  background: #FFFDFD;
+}
+.mech-mode-card.is-home {
+  border-top: 4px solid var(--mech-copper);
+}
+.mech-mode-card.is-shop {
+  border-top: 4px solid var(--mech-steel);
+}
+
+.mech-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mech-mode-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mech-mode-card.is-sos .mech-mode-icon { background: #FEE2E2; color: var(--mech-crimson); }
+.mech-mode-card.is-home .mech-mode-icon { background: var(--mech-copper-soft); color: var(--mech-copper); }
+.mech-mode-card.is-shop .mech-mode-icon { background: #EEF2F6; color: var(--mech-steel); }
+
+/* ── Airbnb / Foodpanda Left-Sidebar Marketplace Discovery Shell ────────── */
+.mp-discovery-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.mp-filter-sidebar {
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 18px;
+  position: sticky;
+  top: 80px;
+}
+
+.mp-filter-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mech-charcoal);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.mp-filter-group {
+  margin-bottom: 14px;
+}
+
+.mp-filter-group > label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mech-steel);
+  margin-bottom: 6px;
+}
+
+.mp-filter-group select,
+.mp-filter-group input[type="search"] {
+  width: 100%;
+  font-size: 13.5px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #D1D5DB;
+  background: #fff;
+}
+
+.mp-results-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+}
+
+.mp-view-toggle {
+  display: inline-flex;
+  background: var(--mech-alabaster);
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.mp-view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mech-steel);
+  cursor: pointer;
+}
+
+.mp-view-btn.active {
+  background: #fff;
+  color: var(--mech-charcoal);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.mp-workshop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+@media (min-width: 1400px) {
+  .mp-workshop-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ws-card-v2 {
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.ws-card-v2:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 10px 24px rgba(35, 43, 50, 0.08);
+  transform: translateY(-2px);
+}
+
+.ws-card-cover-v2 {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--mech-charcoal);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+  color: #fff;
+}
+
+.ws-card-cover-v2 img.ws-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+}
+
+.ws-card-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(26, 33, 39, 0.45) 0%, rgba(26, 33, 39, 0.86) 100%);
+}
+
+.ws-card-cover-top,
+.ws-card-cover-bottom {
+  position: relative;
+  z-index: 2;
+}
+
+.ws-card-cover-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ws-save-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(26, 33, 39, 0.6);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ws-save-btn.saved {
+  background: #FEE2E2;
+  color: var(--mech-crimson);
+  border-color: #FECACA;
+}
+
+.ws-save-btn.saved svg {
+  fill: var(--mech-crimson);
+}
+
+.ws-card-content-v2 {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.ws-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--mech-steel);
+}
+
+.ws-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--mech-charcoal);
+}
+
+.ws-rating-pill svg {
+  color: #D97706;
+  fill: #D97706;
+}
+
+/* Visual Quotation Comparison Diff */
+.quote-diff-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--mech-alabaster);
+  border: 1px solid #E5E7EB;
+  margin-bottom: 14px;
+}
+
+.quote-diff-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quote-diff-lbl {
+  font-size: 11.5px;
+  color: var(--mech-steel);
+  font-weight: 500;
+}
+
+.quote-diff-val {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--mech-charcoal);
+}
+
+.quote-diff-val.strong {
+  color: var(--mech-copper);
+  font-size: 18px;
+}
+
+.quote-diff-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.quote-diff-pill.diff-up { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+.quote-diff-pill.diff-down { background: #ECFDF5; color: #15803D; border: 1px solid #BBF7D0; }
+.quote-diff-pill.diff-flat { background: #F1F5F9; color: var(--mech-steel); border: 1px solid #E2E8F0; }
+
+/* Real-Data Bar Breakdown */
+.mech-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mech-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.mech-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  overflow: hidden;
+}
+.mech-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* ── Dark Charcoal Professional SaaS Shell (Workshop & Admin Portals) ────── */
+body.saas-portal {
+  background: var(--mech-alabaster);
+}
+
+body.saas-portal .navbar {
+  background: #fff;
+  border-bottom: 1px solid #E5E7EB;
+  box-shadow: none;
+}
+
+body.saas-portal .portal-shell {
+  min-height: calc(100vh - 64px);
+}
+
+body.saas-portal .portal-sidebar {
+  background: var(--mech-charcoal);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  color: #E2E8F0;
+  padding: 16px 12px;
+}
+
+body.saas-portal .sidebar-group-label {
+  color: #94A3B8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  padding: 12px 10px 6px;
+}
+
+body.saas-portal .sidebar-link {
+  color: #CBD5E1;
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  border-left: 3px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+body.saas-portal .sidebar-link:hover {
+  background: var(--mech-charcoal-hover);
+  color: #fff;
+}
+
+body.saas-portal .sidebar-link.active {
+  background: rgba(184, 66, 24, 0.18);
+  color: #fff;
+  border-left-color: var(--mech-copper);
+  font-weight: 600;
+}
+
+body.saas-portal .sidebar-link-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+body.saas-portal .sidebar-count {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+body.saas-portal .sidebar-link.active .sidebar-count {
+  background: var(--mech-copper);
+  color: #fff;
+}
+
+body.saas-portal .portal-main {
+  background: var(--mech-alabaster);
+  padding: 24px 28px 40px;
+  max-width: 1440px;
+}
+
+.saas-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.saas-kpi-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1120px) {
+  .saas-kpi-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .saas-kpi-grid,
+  .saas-kpi-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.toast-box {
+  bottom: 84px !important;
+}
+
+/* ── Mobile Bottom Navigation (320px - 767px) ───────────────────────────── */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .mech-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .mp-discovery-layout {
+    grid-template-columns: 1fr;
+  }
+  .mp-filter-sidebar {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .mp-filter-title {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+  .mp-filter-group {
+    margin-bottom: 0;
+  }
+  .mech-mode-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .mech-mode-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mp-workshop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  body {
+    padding-bottom: 68px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .nav-inner {
+    gap: 8px;
+  }
+  .nav-actions {
+    gap: 6px;
+  }
+  #navBookBtn,
+  .nav-actions .btn-primary {
+    display: none !important;
+  }
+  .floating-wa-btn {
+    bottom: 74px !important;
+    right: 12px !important;
+  }
+  .toast-box {
+    bottom: 82px !important;
+  }
+  .mech-hero {
+    padding: 28px 0 24px;
+  }
+  .hero-search-bar {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .hero-trust-strip {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .mp-filter-sidebar {
+    grid-template-columns: 1fr;
+  }
+  .mp-workshop-grid {
+    grid-template-columns: 1fr;
+  }
+  body.saas-portal .portal-main {
+    padding: 16px 14px 80px;
+  }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: #fff;
+    border-top: 1px solid #E5E7EB;
+    padding: 6px 4px env(safe-area-inset-bottom, 6px);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  }
+  .mbn-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border: none;
+    background: transparent;
+    color: var(--mech-steel);
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .mbn-item.active {
+    color: var(--mech-copper);
+  }
+  .ws-store-sticky-cta {
+    position: sticky;
+    bottom: 0;
+    background: #fff;
+    padding: 12px 0 4px;
+    border-top: 1px solid #E5E7EB;
+    margin-top: 12px;
+  }
+}

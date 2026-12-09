@@ -3,22 +3,26 @@
   "use strict";
 
   const ADMIN_SECTIONS = [
-    { id: "overview", label: "Overview" },
-    { id: "dispatch", label: "Live dispatch" },
-    { id: "bookings", label: "Bookings" },
-    { id: "workshops", label: "Workshops" },
-    { id: "customers", label: "Customers" },
-    { id: "catalog", label: "Services & problems" },
-    { id: "diagnosis_pricing", label: "Diagnosis pricing" },
-    { id: "quotations", label: "Quotations & billing" },
-    { id: "payments", label: "Payments" },
-    { id: "settlements", label: "Settlements" },
-    { id: "complaints", label: "Complaints & disputes" },
-    { id: "memberships", label: "Memberships" },
-    { id: "vouchers", label: "Vouchers" },
-    { id: "homepage", label: "Homepage content" },
-    { id: "reports", label: "Reports" },
-    { id: "settings", label: "Settings" },
+    { id: "overview", label: "Overview", icon: "grid" },
+    { id: "customers", label: "Customers", icon: "users" },
+    { id: "workshops", label: "Workshops", icon: "building" },
+    { id: "verification", label: "Workshop verification", icon: "shield-check" },
+    { id: "bookings", label: "All bookings", icon: "clipboard" },
+    { id: "bookings_sos", label: "SOS bookings", icon: "zap" },
+    { id: "bookings_home", label: "Home services", icon: "home" },
+    { id: "bookings_shop", label: "In-workshop services", icon: "wrench" },
+    { id: "dispatch", label: "Live dispatch", icon: "compass" },
+    { id: "quotations", label: "Quotations & billing", icon: "file-text" },
+    { id: "payments", label: "Payments", icon: "credit-card" },
+    { id: "settlements", label: "Commissions & settlements", icon: "dollar" },
+    { id: "complaints", label: "Complaints & warranty", icon: "message-square" },
+    { id: "catalog", label: "Services & problems", icon: "layers" },
+    { id: "diagnosis_pricing", label: "Diagnosis pricing", icon: "sliders" },
+    { id: "memberships", label: "Memberships", icon: "award" },
+    { id: "vouchers", label: "Vouchers", icon: "tag" },
+    { id: "homepage", label: "Homepage content", icon: "star" },
+    { id: "reports", label: "Reports", icon: "bar-chart" },
+    { id: "settings", label: "System settings", icon: "settings" },
   ];
 
   const ZONE_LABELS = {
@@ -145,20 +149,29 @@
     const pendPayCnt = state.payments.filter((p) => p.status === "PAYMENT_VERIFICATION_PENDING").length;
     const openCompCnt = state.complaints.filter((c) => c.status !== "RESOLVED").length;
     const pendMemCnt = state.membershipSubs.filter((m) => m.status === "PENDING_VERIFICATION").length;
+    const pendWsCnt = state.shops.filter((sh) => sh.verification_status !== "VERIFIED").length;
+    const sosCnt = state.bookings.filter((b) => b.service_mode === "roadside").length;
+    const homeCnt = state.bookings.filter((b) => b.service_mode === "home").length;
+    const shopCnt = state.bookings.filter((b) => b.service_mode === "in_workshop").length;
     const badges = {
       dispatch: openDispatchCnt || "",
       bookings: state.bookings.length || "",
+      bookings_sos: sosCnt || "",
+      bookings_home: homeCnt || "",
+      bookings_shop: shopCnt || "",
       workshops: state.shops.length || "",
+      verification: pendWsCnt || "",
       catalog: state.catalog.length || "",
       payments: pendPayCnt || "",
       complaints: openCompCnt || "",
       memberships: pendMemCnt || "",
     };
+    const ico = (name) => (window.MECH_UI ? window.MECH_UI.icon(name, 16) : "");
 
     nav.innerHTML = ADMIN_SECTIONS.map(
       (sec) => `
       <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
-        <span class="sidebar-link-left">${esc(sec.label)}</span>
+        <span class="sidebar-link-left">${ico(sec.icon || "grid")}<span>${esc(sec.label)}</span></span>
         ${badges[sec.id] ? `<span class="sidebar-count">${badges[sec.id]}</span>` : ""}
       </button>
     `
@@ -183,9 +196,17 @@
       case "dispatch":
         return renderLiveDispatch(main);
       case "bookings":
-        return renderBookings(main);
+        return renderBookings(main, "all");
+      case "bookings_sos":
+        return renderBookings(main, "roadside");
+      case "bookings_home":
+        return renderBookings(main, "home");
+      case "bookings_shop":
+        return renderBookings(main, "in_workshop");
       case "workshops":
         return renderWorkshops(main);
+      case "verification":
+        return renderWorkshopVerification(main);
       case "customers":
         return renderCustomers(main);
       case "catalog":
@@ -228,33 +249,31 @@
 
       ${a.ephemeral_storage ? `<div class="alert alert-amber">Running on Render free ephemeral filesystem — download periodic ZIP backups from the top bar.</div>` : ""}
 
-      <div class="stat-row-5">
-        <div class="stat-card">
-          <div class="stat-label">Total bookings</div>
-          <div class="stat-value">${a.total_bookings || 0}</div>
-          <div class="stat-meta">SOS: ${a.sos_bookings || 0} · Home: ${a.home_bookings || 0} · Shop: ${a.in_workshop_bookings || 0}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Workshops &amp; customers</div>
-          <div class="stat-value">${a.verified_workshops || 0}/${a.total_workshops || 0}</div>
-          <div class="stat-meta">${a.pending_workshops || 0} pending · ${a.total_customers || 0} customers</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Completed / active</div>
-          <div class="stat-value">${a.completed || 0} / ${a.active_open || 0}</div>
-          <div class="stat-meta">Cancelled/Rejected: ${a.cancelled || 0}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Verified revenue</div>
-          <div class="stat-value">${bdt(a.verified_revenue || 0)}</div>
-          <div class="stat-meta">Commission owed: ${bdt(a.total_commission_owed || 0)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Support &amp; health</div>
-          <div class="stat-value">${a.open_complaints || 0} / ${a.open_warranty_claims || 0}</div>
-          <div class="stat-meta">DB: ${esc(a.db_engine || "sqlite")} · Media: ${a.media_files_count || 0}</div>
-        </div>
+      <div class="saas-kpi-grid cols-4">
+        <div class="stat-card"><div class="stat-label">Total customers</div><div class="stat-value">${a.total_customers || 0}</div><div class="stat-meta">Registered accounts</div></div>
+        <div class="stat-card"><div class="stat-label">Workshops</div><div class="stat-value">${a.verified_workshops || 0} / ${a.total_workshops || 0}</div><div class="stat-meta">${a.pending_workshops || 0} pending verification</div></div>
+        <div class="stat-card"><div class="stat-label">Active bookings</div><div class="stat-value">${a.active_open || 0}</div><div class="stat-meta">Of ${a.total_bookings || 0} total bookings</div></div>
+        <div class="stat-card"><div class="stat-label">Completed / cancelled</div><div class="stat-value">${a.completed || 0} / ${a.cancelled || 0}</div><div class="stat-meta">Verified outcomes</div></div>
+        <div class="stat-card"><div class="stat-label">Verified transactions</div><div class="stat-value">${bdt(a.verified_revenue || 0)}</div><div class="stat-meta">${a.pending_payments || 0} pending payment(s)</div></div>
+        <div class="stat-card"><div class="stat-label">MECH commission</div><div class="stat-value">${bdt(a.total_commission_owed || 0)}</div><div class="stat-meta">Pending settlements: ${bdt(a.pending_settlements || 0)}</div></div>
+        <div class="stat-card"><div class="stat-label">Open complaints</div><div class="stat-value">${a.open_complaints || 0}</div><div class="stat-meta">${a.open_warranty_claims || 0} open warranty claim(s)</div></div>
+        <div class="stat-card"><div class="stat-label">System health</div><div class="stat-value" style="font-size:18px;">${esc((a.db_engine || "sqlite").toUpperCase())}</div><div class="stat-meta">${a.media_files_count || 0} persisted media files</div></div>
       </div>
+
+      ${window.MECH_UI ? `
+        <div class="grid-2" style="margin-bottom:20px;">
+          ${window.MECH_UI.realDataBarChart("Bookings by Service Category", "Live database distribution across SOS, In-Home, and In-Workshop", [
+            { label: "SOS Roadside", value: a.sos_bookings || 0, color: "#DC2626" },
+            { label: "In-Home Service", value: a.home_bookings || 0, color: "#B84218" },
+            { label: "In-Workshop Bay", value: a.in_workshop_bookings || 0, color: "#536B82" },
+          ])}
+          ${window.MECH_UI.realDataBarChart("Order Lifecycle Distribution", "Current state of all marketplace bookings", [
+            { label: "Active / In Progress", value: a.active_open || 0, color: "#536B82" },
+            { label: "Completed & Paid", value: a.completed || 0, color: "#22C55E" },
+            { label: "Cancelled / Rejected", value: a.cancelled || 0, color: "#94A3B8" },
+          ])}
+        </div>
+      ` : ""}
 
       <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
         <h3 class="card-title">Recent system audit trail</h3>
@@ -392,12 +411,19 @@
   }
 
   // ── 3. All Bookings ──────────────────────────────────────────────────────
-  function renderBookings(main) {
+  function renderBookings(main, modeFilter = "all") {
     const activeShops = (state.shops || []).filter((sh) => !sh.is_suspended && !sh.commission_paused);
+    const filteredBookings = modeFilter === "all" ? state.bookings : state.bookings.filter((b) => b.service_mode === modeFilter);
+    const modeHeading = {
+      all: `All bookings (${filteredBookings.length})`,
+      roadside: `SOS Roadside bookings (${filteredBookings.length})`,
+      home: `In-Home service bookings (${filteredBookings.length})`,
+      in_workshop: `In-Workshop service bookings (${filteredBookings.length})`,
+    }[modeFilter] || `All bookings (${filteredBookings.length})`;
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title">All bookings (${state.bookings.length})</h1>
+          <h1 class="portal-page-title">${modeHeading}</h1>
           <p class="portal-page-sub">Synchronized view of web &amp; WhatsApp bookings, repair status, quotation status, and payment status.</p>
         </div>
       </div>
@@ -526,6 +552,61 @@
         showToast(err.message);
       }
     };
+  }
+
+  function renderWorkshopVerification(main) {
+    const pending = (state.shops || []).filter((sh) => sh.verification_status !== "VERIFIED");
+    const verified = (state.shops || []).filter((sh) => sh.verification_status === "VERIFIED");
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Workshop Verification Queue</h1>
+          <p class="portal-page-sub">${pending.length} workshop(s) awaiting verification · ${verified.length} verified active partner(s).</p>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:18px;">
+        <h3 class="card-title" style="margin-bottom:10px;">Pending / Unverified Workshops (${pending.length})</h3>
+        ${pending.length === 0
+          ? `<p class="card-sub">All registered workshops are currently verified.</p>`
+          : pending.map((sh) => `
+              <div class="card-muted" style="padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <strong>${esc(sh.shop_name)}</strong> · ${esc(sh.owner_name)} (<span class="mono">${esc(sh.phone)}</span>)
+                  <div style="font-size:12.5px;color:var(--mech-steel);">${esc(ZONE_LABELS[sh.zone] || sh.zone)} — ${esc(sh.address)}</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-success btn-sm adm-qv-btn" data-sid="${sh.id}" data-st="VERIFIED">Approve &amp; Verify</button>
+                  <button type="button" class="btn btn-danger btn-sm adm-qv-btn" data-sid="${sh.id}" data-st="REJECTED">Reject</button>
+                </div>
+              </div>
+            `).join("")
+        }
+      </div>
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:10px;">Verified Partner Workshops (${verified.length})</h3>
+        <div class="grid-2">
+          ${verified.map((sh) => `
+            <div class="card-muted" style="padding:12px 14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><strong>${esc(sh.shop_name)}</strong><span class="badge badge-green">VERIFIED</span></div>
+              <div style="font-size:12.5px;color:var(--mech-steel);margin-top:4px;">${esc(ZONE_LABELS[sh.zone] || sh.zone)} · Hours: ${esc(sh.operating_hours || "8 AM–11 PM")} · Max jobs: ${sh.max_active_jobs || 5}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+    main.querySelectorAll(".adm-qv-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/shops/${btn.dataset.sid}/verify`, { method: "PATCH", body: JSON.stringify({ verification_status: btn.dataset.st }) });
+          await loadAllAdminData();
+          showToast(`Workshop verification updated to ${btn.dataset.st}.`);
+          renderSidebar();
+          renderWorkshopVerification(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
   }
 
   // ── 4. Partner Workshops & Capabilities ──────────────────────────────────
@@ -1062,7 +1143,7 @@
             <div class="field">
               <label>Booking code</label>
               <select name="code" required>
-                ${state.bookings.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} (Approved: ${bdt(b.approved_total)})</option>`).join("")}
+                ${filteredBookings.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No bookings found in this category.</td></tr>` : filteredBookings.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} (Approved: ${bdt(b.approved_total)})</option>`).join("")}
               </select>
             </div>
             <div class="field"><label>Parts cost ৳</label><input type="number" name="parts_cost" min="0" value="0" required /></div>
