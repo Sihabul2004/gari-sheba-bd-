@@ -41,17 +41,17 @@
           <img src="/logo.jpg" alt="MECH" class="brand-logo" />
           <div>
             <span>MECH</span>
-            <span class="brand-sub">Managed Vehicle Repair</span>
+            <span class="brand-sub">Independent Workshop Marketplace</span>
           </div>
         </a>
       </div>
 
       <nav class="nav-links desktop-only" id="publicNavLinks">
+        <a href="#workshopsSection">Workshops</a>
         <a href="#servicesSection">Services</a>
         <a href="#diagnosisSection">Diagnosis</a>
         <a href="#howItWorksSection">How it works</a>
         <a href="#areasSection">Areas</a>
-        <a href="#reviewsSection">Reviews</a>
         <a href="#trackSection">Track booking</a>
       </nav>
 
@@ -94,18 +94,17 @@
             <span class="live-dot live-dot-pulse"></span>
             <span>LIVE IN DHAKA · 8:00 AM – 11:00 PM DAILY</span>
           </div>
-          <h1 class="hero-title">Transparent car &amp; motorcycle repair <span class="hero-accent">across Dhaka</span></h1>
+          <h1 class="hero-title">Find &amp; choose trusted car &amp; bike workshops <span class="hero-accent">across Dhaka</span></h1>
           <p class="hero-lead">
-            Connect directly with MECH-verified partner workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi for SOS roadside, in-home, or workshop bay service. Select multiple issues or book a preliminary inspection before approving any repair cost.
+            Compare independent verified workshops in Bashundhara R/A, 300 Feet, 100 Feet, and Dhanmondi by specialty, rating, and availability — book your chosen workshop in 3 taps with written quote consent and 4-digit OTP protection.
           </p>
           <div class="hero-cta-row">
-            <button type="button" class="btn btn-primary btn-3d btn-lg btn-with-arrow" id="heroBookSpecificBtn">
-              <span>Book a Repair Service</span>
+            <a href="#workshopsSection" class="btn btn-primary btn-3d btn-lg btn-with-arrow" id="heroFindWorkshopsBtn">
+              <span>Find a Workshop</span>
               <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
-            <button type="button" class="btn btn-glass btn-lg" id="heroBookDiagnosisBtn">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-              <span>Book Inspection</span>
+            </a>
+            <button type="button" class="btn btn-glass btn-lg" id="heroBookSpecificBtn">
+              <span>Quick Repair Wizard</span>
             </button>
             <button type="button" class="btn btn-whatsapp btn-3d btn-lg btn-with-arrow" id="heroBookWhatsappBtn">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
@@ -193,6 +192,73 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Foodpanda-Style Independent Workshop Marketplace Discovery Hub -->
+    <section class="section" id="workshopsSection">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">WORKSHOP MARKETPLACE · 3-TAP BOOKING</span>
+            <h2 class="section-title">Choose an independent workshop in your area</h2>
+            <p class="section-desc">Search by problem (wiring, battery, AC, brakes, tire) and area. Compare ratings and specialties, then book your chosen workshop directly in 3 taps.</p>
+          </div>
+          <span class="badge badge-steel" id="wsDiscoverCountBadge">Loading workshops...</span>
+        </div>
+
+        <!-- Location + Vehicle + Problem Search Bar -->
+        <div class="fp-discovery-bar">
+          <div class="fp-field">
+            <label for="wsZoneFilter">Dhaka Area</label>
+            <select id="wsZoneFilter">
+              <option value="all">All Dhaka Areas</option>
+              <option value="bashundhara">Bashundhara R/A</option>
+              <option value="300ft">300 Feet Corridor</option>
+              <option value="100ft">100 Feet Corridor</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+          </div>
+          <div class="fp-field">
+            <label for="wsVehicleFilter">Vehicle</label>
+            <select id="wsVehicleFilter">
+              <option value="all">Car &amp; Motorcycle</option>
+              <option value="car">Car Only</option>
+              <option value="bike">Motorcycle Only</option>
+            </select>
+          </div>
+          <div class="fp-field fp-field-grow">
+            <label for="wsProblemSearch">Search problem or workshop</label>
+            <div class="service-search-wrap" style="max-width:none;min-width:0;width:100%;">
+              <svg class="icon service-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input type="search" id="wsProblemSearch" class="service-search-input" placeholder="e.g. wiring, battery, AC, brake, puncture..." autocomplete="off" />
+            </div>
+          </div>
+        </div>
+
+        <!-- One-Tap Specialty Filter Chips (Like Foodpanda Cuisines) -->
+        <div class="specialty-chip-row" id="wsSpecialtyChips" role="tablist" aria-label="Filter by specialty">
+          <button type="button" class="spec-chip active" data-cap="all">All Specialties</button>
+          <button type="button" class="spec-chip" data-cap="battery_electrical">Electrical &amp; Wiring</button>
+          <button type="button" class="spec-chip" data-cap="tire_puncture">Tire &amp; Puncture</button>
+          <button type="button" class="spec-chip" data-cap="brake_clutch">Brakes &amp; Clutch</button>
+          <button type="button" class="spec-chip" data-cap="ac_cooling">AC &amp; Cooling</button>
+          <button type="button" class="spec-chip" data-cap="obd_diagnostics">OBD &amp; Inspection</button>
+          <button type="button" class="spec-chip" data-cap="engine_overhaul">Engine &amp; Overheating</button>
+          <button type="button" class="spec-chip" data-cap="general_repair">General Tune-Up</button>
+        </div>
+
+        <!-- Live Workshop Cards Grid -->
+        <div class="grid-3" id="workshopDiscoveryGrid">
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line title"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-btn"></div></div>
+        </div>
+
+        <div class="marketplace-notice-bar">
+          <svg class="icon" viewBox="0 0 24 24" style="color:var(--mech-copper);flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span><strong>Independent Marketplace Notice:</strong> MECH connects vehicle owners with independent registered workshops. You choose your preferred workshop directly; repair workmanship, spare parts, and on-site conduct are the sole responsibility of your chosen independent workshop.</span>
         </div>
       </div>
     </section>
@@ -599,6 +665,110 @@
       </form>
     </div>
   </div>
+
+  <!-- Workshop Storefront Preview Modal (0ms Instant Open) -->
+  <div id="workshopStorefrontModal" class="wa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wsStoreTitle">
+    <div class="wa-modal-card" style="max-width:580px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;">
+        <div>
+          <span class="badge badge-steel" id="wsStoreStatusBadge">Verified Independent Workshop</span>
+          <h3 id="wsStoreTitle" style="margin:6px 0 2px;font-size:20px;font-weight:700;">Workshop Name</h3>
+          <div id="wsStoreMeta" style="font-size:13px;color:var(--ink-secondary);"></div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeWsStoreBtn" aria-label="Close">✕</button>
+      </div>
+      <div id="wsStoreBody"></div>
+    </div>
+  </div>
+
+  <!-- 3-Tap Quick-Book Checkout Modal (Single Screen, Instant Confirmation) -->
+  <div id="quickBookModal" class="wa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qbModalTitle">
+    <div class="wa-modal-card" style="max-width:560px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
+        <div>
+          <span class="badge badge-copper" style="margin-bottom:5px;">3-TAP QUICK BOOKING</span>
+          <h3 id="qbModalTitle" style="margin:0;font-size:19px;font-weight:700;">Book Chosen Workshop</h3>
+          <p id="qbChosenShopLine" style="margin:4px 0 0;font-size:13px;color:var(--ink-secondary);">Direct request to your selected independent workshop.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeQbModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div id="qbErr" class="alert alert-red" style="display:none;margin-bottom:12px;"></div>
+      <div id="qbResult" class="alert alert-green" style="display:none;margin-bottom:12px;"></div>
+      <form id="quickBookForm" novalidate>
+        <input type="hidden" id="qbShopId" value="" />
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qbMode">Service Mode</label>
+            <select id="qbMode">
+              <option value="home">In-Home / Parking</option>
+              <option value="roadside">SOS Roadside</option>
+              <option value="in_workshop">In-Workshop Bay (৳0 visit fee)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qbVehicleType">Vehicle Type</label>
+            <select id="qbVehicleType">
+              <option value="car">Car / Sedan / SUV</option>
+              <option value="bike">Motorcycle / Scooter</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qbIssue">Problem / Service Needed</label>
+            <input id="qbIssue" type="text" placeholder="e.g. Wiring issue, Dead battery, AC check" required />
+          </div>
+          <div class="field">
+            <label for="qbVehicleModel">Vehicle Model (optional)</label>
+            <input id="qbVehicleModel" type="text" placeholder="e.g. Toyota Premio / Yamaha FZ" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qbName">Your Name</label>
+            <input id="qbName" type="text" placeholder="Full name" required />
+          </div>
+          <div class="field">
+            <label for="qbPhone">Bangladesh Mobile</label>
+            <input id="qbPhone" type="tel" placeholder="017XXXXXXXX" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="qbZone">Dhaka Area</label>
+            <select id="qbZone">
+              <option value="bashundhara">Bashundhara R/A</option>
+              <option value="300ft">300 Feet Corridor</option>
+              <option value="100ft">100 Feet Corridor</option>
+              <option value="dhanmondi">Dhanmondi</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qbAddress">Exact Location / Address</label>
+            <input id="qbAddress" type="text" placeholder="House, Road, Block, Landmark" required />
+          </div>
+        </div>
+        <div class="qb-fee-strip">
+          <span>Estimated Visit Fee (charged once):</span>
+          <strong class="mono" id="qbVisitFeeVal" style="color:var(--mech-copper);font-size:15px;">৳400</strong>
+        </div>
+        <label class="qb-disclaimer-box">
+          <input type="checkbox" id="qbDisclaimerChk" required />
+          <span>I understand MECH is an independent workshop marketplace. I have chosen this workshop myself, and repair quality, spare parts, and mechanic conduct are the sole responsibility of my chosen workshop.</span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-3d btn-lg btn-block btn-with-arrow" id="qbSubmitBtn">
+          <span>Confirm Booking Now</span>
+          <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Floating Quick WhatsApp Help Bubble (1-Tap From Anywhere) -->
+  <button type="button" class="floating-wa-btn" id="floatingWaBtn" aria-label="Book via WhatsApp">
+    <svg class="icon icon-20" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+    <span>WhatsApp Book</span>
+  </button>
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite"></div>
 

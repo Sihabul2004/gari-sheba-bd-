@@ -53,6 +53,10 @@
     adTimer: null,
     reviewsData: { reviews: [], total_reviews: 0, average_rating: 0 },
     publicVehFilter: "all",
+    discoveredWorkshops: [],
+    wsFilterZone: "all",
+    wsFilterVehicle: "all",
+    wsFilterCap: "all",
 
     me: { authenticated: false, role: null, user: null, vehicles: [], history: [], active_booking: null, membership_status: null, csrf_token: "" },
     viewMode: "public", // 'public' | 'portal'
@@ -471,6 +475,241 @@
       state.adIndex = (state.adIndex + 1) % state.ads.length;
       renderHeroAdsPanel();
     }, 6000);
+  }
+
+  // ── Foodpanda-Style Independent Workshop Marketplace Discovery ───────────
+  const CAP_LABELS_EN = {
+    general_repair: "General Tune-Up",
+    battery_electrical: "Electrical & Wiring",
+    tire_puncture: "Tire & Puncture",
+    brake_clutch: "Brakes & Clutch",
+    ac_cooling: "AC & Cooling",
+    obd_diagnostics: "OBD & Inspection",
+    engine_overhaul: "Engine & Overheating",
+    towing_recovery: "Towing & Recovery",
+  };
+  const CAP_LABELS_BN = {
+    general_repair: "সাধারণ সার্ভিসিং",
+    battery_electrical: "ইলেকট্রিক্যাল ও ওয়্যারিং",
+    tire_puncture: "চাকা ও পাংচার",
+    brake_clutch: "ব্রেক ও ক্লাচ",
+    ac_cooling: "এসি ও কুলিং",
+    obd_diagnostics: "কম্পিউটার স্ক্যান ও পরীক্ষা",
+    engine_overhaul: "ইঞ্জিন ও ওভারহিটিং",
+    towing_recovery: "টোয়িং ও রিকভারি",
+  };
+
+  function capLabel(cap) {
+    const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
+    return (isBn ? CAP_LABELS_BN[cap] : CAP_LABELS_EN[cap]) || cap.replace(/_/g, " ");
+  }
+
+  async function loadWorkshopDiscovery() {
+    const grid = document.getElementById("workshopDiscoveryGrid");
+    if (!grid) return;
+    const params = new URLSearchParams();
+    if (state.wsFilterZone && state.wsFilterZone !== "all") params.set("zone", state.wsFilterZone);
+    if (state.wsFilterVehicle && state.wsFilterVehicle !== "all") params.set("vehicle", state.wsFilterVehicle);
+    if (state.wsFilterCap && state.wsFilterCap !== "all") params.set("capability", state.wsFilterCap);
+    const q = (document.getElementById("wsProblemSearch")?.value || "").trim();
+    if (q) params.set("q", q);
+    try {
+      const res = await api("/api/workshops/discover" + (params.toString() ? "?" + params.toString() : ""));
+      state.discoveredWorkshops = res.workshops || [];
+      renderWorkshopDiscovery();
+    } catch (_) {
+      grid.innerHTML = `<div class="card"><p class="card-sub">Unable to load workshops right now.</p></div>`;
+    }
+  }
+
+  function renderWorkshopDiscovery() {
+    const grid = document.getElementById("workshopDiscoveryGrid");
+    const badge = document.getElementById("wsDiscoverCountBadge");
+    if (!grid) return;
+    const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
+    const toBn = (n) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+    const list = state.discoveredWorkshops || [];
+
+    if (badge) {
+      badge.textContent = isBn
+        ? `${toBn(list.length)}টি ওয়ার্কশপ পাওয়া গেছে`
+        : `${list.length} Workshop${list.length === 1 ? "" : "s"} Found`;
+    }
+
+    if (!list.length) {
+      grid.innerHTML = `
+        <div class="card" style="grid-column:1 / -1;text-align:center;padding:28px;">
+          <h3 class="card-title">${isBn ? "এই ফিল্টারে কোনো ওয়ার্কশপ পাওয়া যায়নি" : "No workshops match this exact filter"}</h3>
+          <p class="card-sub" style="margin:6px auto 16px;max-width:460px;">${isBn ? "সব ঢাকা এলাকার ওয়ার্কশপ দেখুন অথবা সরাসরি হোয়াটসঅ্যাপে বুক করুন।" : "View all independent workshops across Dhaka or book instantly via WhatsApp."}</p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-3d btn-sm" id="wsResetFiltersBtn">${isBn ? "সব ঢাকার ওয়ার্কশপ দেখুন" : "Show All Dhaka Workshops"}</button>
+            <button type="button" class="btn btn-whatsapp btn-3d btn-sm" id="wsEmptyWaBtn">${isBn ? "হোয়াটসঅ্যাপে বুক করুন" : "Book via WhatsApp"}</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("wsResetFiltersBtn")?.addEventListener("click", () => {
+        state.wsFilterZone = "all";
+        state.wsFilterVehicle = "all";
+        state.wsFilterCap = "all";
+        const zEl = document.getElementById("wsZoneFilter");
+        const vEl = document.getElementById("wsVehicleFilter");
+        const sEl = document.getElementById("wsProblemSearch");
+        if (zEl) zEl.value = "all";
+        if (vEl) vEl.value = "all";
+        if (sEl) sEl.value = "";
+        document.querySelectorAll(".spec-chip").forEach((c) => c.classList.toggle("active", c.dataset.cap === "all"));
+        loadWorkshopDiscovery();
+      });
+      document.getElementById("wsEmptyWaBtn")?.addEventListener("click", () => document.getElementById("heroBookWhatsappBtn")?.click());
+      return;
+    }
+
+    grid.innerHTML = list.map((w) => {
+      const ratingStr = w.review_count > 0
+        ? `★ ${isBn ? toBn(w.avg_rating) : w.avg_rating}`
+        : (isBn ? "নতুন" : "New");
+      const jobsStr = isBn ? `${toBn(w.completed_jobs)} কাজ` : `${w.completed_jobs} jobs`;
+      const etaStr = isBn ? `~${toBn(w.avg_eta_mins)} মি.` : `~${w.avg_eta_mins}m`;
+      const statusHtml = w.is_online
+        ? `<span class="badge badge-green" style="background:rgba(34,197,94,0.18);color:#86efac;border-color:rgba(74,222,128,0.4);"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> ${isBn ? "এখন খোলা" : "Open Now"}</span>`
+        : `<span class="badge" style="background:rgba(148,163,184,0.16);color:#cbd5e1;border-color:rgba(148,163,184,0.3);">${isBn ? "বর্তমানে বন্ধ" : "Offline"}</span>`;
+      const vehBadges = [
+        w.supports_car ? (isBn ? "গাড়ি" : "Car") : "",
+        w.supports_bike ? (isBn ? "বাইক" : "Bike") : "",
+      ].filter(Boolean).join(" & ");
+      const capHtml = (w.capabilities || []).slice(0, 4).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("");
+
+      return `
+        <article class="card ws-market-card ${w.is_online ? "" : "offline"}" data-tilt-3d>
+          <div class="tilt-glare" aria-hidden="true"></div>
+          <div class="ws-card-banner">
+            <div class="ws-card-banner-top">
+              <span class="badge badge-copper-glow" style="font-size:11px;">${isBn ? "স্বাধীন যাচাইকৃত ওয়ার্কশপ" : "Verified Independent"}</span>
+              ${statusHtml}
+            </div>
+            <h3 class="ws-card-name">${esc(w.shop_name)}</h3>
+            <div class="ws-card-zone">
+              <svg class="icon" style="width:13px;height:13px;color:#ff8b5c;" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              <span>${esc(w.zone_label)} · ${esc(vehBadges)}</span>
+            </div>
+          </div>
+          <div class="ws-card-body">
+            <div>
+              <div class="ws-triad">
+                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং" : "Rating"}</div></div>
+                <div><div class="ws-triad-val">${jobsStr}</div><div class="ws-triad-lbl">${isBn ? "সম্পন্ন" : "Completed"}</div></div>
+                <div><div class="ws-triad-val">${etaStr}</div><div class="ws-triad-lbl">${isBn ? "পৌঁছানো" : "Est. ETA"}</div></div>
+              </div>
+              <div class="ws-cap-pills">${capHtml}</div>
+            </div>
+            <div class="ws-card-actions">
+              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "বিস্তারিত" : "Details"}</button>
+              <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow ws-quick-book-btn" data-wid="${w.id}">
+                <span>${isBn ? "এই ওয়ার্কশপ বুক করুন" : "Book Workshop"}</span>
+                <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    grid.querySelectorAll(".ws-view-store-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const w = state.discoveredWorkshops.find((x) => String(x.id) === String(btn.dataset.wid));
+        if (w) openWorkshopStorefront(w);
+      };
+    });
+    grid.querySelectorAll(".ws-quick-book-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const w = state.discoveredWorkshops.find((x) => String(x.id) === String(btn.dataset.wid));
+        if (w) openQuickBookModal(w);
+      };
+    });
+  }
+
+  function openWorkshopStorefront(w) {
+    const modal = document.getElementById("workshopStorefrontModal");
+    if (!modal) return;
+    const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
+    document.getElementById("wsStoreTitle").textContent = w.shop_name;
+    document.getElementById("wsStoreStatusBadge").textContent = w.is_online
+      ? (isBn ? "এখন খোলা · স্বাধীন পার্টনার" : "Open Now · Verified Independent")
+      : (isBn ? "বর্তমানে বন্ধ · স্বাধীন পার্টনার" : "Currently Offline · Verified Independent");
+    document.getElementById("wsStoreMeta").textContent = `${w.zone_label} · ${w.completed_jobs} ${isBn ? "কাজ সম্পন্ন" : "jobs completed"} · ~${w.avg_eta_mins} ${isBn ? "মিনিট" : "min ETA"}`;
+    const body = document.getElementById("wsStoreBody");
+    const reviewsHtml = (w.recent_reviews || []).length
+      ? w.recent_reviews.map((rv) => `
+          <div class="card-muted" style="padding:10px 12px;margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;font-size:13px;"><strong>${esc(rv.customer_name)}</strong><span class="mono" style="color:var(--mech-copper);font-weight:700;">★ ${rv.rating_score}/5</span></div>
+            <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">${esc(rv.rating_comment)}</div>
+          </div>
+        `).join("")
+      : `<p class="card-sub">${isBn ? "এই ওয়ার্কশপের প্রথম যাচাইকৃত রিভিউ দিন কাজ শেষে।" : "No public reviews yet — reviews unlock only after OTP-verified completed jobs."}</p>`;
+
+    body.innerHTML = `
+      <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">${esc(w.bio)}</p>
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">${isBn ? "দক্ষতা ও সেবাসমূহ" : "Declared Specialties"}</div>
+        <div class="ws-cap-pills">${(w.capabilities || []).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("")}</div>
+      </div>
+      <div style="margin-bottom:16px;">
+        <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">${isBn ? "যাচাইকৃত গ্রাহক রিভিউ" : "Verified Customer Reviews"}</div>
+        ${reviewsHtml}
+      </div>
+      <div class="alert alert-amber" style="font-size:12px;margin-bottom:14px;">
+        ${isBn ? "নিরাপত্তার জন্য বুকিং নিশ্চিত হওয়ার পর ওয়ার্কশপের ফোন নম্বর দেখানো হবে।" : "For marketplace safety, the workshop's direct phone number is revealed once your booking is accepted."}
+      </div>
+      <button type="button" class="btn btn-primary btn-3d btn-lg btn-block btn-with-arrow" id="wsStoreBookBtn">
+        <span>${isBn ? "৩ ক্লিকে এই ওয়ার্কশপ বুক করুন" : "Book This Workshop in 3 Taps"}</span>
+        <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    `;
+    document.getElementById("wsStoreBookBtn").onclick = () => {
+      modal.classList.remove("open");
+      openQuickBookModal(w);
+    };
+    modal.classList.add("open");
+  }
+
+  function updateQuickBookFee() {
+    const mode = document.getElementById("qbMode")?.value || "home";
+    const veh = document.getElementById("qbVehicleType")?.value || "car";
+    const fees = state.visitFees || { home: { car: 400, bike: 250 }, roadside: { car: 600, bike: 350 }, in_workshop: { car: 0, bike: 0 } };
+    const amt = Number((fees[mode] || {})[veh] || 0);
+    const el = document.getElementById("qbVisitFeeVal");
+    if (el) el.textContent = bdt(amt);
+  }
+
+  function openQuickBookModal(workshop) {
+    const modal = document.getElementById("quickBookModal");
+    if (!modal) return;
+    const errEl = document.getElementById("qbErr");
+    const resEl = document.getElementById("qbResult");
+    if (errEl) errEl.style.display = "none";
+    if (resEl) resEl.style.display = "none";
+
+    document.getElementById("qbShopId").value = workshop ? String(workshop.id) : "";
+    document.getElementById("qbModalTitle").textContent = workshop ? `Book ${workshop.shop_name}` : "Quick 3-Tap Booking";
+    document.getElementById("qbChosenShopLine").textContent = workshop
+      ? `Direct request to independent workshop in ${workshop.zone_label} (~${workshop.avg_eta_mins}m ETA).`
+      : "Open marketplace request across Dhaka verified workshops.";
+
+    if (workshop && workshop.zone) {
+      document.getElementById("qbZone").value = workshop.zone;
+    }
+    if (state.wsFilterCap && state.wsFilterCap !== "all") {
+      const issEl = document.getElementById("qbIssue");
+      if (issEl && !issEl.value) issEl.value = capLabel(state.wsFilterCap);
+    }
+    if (state.me && state.me.user) {
+      const u = state.me.user;
+      if (u.name && !document.getElementById("qbName").value) document.getElementById("qbName").value = u.name;
+      if (u.phone && !document.getElementById("qbPhone").value) document.getElementById("qbPhone").value = u.phone;
+      if (u.default_address && !document.getElementById("qbAddress").value) document.getElementById("qbAddress").value = u.default_address;
+    }
+    updateQuickBookFee();
+    modal.classList.add("open");
   }
 
   // ── Public Homepage Rendering ────────────────────────────────────────────
@@ -2784,7 +3023,98 @@
     }
 
     document.getElementById("heroBookWhatsappBtn")?.addEventListener("click", openWaModal);
+    document.getElementById("floatingWaBtn")?.addEventListener("click", openWaModal);
     document.getElementById("closeWaModalBtn")?.addEventListener("click", closeWaModal);
+
+    // Foodpanda Workshop Discovery & 3-Tap Quick-Book Controls
+    let wsSearchTimer = null;
+    document.getElementById("wsZoneFilter")?.addEventListener("change", (e) => {
+      state.wsFilterZone = e.target.value;
+      loadWorkshopDiscovery();
+    });
+    document.getElementById("wsVehicleFilter")?.addEventListener("change", (e) => {
+      state.wsFilterVehicle = e.target.value;
+      loadWorkshopDiscovery();
+    });
+    document.getElementById("wsProblemSearch")?.addEventListener("input", () => {
+      clearTimeout(wsSearchTimer);
+      wsSearchTimer = setTimeout(loadWorkshopDiscovery, 160);
+    });
+    document.querySelectorAll(".spec-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        state.wsFilterCap = chip.dataset.cap || "all";
+        document.querySelectorAll(".spec-chip").forEach((c) => c.classList.toggle("active", c === chip));
+        loadWorkshopDiscovery();
+      });
+    });
+
+    const storeModal = document.getElementById("workshopStorefrontModal");
+    document.getElementById("closeWsStoreBtn")?.addEventListener("click", () => storeModal?.classList.remove("open"));
+    storeModal?.addEventListener("click", (e) => { if (e.target === storeModal) storeModal.classList.remove("open"); });
+
+    const qbModal = document.getElementById("quickBookModal");
+    document.getElementById("closeQbModalBtn")?.addEventListener("click", () => qbModal?.classList.remove("open"));
+    qbModal?.addEventListener("click", (e) => { if (e.target === qbModal) qbModal.classList.remove("open"); });
+    document.getElementById("qbMode")?.addEventListener("change", updateQuickBookFee);
+    document.getElementById("qbVehicleType")?.addEventListener("change", updateQuickBookFee);
+
+    document.getElementById("quickBookForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("qbErr");
+      const resEl = document.getElementById("qbResult");
+      const btn = document.getElementById("qbSubmitBtn");
+      if (errEl) errEl.style.display = "none";
+      if (resEl) resEl.style.display = "none";
+
+      if (!document.getElementById("qbDisclaimerChk")?.checked) {
+        if (errEl) {
+          errEl.textContent = "Please tick the Independent Workshop Marketplace disclaimer checkbox to confirm.";
+          errEl.style.display = "block";
+        }
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "Confirming..."; }
+      try {
+        const res = await api("/api/bookings/quick", {
+          method: "POST",
+          body: JSON.stringify({
+            preferred_shop_id: document.getElementById("qbShopId").value || null,
+            service_mode: document.getElementById("qbMode").value,
+            vehicle_type: document.getElementById("qbVehicleType").value,
+            issue_category: document.getElementById("qbIssue").value.trim(),
+            vehicle_model: document.getElementById("qbVehicleModel").value.trim(),
+            customer_name: document.getElementById("qbName").value.trim(),
+            customer_phone: document.getElementById("qbPhone").value.trim(),
+            zone: document.getElementById("qbZone").value,
+            address_text: document.getElementById("qbAddress").value.trim(),
+            marketplace_disclaimer_accepted: true,
+          }),
+        });
+        if (resEl) {
+          resEl.innerHTML = `
+            <div><strong>Booking Confirmed!</strong> Code: <span class="mono">${esc(res.booking_code)}</span> · Completion OTP: <strong class="mono">${esc(res.completion_code)}</strong></div>
+            <div style="font-size:12.5px;margin-top:4px;">Sent directly to <strong>${esc(res.chosen_workshop_name)}</strong>. Keep your 4-digit OTP safe — share it only after work is done!</div>
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="${esc(res.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Send on WhatsApp</a>
+              ${state.me.authenticated ? `<button type="button" class="btn btn-charcoal btn-sm" id="qbOpenActiveBtn">Open My Active Booking</button>` : ""}
+            </div>
+          `;
+          resEl.style.display = "block";
+          document.getElementById("qbOpenActiveBtn")?.addEventListener("click", () => {
+            qbModal?.classList.remove("open");
+            openPortal("active");
+          });
+        }
+        if (state.me && state.me.authenticated) {
+          await loadMe();
+        }
+        showToast(`Booking ${res.booking_code} sent directly to ${res.chosen_workshop_name}!`);
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message || "Could not confirm booking."; errEl.style.display = "block"; }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Confirm Booking Now"; }
+      }
+    });
     waModal?.addEventListener("click", (e) => {
       if (e.target === waModal) closeWaModal();
     });
@@ -2905,7 +3235,10 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(renderPublicCatalog, 150);
     });
-    window.addEventListener("mech:langchange", renderPublicCatalog);
+    window.addEventListener("mech:langchange", () => {
+      renderPublicCatalog();
+      renderWorkshopDiscovery();
+    });
 
     const trackForm = document.getElementById("publicTrackForm");
     if (trackForm) {
@@ -2987,7 +3320,7 @@
   async function init() {
     bindGlobalEvents();
     initUiCraft();
-    await Promise.all([loadCatalogAndAds(), loadPublicReviews(), loadMe()]);
+    await Promise.all([loadCatalogAndAds(), loadWorkshopDiscovery(), loadPublicReviews(), loadMe()]);
 
     // Restore wizard draft if returning from /login?next=/?resume_booking=1
     const params = new URLSearchParams(window.location.search);

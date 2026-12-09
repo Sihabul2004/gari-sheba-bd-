@@ -1311,6 +1311,143 @@ class AppHandler(SimpleHTTPRequestHandler):
                 _hot_cache_set("catalog", payload)
                 return self.send_json(payload)
 
+        if path == "/api/workshops/discover":
+            q_zone = (qs.get("zone", [""])[0]).strip().lower()
+            q_veh = (qs.get("vehicle", [""])[0]).strip().lower()
+            q_cap = (qs.get("capability", [""])[0]).strip().lower()
+            q_text = (qs.get("q", [""])[0]).strip().lower()
+
+            base_data = _hot_cache_get("workshops_discover_all")
+            if base_data is None:
+                with get_conn() as conn:
+                    shops = conn.execute(
+                        "SELECT * FROM partner_shops WHERE is_suspended = 0 AND commission_paused = 0 ORDER BY is_online DESC, id ASC"
+                    ).fetchall()
+                    visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+                    # Bulk stats query (zero N+1 queries)
+                    stats_map = {}
+                    for r in conn.execute(
+                        """
+                        SELECT assigned_shop_id,
+                               COUNT(*) AS completed_jobs,
+                               COUNT(rating_score) AS review_count,
+                               AVG(rating_score) AS avg_rating
+                        FROM bookings
+                        WHERE assigned_shop_id IS NOT NULL AND status = 'COMPLETED'
+                        GROUP BY assigned_shop_id
+                        """
+                    ).fetchall():
+                        stats_map[r["assigned_shop_id"]] = {
+                            "completed_jobs": int(r["completed_jobs"] or 0),
+                            "review_count": int(r["review_count"] or 0),
+                            "avg_rating": round(float(r["avg_rating"]), 1) if r["avg_rating"] is not None else 0.0,
+                        }
+                    reviews_map = {}
+                    for rv in conn.execute(
+                        """
+                        SELECT assigned_shop_id, customer_name, rating_score, rating_comment, issue_category, rated_at
+                        FROM bookings
+                        WHERE assigned_shop_id IS NOT NULL AND rating_score IS NOT NULL AND is_review_public = 1
+                        ORDER BY id DESC
+                        """
+                    ).fetchall():
+                        lst = reviews_map.setdefault(rv["assigned_shop_id"], [])
+                        if len(lst) < 3:
+                            lst.append({
+                                "customer_name": rv["customer_name"],
+                                "rating_score": int(rv["rating_score"]),
+                                "rating_comment": rv["rating_comment"] or "Reliable independent workshop service.",
+                                "issue_category": rv["issue_category"] or "",
+                                "rated_at": (rv["rated_at"] or "")[:10],
+                            })
+
+                    items = []
+                    for sh in shops:
+                        try:
+                            caps = json.loads(sh["capabilities_json"] or "[]")
+                        except Exception:
+                            caps = list(ALL_WORKSHOP_CAPABILITIES)
+                        st = stats_map.get(sh["id"], {"completed_jobs": 0, "review_count": 0, "avg_rating": 0.0})
+                        # Phone number & exact street address are strictly hidden until booking is confirmed!
+                        items.append({
+                            "id": sh["id"],
+                            "shop_name": sh["shop_name"],
+                            "zone": sh["zone"],
+                            "zone_label": ZONE_LABELS.get(sh["zone"], sh["zone"]),
+                            "supports_car": bool(sh["supports_car"]),
+                            "supports_bike": bool(sh["supports_bike"]),
+                            "capabilities": caps,
+                            "is_online": bool(sh["is_online"]),
+                            "verification_status": sh["verification_status"] or "VERIFIED",
+                            "avg_eta_mins": int(sh["avg_eta_mins"] or 35),
+                            "bio": sh["bio"] or f"Independent MECH-listed workshop serving {ZONE_LABELS.get(sh['zone'], sh['zone'])} and nearby Dhaka corridors.",
+                            "completed_jobs": st["completed_jobs"],
+                            "review_count": st["review_count"],
+                            "avg_rating": st["avg_rating"],
+                            "recent_reviews": reviews_map.get(sh["id"], []),
+                        })
+                    base_data = {
+                        "workshops": items,
+                        "zones": ZONE_LABELS,
+                        "capabilities": ALL_WORKSHOP_CAPABILITIES,
+                        "visit_fees": visit_fees,
+                    }
+                    _hot_cache_set("workshops_discover_all", base_data)
+
+            filtered = []
+            for w in base_data["workshops"]:
+                if q_zone and q_zone != "all" and w["zone"] != q_zone:
+                    continue
+                if q_veh == "car" and not w["supports_car"]:
+                    continue
+                if q_veh == "bike" and not w["supports_bike"]:
+                    continue
+                if q_cap and q_cap != "all" and q_cap not in w["capabilities"]:
+                    continue
+                if q_text:
+                    hay = f"{w['shop_name']} {w['zone_label']} {w['bio']} {' '.join(w['capabilities'])}".lower()
+                    # Map common user search words (wiring, battery, ac, tire, brake, engine) to capabilities
+                    alias_map = {
+                        "wiring": "battery_electrical",
+                        "electrical": "battery_electrical",
+                        "battery": "battery_electrical",
+                        "light": "battery_electrical",
+                        "starter": "battery_electrical",
+                        "tire": "tire_puncture",
+                        "tyre": "tire_puncture",
+                        "puncture": "tire_puncture",
+                        "flat": "tire_puncture",
+                        "brake": "brake_clutch",
+                        "clutch": "brake_clutch",
+                        "gear": "brake_clutch",
+                        "ac": "ac_cooling",
+                        "cooling": "ac_cooling",
+                        "gas": "ac_cooling",
+                        "scan": "obd_diagnostics",
+                        "obd": "obd_diagnostics",
+                        "check": "obd_diagnostics",
+                        "engine": "engine_overhaul",
+                        "overheat": "engine_overhaul",
+                        "smoke": "engine_overhaul",
+                        "tow": "towing_recovery",
+                    }
+                    matched_cap = None
+                    for kw, cap_id in alias_map.items():
+                        if kw in q_text:
+                            matched_cap = cap_id
+                            break
+                    if q_text not in hay and not (matched_cap and matched_cap in w["capabilities"]):
+                        continue
+                filtered.append(w)
+
+            return self.send_json({
+                "workshops": filtered,
+                "total_count": len(filtered),
+                "zones": base_data["zones"],
+                "capabilities": base_data["capabilities"],
+                "visit_fees": base_data["visit_fees"],
+            })
+
         if path == "/api/ads":
             include_all = qs.get("all", [""])[0] == "1" and sess and sess["role"] == "admin"
             if not include_all:
@@ -1510,19 +1647,28 @@ class AppHandler(SimpleHTTPRequestHandler):
                 s_lng = shop["lng"] if shop["lng"] is not None else ZONE_COORDS.get(shop["zone"], (23.8191, 90.4368))[1]
 
                 nearby = []
-                if shop["is_online"] and not shop["is_suspended"]:
+                if shop["is_online"] and not shop["is_suspended"] and not shop["commission_paused"]:
                     open_rows = conn.execute(
                         "SELECT * FROM bookings WHERE assigned_shop_id IS NULL AND status IN ('REQUESTED', 'SEARCHING_WORKSHOP') ORDER BY id DESC"
                     ).fetchall()
                     for r in open_rows:
-                        ok_cap, _ = shop_meets_booking_capabilities(conn, shop, r)
-                        if not ok_cap:
+                        pref_id = r["preferred_shop_id"]
+                        # If customer explicitly chose a specific workshop, route strictly to that workshop!
+                        if pref_id is not None and int(pref_id) != int(shop_id):
                             continue
+                        is_direct = pref_id is not None and int(pref_id) == int(shop_id)
+                        if not is_direct:
+                            ok_cap, _ = shop_meets_booking_capabilities(conn, shop, r)
+                            if not ok_cap:
+                                continue
                         b_lat = r["lat"] if r["lat"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[0]
                         b_lng = r["lng"] if r["lng"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[1]
                         dist = haversine_km(float(s_lat), float(s_lng), float(b_lat), float(b_lng))
-                        if dist <= 25.0:
-                            nearby.append((compute_workshop_score(conn, shop, dist), serialize_booking(conn, r, viewer_role="workshop", distance_km=dist)))
+                        if is_direct or dist <= 25.0:
+                            sb = serialize_booking(conn, r, viewer_role="workshop", distance_km=dist)
+                            sb["direct_request"] = is_direct
+                            priority = (0 if is_direct else 1, compute_workshop_score(conn, shop, dist))
+                            nearby.append((priority, sb))
                     nearby.sort(key=lambda x: x[0])
                     nearby = [item for _, item in nearby]
 
@@ -2193,6 +2339,139 @@ class AppHandler(SimpleHTTPRequestHandler):
                 _cache_session_del(user_id=matched["user_id"])
                 log_audit(conn, matched["user_id"], "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", matched["user_id"], "Password reset via one-time code")
                 return self.send_json({"ok": True, "message": "Password updated successfully. You can now sign in with your new password."})
+
+        # ── 3-Tap Marketplace Quick Booking (Direct to Customer-Chosen Independent Workshop) ──
+        if path == "/api/bookings/quick":
+            if not self._check_rate_limit("quick_booking", 15, 300):
+                return
+            if not bool(data.get("marketplace_disclaimer_accepted")):
+                return self.send_json(
+                    {"error": "Please accept the Independent Workshop Marketplace disclaimer before confirming."},
+                    HTTPStatus.BAD_REQUEST,
+                )
+            raw_cname = str(data.get("customer_name", "")).strip()
+            raw_cphone = str(data.get("customer_phone", "")).strip()
+            zone = str(data.get("zone", "bashundhara")).strip().lower()
+            service_mode = str(data.get("service_mode", "home")).strip().lower()
+            vehicle_type = str(data.get("vehicle_type", "car")).strip().lower()
+            vehicle_model = str(data.get("vehicle_model", "")).strip()[:120]
+            address_text = str(data.get("address_text", "")).strip()[:300]
+            issue_category = str(data.get("issue_category", "")).strip()[:160] or "General Mechanical Inspection"
+            issue_notes = str(data.get("issue_notes", "")).strip()[:500]
+            pref_shop_raw = data.get("preferred_shop_id")
+            pref_shop_id = int(pref_shop_raw) if pref_shop_raw not in (None, "", 0, "0") else None
+
+            customer_name, name_err = validate_person_name(raw_cname, "Customer name")
+            if name_err:
+                return self.send_json({"error": name_err}, HTTPStatus.BAD_REQUEST)
+            customer_phone, ph_err = validate_bd_phone(raw_cphone)
+            if ph_err:
+                return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
+            if len(address_text) < 4:
+                return self.send_json({"error": "Please enter your service location / address (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
+            if zone not in VALID_ZONES:
+                zone = "bashundhara"
+            if service_mode not in VALID_MODES:
+                service_mode = "home"
+            if vehicle_type not in VALID_VEHICLES:
+                vehicle_type = "car"
+
+            with get_conn() as conn:
+                chosen_shop = None
+                if pref_shop_id is not None:
+                    chosen_shop = conn.execute(
+                        "SELECT * FROM partner_shops WHERE id = ? AND is_suspended = 0 AND commission_paused = 0",
+                        (pref_shop_id,),
+                    ).fetchone()
+                    if not chosen_shop:
+                        return self.send_json({"error": "Selected workshop is currently unavailable. Please choose another workshop."}, HTTPStatus.BAD_REQUEST)
+
+                if sess and sess.get("role") == "customer" and sess.get("user_id"):
+                    uid = sess["user_id"]
+                else:
+                    uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
+
+                visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+                visit_fee = int((visit_fees.get(service_mode) or {}).get(vehicle_type, 0))
+                booking_code = generate_booking_code(conn)
+                invoice_number = f"INV-{booking_code}"
+                tracking_secret = secrets.token_hex(12)
+                completion_code = f"{random.randint(1000, 9999)}"
+                default_slot = "Immediate SOS" if service_mode == "roadside" else ("Workshop Bay" if service_mode == "in_workshop" else "Within 45–60 Mins")
+                t = now_iso()
+                z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
+                shop_label = chosen_shop["shop_name"] if chosen_shop else "Open Dhaka Marketplace"
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO bookings (
+                        user_id, service_id, booking_type, booking_code, tracking_secret, completion_code, otp_used,
+                        customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model,
+                        issue_category, issue_notes, address_text, lat, lng, scheduled_slot,
+                        current_quote_version, visit_fee, diagnosis_fee, additional_visit_fee,
+                        service_issue_price, labor_cost, quote_note, quote_status, repair_status,
+                        bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
+                        invoice_number, warranty_days, status, booking_source, preferred_shop_id,
+                        marketplace_disclaimer_accepted, created_at, updated_at
+                    ) VALUES (
+                        ?, '', 'specific_issues', ?, ?, ?, 0,
+                        ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?,
+                        1, ?, 0, 0,
+                        0, 0, ?, 'ESTIMATE', 'NOT_STARTED',
+                        1, ?, 'Cash', 'PAYMENT_PENDING',
+                        ?, 3, 'SEARCHING_WORKSHOP', 'MARKETPLACE_QUICK', ?,
+                        1, ?, ?
+                    )
+                    """,
+                    (
+                        uid, booking_code, tracking_secret, completion_code,
+                        customer_name, customer_phone, zone, service_mode, vehicle_type, vehicle_model,
+                        issue_category, issue_notes, address_text, z_lat, z_lng, default_slot,
+                        visit_fee, f"Direct marketplace request to {shop_label}",
+                        1 if service_mode == "in_workshop" else 0,
+                        invoice_number, pref_shop_id, t, t,
+                    ),
+                )
+                b_id = cur.lastrowid
+                conn.execute(
+                    "INSERT INTO booking_issues (booking_id, problem_id, problem_name_snapshot, problem_name_bn_snapshot, customer_description, estimated_price_snapshot, created_at) VALUES (?, 'quick-req', ?, '', ?, 0, ?)",
+                    (b_id, issue_category, issue_notes, t),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO quotation_versions
+                    (booking_id, version_num, previous_total, visit_fee, diagnosis_fee, additional_visit_fee,
+                     parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount,
+                     new_total, reason, status, created_by_user_id, created_by_role, created_by_name, created_at)
+                    VALUES (?, 1, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?, 'ESTIMATE', ?, 'customer', ?, ?)
+                    """,
+                    (b_id, visit_fee, visit_fee, f"Initial visit estimate ({shop_label})", uid, customer_name, t),
+                )
+                record_status_change(conn, b_id, "", "SEARCHING_WORKSHOP", uid, "customer", customer_name, f"Customer chose independent workshop: {shop_label} (Marketplace disclaimer accepted)")
+                log_audit(conn, uid, "customer", customer_name, "MARKETPLACE_QUICK_BOOKING", "booking", booking_code, f"PreferredShop={pref_shop_id} Zone={zone} Mode={service_mode}")
+
+                wa_biz = get_whatsapp_business_phone(conn)
+                wa_msg = (
+                    f"Assalamu Alaikum MECH! New booking confirmed.\n"
+                    f"Code: {booking_code}\n"
+                    f"Chosen Workshop: {shop_label}\n"
+                    f"Vehicle: {vehicle_type.upper()} {vehicle_model}\n"
+                    f"Area: {ZONE_LABELS.get(zone, zone)} ({service_mode})\n"
+                    f"Issue: {issue_category}"
+                )
+                b_row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b_id,)).fetchone()
+                return self.send_json(
+                    {
+                        "booking": serialize_booking(conn, b_row, viewer_role="customer", viewer_uid=uid, tracking_secret=tracking_secret),
+                        "booking_code": booking_code,
+                        "completion_code": completion_code,
+                        "tracking_secret": tracking_secret,
+                        "chosen_workshop_name": shop_label,
+                        "whatsapp_url": build_whatsapp_url(wa_biz, wa_msg),
+                    },
+                    HTTPStatus.CREATED,
+                )
 
         # ── Public WhatsApp Booking Intake (Saves to DB + Opens Pre-Filled WhatsApp) ──
         if path == "/api/bookings/whatsapp":
@@ -3904,6 +4183,121 @@ class AppHandler(SimpleHTTPRequestHandler):
                 log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_PAYMENT_CONFIRMED", "booking", code, f"৳{totals['total']} via {eff_method}")
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 send_payment_receipt_email(conn, row, totals["total"], eff_method)
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
+
+        # ── Ultra-Simple 3-Button Workshop Actions (Decline, 1-Field Quick Bill, 1-Tap OTP + Paid) ──
+        match_ws_decline = re.match(r"^/api/workshop/bookings/([^/]+)/decline$", path)
+        if match_ws_decline:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_decline.group(1)).upper()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b or b["assigned_shop_id"] is not None:
+                    return self.send_json({"error": "Booking is no longer open to decline."}, HTTPStatus.BAD_REQUEST)
+                t = now_iso()
+                conn.execute("UPDATE bookings SET preferred_shop_id = NULL, updated_at = ? WHERE id = ?", (t, b["id"]))
+                record_status_change(conn, b["id"], b["status"], b["status"], s["user_id"], "workshop", s["username"], "Chosen workshop was busy and released request to marketplace")
+                return self.send_json({"ok": True, "booking_code": code})
+
+        match_ws_qbill = re.match(r"^/api/workshop/bookings/([^/]+)/quick-bill$", path)
+        if match_ws_qbill:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_qbill.group(1)).upper()
+            try:
+                total_amt = parse_bdt_amount(data.get("total_amount", 0), "Total bill amount", max_val=2_000_000, allow_zero=False)
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+            note = str(data.get("note", "")).strip()[:240] or "Workshop final repair & parts quote"
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b or b["assigned_shop_id"] != s["shop_id"]:
+                    return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                if b["status"] in TERMINAL_STATUSES:
+                    return self.send_json({"error": "Cannot send bill for a closed booking."}, HTTPStatus.BAD_REQUEST)
+                v_fee = int(b["visit_fee"] or 0)
+                d_fee = int(b["diagnosis_fee"] or 0)
+                labor_part = max(0, total_amt - v_fee - d_fee)
+                items = [{"item_type": "labor", "description": note, "quantity": 1, "unit_price": labor_part, "amount": labor_part}]
+                next_ver, q_totals, _ = create_quotation_version(
+                    conn, b, s["user_id"], "workshop", s["username"],
+                    parts_cost=0, labor_cost=labor_part, inspection_charge=0, other_charges=0,
+                    additional_visit_fee=int(b["additional_visit_fee"] or 0),
+                    reason=note, items=items,
+                )
+                t = now_iso()
+                conn.execute(
+                    "UPDATE bookings SET repair_status = 'QUOTE_PENDING', status = 'AWAITING_CUSTOMER_APPROVAL', quote_status = 'PENDING_CUSTOMER', updated_at = ? WHERE id = ?",
+                    (t, b["id"]),
+                )
+                record_status_change(conn, b["id"], b["status"], "AWAITING_CUSTOMER_APPROVAL", s["user_id"], "workshop", s["username"], f"Quick bill V{next_ver} sent: ৳{q_totals['total']} ({note})")
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
+
+        match_ws_qfinish = re.match(r"^/api/workshop/bookings/([^/]+)/quick-finish$", path)
+        if match_ws_qfinish:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_qfinish.group(1)).upper()
+            otp_digits = validate_otp_digits(data.get("otp_code", ""))
+            if not otp_digits:
+                return self.send_json({"error": "Please enter the customer's 4-digit completion OTP."}, HTTPStatus.BAD_REQUEST)
+            pm = str(data.get("payment_method", "Cash")).strip()
+            if pm not in ("Cash", "bKash_Manual", "Nagad_Manual"):
+                pm = "Cash"
+            notes = str(data.get("completion_notes", "")).strip()[:300] or "Repair completed and payment confirmed via Workshop Quick Mode."
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b or b["assigned_shop_id"] != s["shop_id"]:
+                    return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                if b["status"] in TERMINAL_STATUSES and b["payment_status"] == "PAID":
+                    return self.send_json({"booking": serialize_booking(conn, b, viewer_role="workshop")})
+                if int(b["otp_attempts"] or 0) >= 8:
+                    return self.send_json({"error": "Too many wrong OTP attempts. Please contact MECH Admin."}, HTTPStatus.TOO_MANY_REQUESTS)
+                if not hmac.compare_digest(otp_digits, str(b["completion_code"] or "")):
+                    conn.execute("UPDATE bookings SET otp_attempts = otp_attempts + 1 WHERE id = ?", (b["id"],))
+                    return self.send_json({"error": "Incorrect 4-digit OTP. Ask the customer for their exact 4-digit MECH OTP."}, HTTPStatus.BAD_REQUEST)
+
+                # Optional after-photo (never blocks low-end workshop phones!)
+                after_path = b["after_photo_path"] or ""
+                if data.get("after_photo_data"):
+                    try:
+                        after_path = save_photo_data_url(data["after_photo_data"], b["booking_code"], tag="after")
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+
+                totals = compute_booking_approved_totals(b)
+                t = now_iso()
+                w_days = int(b["warranty_days"] or 3)
+                w_exp = (datetime.now() + timedelta(days=w_days)).strftime("%Y-%m-%d")
+                conn.execute(
+                    """
+                    UPDATE bookings
+                    SET otp_verified = 1, otp_used = 1, after_photo_path = ?, completion_notes = ?,
+                        completed_repair_at = ?, repair_status = 'REPAIR_COMPLETED',
+                        workshop_cash_received = 1, payment_method = ?, payment_status = 'PAID',
+                        status = 'COMPLETED', warranty_expires_at = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (after_path, notes, t, pm, w_exp, t, b["id"]),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, verification_note, verified_at, created_at)
+                    VALUES (?, ?, ?, 'WORKSHOP_QUICK_FINISH', ?, 'PAID', ?, 'OTP verified & payment confirmed in 1 step', ?, ?)
+                    """,
+                    (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", pm, totals["total"], s["user_id"], t, t),
+                )
+                upsert_workshop_settlement(conn, b, totals["total"])
+                record_status_change(conn, b["id"], b["status"], "COMPLETED", s["user_id"], "workshop", s["username"], f"OTP verified & ৳{totals['total']} ({pm}) confirmed in Quick Mode")
+                log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_QUICK_FINISH", "booking", code, f"OTP OK + ৳{totals['total']} ({pm})")
+                _hot_cache_clear()
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                send_payment_receipt_email(conn, row, totals["total"], pm)
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 
         # ── Admin POST endpoints ─────────────────────────────────────────────

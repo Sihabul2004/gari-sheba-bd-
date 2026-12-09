@@ -1129,6 +1129,8 @@ def init_db():
             ("verification_doc_note", "TEXT DEFAULT ''"),
             ("commission_rate_pct", "INTEGER NOT NULL DEFAULT 10"),
             ("commission_paused", "INTEGER NOT NULL DEFAULT 0"),
+            ("bio", "TEXT DEFAULT ''"),
+            ("avg_eta_mins", "INTEGER NOT NULL DEFAULT 35"),
         ])
         ensure_columns(conn, "service_catalog", [
             ("image_path", "TEXT DEFAULT ''"),
@@ -1180,6 +1182,8 @@ def init_db():
             ("bill_condition_accepted", "INTEGER NOT NULL DEFAULT 0"),
             ("booking_source", "TEXT NOT NULL DEFAULT 'WEB'"),
             ("whatsapp_phone", "TEXT DEFAULT ''"),
+            ("preferred_shop_id", "INTEGER"),
+            ("marketplace_disclaimer_accepted", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "quotation_versions", [
             ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
@@ -1211,6 +1215,7 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_photos_booking ON work_photos(booking_id);
             CREATE INDEX IF NOT EXISTS idx_memsub_user ON membership_subscriptions(user_id);
             CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings(customer_phone);
+            CREATE INDEX IF NOT EXISTS idx_bookings_pref_shop ON bookings(preferred_shop_id);
             CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
             CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
             CREATE INDEX IF NOT EXISTS idx_commpay_shop ON workshop_commission_payments(shop_id);

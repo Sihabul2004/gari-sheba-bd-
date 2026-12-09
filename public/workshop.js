@@ -3,17 +3,18 @@
   "use strict";
 
   const WS_SECTIONS = [
-    { id: "dashboard", label: "Dashboard · ড্যাশবোর্ড" },
-    { id: "requests", label: "New requests · নতুন কাজ" },
-    { id: "active", label: "Active jobs · চলমান কাজ" },
-    { id: "quotations", label: "Quotations · কোটেশন" },
-    { id: "history", label: "Work history · সম্পন্ন কাজ" },
-    { id: "earnings", label: "Earnings · আয় ও হিসাব" },
+    { id: "dashboard", label: "Dashboard" },
+    { id: "requests", label: "New requests" },
+    { id: "active", label: "Active jobs" },
+    { id: "quotations", label: "Quotations" },
+    { id: "history", label: "Work history" },
+    { id: "earnings", label: "Earnings" },
   ];
 
   const state = {
     csrfToken: "",
     shop: null,
+    simpleMode: localStorage.getItem("mech_ws_mode") !== "advanced",
     counts: { new_requests: 0, accepted_jobs: 0, active_repairs: 0, pending_quotations: 0, completed_jobs: 0 },
     nearbyRequests: [],
     allAssignedJobs: [],
@@ -119,26 +120,26 @@
   function statusBadge(s) {
     const k = String(s || "");
     const map = {
-      COMPLETED: ["badge-green", "Completed · সম্পন্ন"],
-      PAID: ["badge-green", "Paid · পরিশোধিত"],
-      APPROVED: ["badge-green", "Approved · অনুমোদিত"],
+      COMPLETED: ["badge-green", "Completed"],
+      PAID: ["badge-green", "Paid"],
+      APPROVED: ["badge-green", "Approved"],
       QUOTE_APPROVED: ["badge-green", "Quote Approved"],
-      REPAIR_COMPLETED: ["badge-steel", "Repair Completed · মেরামত শেষ"],
+      REPAIR_COMPLETED: ["badge-steel", "Repair Completed"],
       AWAITING_CUSTOMER_APPROVAL: ["badge-copper", "Awaiting Customer Approval"],
       PENDING_CUSTOMER: ["badge-copper", "Pending Customer Consent"],
       CLARIFICATION_REQUESTED: ["badge-amber", "Clarification Requested"],
       QUOTE_PENDING: ["badge-copper", "Quote Pending"],
       SECOND_VISIT_APPROVAL_PENDING: ["badge-copper", "2nd Visit Pending Approval"],
       SECOND_VISIT_SCHEDULED: ["badge-steel", "2nd Visit Scheduled"],
-      PAYMENT_PENDING: ["badge-amber", "Payment Pending · বিল বাকি"],
+      PAYMENT_PENDING: ["badge-amber", "Payment Pending"],
       PAYMENT_VERIFICATION_PENDING: ["badge-amber", "Verifying Payment"],
-      REPAIR_IN_PROGRESS: ["badge-steel", "Repair In Progress · কাজ চলছে"],
-      INSPECTION_IN_PROGRESS: ["badge-steel", "Inspection · পরীক্ষা চলছে"],
+      REPAIR_IN_PROGRESS: ["badge-steel", "Repair In Progress"],
+      INSPECTION_IN_PROGRESS: ["badge-steel", "Inspection"],
       WAITING_FOR_PARTS: ["badge-amber", "Waiting for Parts"],
-      ARRIVED: ["badge-steel", "Arrived · পৌঁছেছেন"],
-      ACCEPTED: ["badge-steel", "Accepted · গৃহীত"],
+      ARRIVED: ["badge-steel", "Arrived"],
+      ACCEPTED: ["badge-steel", "Accepted"],
       CLOSED_WITHOUT_REPAIR: ["badge", "Closed Without Repair"],
-      REJECTED: ["badge-red", "Rejected · বাতিল"],
+      REJECTED: ["badge-red", "Rejected"],
       CANCELLED: ["badge-red", "Cancelled"],
     };
     const [cls, lbl] = map[k] || ["badge", k.replace(/_/g, " ")];
@@ -181,7 +182,17 @@
     const btn = document.getElementById("wsOnlineToggleBtn");
     const online = Boolean(state.shop.is_online);
     btn.className = online ? "btn btn-success btn-sm" : "btn btn-secondary btn-sm";
-    btn.innerHTML = `<span class="live-dot ${online ? "" : "offline"}"></span><span>${online ? "Online · অনলাইন" : "Offline · অফলাইন (Tap to go online)"}</span>`;
+    btn.innerHTML = `<span class="live-dot ${online ? "" : "offline"}"></span><span>${online ? "Shop Open" : "Shop Closed"}</span>`;
+    const modeBtn = document.getElementById("wsModeToggleBtn");
+    if (modeBtn) {
+      modeBtn.textContent = state.simpleMode ? "Full Details" : "Simple 3-Button Mode";
+      modeBtn.onclick = () => {
+        state.simpleMode = !state.simpleMode;
+        localStorage.setItem("mech_ws_mode", state.simpleMode ? "simple" : "advanced");
+        renderHeader();
+        renderMain();
+      };
+    }
   }
 
   function renderSidebar() {
@@ -213,9 +224,179 @@
     });
   }
 
+  function renderSimpleMode(main) {
+    const sh = state.shop;
+    const incoming = state.nearbyRequests || [];
+    const active = getActiveJobs();
+    const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
+
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <span class="badge badge-copper" style="margin-bottom:6px;">${isBn ? "সহজ ৩-বাটন ওয়ার্কশপ মোড" : "SIMPLE 3-BUTTON WORKSHOP MODE"}</span>
+          <h1 class="portal-page-title">${esc(sh.shop_name)}</h1>
+          <p class="portal-page-sub">${isBn ? "নতুন কাজ গ্রহণ করুন, মোট বিল পাঠান, এবং ওটিপি দিয়ে কাজ শেষ করুন — মাত্র ৩টি বাটনে।" : "Accept jobs, send one final bill amount, and verify 4-digit OTP to finish & confirm paid."}</p>
+        </div>
+      </div>
+
+      ${!sh.is_online ? `
+        <div class="alert alert-amber" style="margin-bottom:18px;">
+          ${isBn ? "আপনার দোকান বর্তমানে বন্ধ আছে। নতুন কাজ পেতে উপরের সবুজ বাটনে ক্লিক করে দোকান চালু করুন।" : "Your shop is currently Offline. Click Shop Closed at the top to start receiving customer bookings."}
+        </div>
+      ` : ""}
+
+      <h2 style="font-size:18px;margin:0 0 12px;">${isBn ? `১. নতুন কাজের অনুরোধ (${incoming.length})` : `1. New Incoming Requests (${incoming.length})`}</h2>
+      ${incoming.length === 0
+        ? `<div class="card" style="margin-bottom:24px;"><p class="card-sub">${isBn ? "এই মুহূর্তে কোনো নতুন কাজের অনুরোধ নেই।" : "No pending requests right now. New customer requests will appear here automatically."}</p></div>`
+        : incoming.map((r) => `
+          <div class="ws-simple-card ${r.direct_request ? "direct-req" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <strong class="mono" style="font-size:18px;">${esc(r.booking_code)}</strong>
+                ${r.direct_request ? `<span class="badge badge-copper" style="margin-left:8px;">${isBn ? "গ্রাহক আপনার ওয়ার্কশপ বেছে নিয়েছেন" : "Customer Chose Your Workshop"}</span>` : ""}
+              </div>
+              <span class="mono" style="font-weight:700;color:var(--mech-copper);">${bdt(r.approved_total)}</span>
+            </div>
+            <div style="font-size:15px;font-weight:600;margin-bottom:4px;">${esc(r.vehicle_type.toUpperCase())} ${esc(r.vehicle_model || "")} — ${esc(r.issue_category)}</div>
+            <div style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:16px;">${esc(r.zone_label || r.zone)} · ${esc(r.address_text)}</div>
+            <div style="display:grid;grid-template-columns:1fr auto;gap:10px;">
+              <button type="button" class="btn btn-whatsapp btn-3d ws-giant-btn ws-simple-accept" data-code="${esc(r.booking_code)}">${isBn ? "কাজ গ্রহণ করুন" : "Accept Job"}</button>
+              <button type="button" class="btn btn-secondary ws-giant-btn ws-simple-decline" data-code="${esc(r.booking_code)}" style="padding:0 18px;">${isBn ? "ব্যস্ত আছি" : "Decline"}</button>
+            </div>
+          </div>
+        `).join("")
+      }
+
+      <h2 style="font-size:18px;margin:24px 0 12px;">${isBn ? `২. আপনার চলমান কাজ (${active.length})` : `2. Your Active Jobs (${active.length})`}</h2>
+      ${active.length === 0
+        ? `<div class="card"><p class="card-sub">${isBn ? "কোনো চলমান কাজ নেই।" : "No active jobs right now."}</p></div>`
+        : active.map((b) => {
+          const digits = String(b.customer_phone || "").replace(/\D/g, "");
+          const waNum = digits.startsWith("01") && digits.length === 11 ? "88" + digits : digits;
+          const waHref = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent(`Assalamu Alaikum ${b.customer_name}! ${sh.shop_name} regarding MECH booking ${b.booking_code}.`)}` : "";
+          return `
+            <div class="ws-simple-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <strong class="mono" style="font-size:18px;">${esc(b.booking_code)}</strong>
+                  ${statusBadge(b.status)}
+                </div>
+                <strong class="mono" style="font-size:18px;color:var(--mech-copper);">${bdt(b.approved_total)}</strong>
+              </div>
+              <div style="font-size:15px;font-weight:600;">${esc(b.customer_name)} · ${esc(b.vehicle_model || b.vehicle_type.toUpperCase())}</div>
+              <div style="font-size:13.5px;color:var(--ink-secondary);margin:4px 0 12px;">${esc(b.issue_category)} · ${esc(b.address_text)}</div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+                <a href="tel:${esc(b.customer_phone)}" class="btn btn-charcoal btn-sm">${isBn ? "কল করুন" : "Call"}: ${esc(b.customer_phone)}</a>
+                ${waHref ? `<a href="${esc(waHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">${isBn ? "হোয়াটসঅ্যাপ" : "WhatsApp Customer"}</a>` : ""}
+              </div>
+
+              <!-- Button 2: Send Final Bill (1 Number Box!) -->
+              <div class="ws-simple-step-box">
+                <div style="font-weight:700;font-size:14px;margin-bottom:8px;">${isBn ? "ধাপ ২: কাজের মোট বিল পাঠান (৳)" : "Step 2: Send Final Bill Amount (৳)"}</div>
+                <div style="display:grid;grid-template-columns:140px 1fr auto;gap:8px;align-items:center;">
+                  <input type="number" min="50" class="ws-qbill-amt mono" data-code="${esc(b.booking_code)}" placeholder="৳ Total" value="${b.approved_total || ""}" />
+                  <input type="text" class="ws-qbill-note" data-code="${esc(b.booking_code)}" placeholder="${isBn ? "সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Short work note (optional)"}" />
+                  <button type="button" class="btn btn-primary btn-3d ws-qbill-btn" data-code="${esc(b.booking_code)}">${isBn ? "বিল পাঠান" : "Send Bill"}</button>
+                </div>
+              </div>
+
+              <!-- Button 3: Finish & Confirm Paid in 1 Step (4-Digit OTP + Cash/bKash) -->
+              <div class="ws-simple-step-box" style="background:var(--teal-soft);border-color:rgba(22,163,74,0.28);">
+                <div style="font-weight:700;font-size:14px;color:var(--teal);margin-bottom:8px;">${isBn ? "ধাপ ৩: গ্রাহকের ৪ সংখ্যার ওটিপি দিয়ে কাজ ও পেমেন্ট সম্পন্ন করুন" : "Step 3: Enter Customer's 4-Digit OTP to Finish & Confirm Paid"}</div>
+                <div style="display:grid;grid-template-columns:130px 150px 1fr;gap:8px;align-items:center;">
+                  <input type="text" maxlength="4" class="ws-qfin-otp mono" data-code="${esc(b.booking_code)}" placeholder="4-Digit OTP" />
+                  <select class="ws-qfin-pm" data-code="${esc(b.booking_code)}">
+                    <option value="Cash">Cash</option>
+                    <option value="bKash_Manual">bKash</option>
+                    <option value="Nagad_Manual">Nagad</option>
+                  </select>
+                  <button type="button" class="btn btn-whatsapp btn-3d ws-giant-btn ws-qfin-btn" data-code="${esc(b.booking_code)}">${isBn ? "কাজ শেষ ও পেমেন্ট নিশ্চিত করুন" : "Finish & Confirm Paid"}</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("")
+      }
+    `;
+
+    main.querySelectorAll(".ws-simple-accept").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await api(`/api/workshop/bookings/${encodeURIComponent(btn.dataset.code)}/accept`, { method: "POST", body: JSON.stringify({}) });
+          showToast(`Accepted ${btn.dataset.code}!`);
+          await loadWorkshopData();
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-simple-decline").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await api(`/api/workshop/bookings/${encodeURIComponent(btn.dataset.code)}/decline`, { method: "POST", body: "{}" });
+          showToast(`Declined ${btn.dataset.code}.`);
+          await loadWorkshopData();
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-qbill-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.code;
+        const amt = Number(main.querySelector(`.ws-qbill-amt[data-code="${code}"]`)?.value || 0);
+        const note = main.querySelector(`.ws-qbill-note[data-code="${code}"]`)?.value.trim() || "";
+        if (!amt || amt <= 0) return showToast("Enter a valid total bill amount in BDT.");
+        btn.disabled = true;
+        try {
+          await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-bill`, {
+            method: "POST",
+            body: JSON.stringify({ total_amount: amt, note }),
+          });
+          showToast(`Bill ৳${amt} sent to customer for approval!`);
+          await loadWorkshopData();
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-qfin-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.dataset.code;
+        const otp = normalizeOtpClient(main.querySelector(`.ws-qfin-otp[data-code="${code}"]`)?.value || "");
+        const pm = main.querySelector(`.ws-qfin-pm[data-code="${code}"]`)?.value || "Cash";
+        if (!/^\d{4}$/.test(otp)) return showToast("Ask the customer for their 4-digit OTP first.");
+        btn.disabled = true;
+        try {
+          await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-finish`, {
+            method: "POST",
+            body: JSON.stringify({ otp_code: otp, payment_method: pm }),
+          });
+          showToast(`Job ${code} completed & marked PAID!`);
+          await loadWorkshopData();
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      };
+    });
+  }
+
   function renderMain() {
     const main = document.getElementById("wsMain");
     if (!main || !state.shop) return;
+    if (state.simpleMode) {
+      return renderSimpleMode(main);
+    }
 
     switch (state.activeTab) {
       case "dashboard":
