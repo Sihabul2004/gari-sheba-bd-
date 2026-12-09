@@ -591,11 +591,26 @@ def booking_required_capabilities(conn, booking_row):
     return req
 
 
+def shop_supports_service_mode(shop_row, service_mode):
+    mode = str(service_mode or "").strip().lower()
+    if mode == "roadside":
+        return bool(shop_row["supports_sos"]) if "supports_sos" in shop_row.keys() else True
+    if mode == "home":
+        return bool(shop_row["supports_home"]) if "supports_home" in shop_row.keys() else True
+    if mode == "in_workshop":
+        return bool(shop_row["supports_in_workshop"]) if "supports_in_workshop" in shop_row.keys() else True
+    return True
+
+
 def shop_meets_booking_capabilities(conn, shop_row, booking_row):
     if booking_row["vehicle_type"] == "car" and not shop_row["supports_car"]:
         return False, "Workshop does not service Cars."
     if booking_row["vehicle_type"] == "bike" and not shop_row["supports_bike"]:
         return False, "Workshop does not service Motorcycles."
+    b_mode = booking_row["service_mode"]
+    if not shop_supports_service_mode(shop_row, b_mode):
+        mode_lbl = {"roadside": "SOS Roadside", "home": "In-Home", "in_workshop": "In-Workshop"}.get(b_mode, b_mode)
+        return False, f"This workshop is not registered for {mode_lbl} service."
     shop_caps = set(parse_shop_capabilities(shop_row))
     req_caps = booking_required_capabilities(conn, booking_row)
     missing = req_caps - shop_caps
@@ -1312,6 +1327,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return self.send_json(payload)
 
         if path == "/api/workshops/discover":
+            q_mode = (qs.get("service_mode", [""])[0]).strip().lower()
             q_zone = (qs.get("zone", [""])[0]).strip().lower()
             q_veh = (qs.get("vehicle", [""])[0]).strip().lower()
             q_cap = (qs.get("capability", [""])[0]).strip().lower()
@@ -1324,7 +1340,6 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "SELECT * FROM partner_shops WHERE is_suspended = 0 AND commission_paused = 0 ORDER BY is_online DESC, id ASC"
                     ).fetchall()
                     visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
-                    # Bulk stats query (zero N+1 queries)
                     stats_map = {}
                     for r in conn.execute(
                         """
@@ -1345,19 +1360,20 @@ class AppHandler(SimpleHTTPRequestHandler):
                     reviews_map = {}
                     for rv in conn.execute(
                         """
-                        SELECT assigned_shop_id, customer_name, rating_score, rating_comment, issue_category, rated_at
+                        SELECT assigned_shop_id, customer_name, rating_score, rating_comment, issue_category, service_mode, rated_at
                         FROM bookings
                         WHERE assigned_shop_id IS NOT NULL AND rating_score IS NOT NULL AND is_review_public = 1
                         ORDER BY id DESC
                         """
                     ).fetchall():
                         lst = reviews_map.setdefault(rv["assigned_shop_id"], [])
-                        if len(lst) < 3:
+                        if len(lst) < 15:
                             lst.append({
                                 "customer_name": rv["customer_name"],
                                 "rating_score": int(rv["rating_score"]),
-                                "rating_comment": rv["rating_comment"] or "Reliable independent workshop service.",
+                                "rating_comment": rv["rating_comment"] or "Verified completed service.",
                                 "issue_category": rv["issue_category"] or "",
+                                "service_mode": rv["service_mode"] or "",
                                 "rated_at": (rv["rated_at"] or "")[:10],
                             })
 
@@ -1368,7 +1384,6 @@ class AppHandler(SimpleHTTPRequestHandler):
                         except Exception:
                             caps = list(ALL_WORKSHOP_CAPABILITIES)
                         st = stats_map.get(sh["id"], {"completed_jobs": 0, "review_count": 0, "avg_rating": 0.0})
-                        # Phone number & exact street address are strictly hidden until booking is confirmed!
                         items.append({
                             "id": sh["id"],
                             "shop_name": sh["shop_name"],
@@ -1376,6 +1391,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                             "zone_label": ZONE_LABELS.get(sh["zone"], sh["zone"]),
                             "supports_car": bool(sh["supports_car"]),
                             "supports_bike": bool(sh["supports_bike"]),
+                            "supports_sos": bool(sh["supports_sos"]) if sh["supports_sos"] is not None else True,
+                            "supports_home": bool(sh["supports_home"]) if sh["supports_home"] is not None else True,
+                            "supports_in_workshop": bool(sh["supports_in_workshop"]) if sh["supports_in_workshop"] is not None else True,
                             "capabilities": caps,
                             "is_online": bool(sh["is_online"]),
                             "verification_status": sh["verification_status"] or "VERIFIED",
@@ -1394,8 +1412,30 @@ class AppHandler(SimpleHTTPRequestHandler):
                     }
                     _hot_cache_set("workshops_discover_all", base_data)
 
+            alias_map = {
+                "wiring": "battery_electrical", "wire": "battery_electrical", "electrical": "battery_electrical",
+                "battery": "battery_electrical", "light": "battery_electrical", "starter": "battery_electrical",
+                "ওয়্যারিং": "battery_electrical", "ব্যাটারি": "battery_electrical", "ইলেকট্রিক": "battery_electrical",
+                "tire": "tire_puncture", "tyre": "tire_puncture", "puncture": "tire_puncture", "flat": "tire_puncture",
+                "চাকা": "tire_puncture", "পাংচার": "tire_puncture",
+                "brake": "brake_clutch", "clutch": "brake_clutch", "gear": "brake_clutch",
+                "ব্রেক": "brake_clutch", "ক্লাচ": "brake_clutch", "গিয়ার": "brake_clutch",
+                "ac": "ac_cooling", "cooling": "ac_cooling", "gas": "ac_cooling", "এসি": "ac_cooling",
+                "scan": "obd_diagnostics", "obd": "obd_diagnostics", "diagnosis": "obd_diagnostics", "স্ক্যান": "obd_diagnostics",
+                "engine": "engine_overhaul", "overheat": "engine_overhaul", "smoke": "engine_overhaul", "ইঞ্জিন": "engine_overhaul",
+                "oil": "general_repair", "tune": "general_repair", "chain": "general_repair", "servicing": "general_repair", "অয়েল": "general_repair",
+                "tow": "towing_recovery", "towing": "towing_recovery",
+            }
+            matched_caps = {cap_id for kw, cap_id in alias_map.items() if q_text and kw in q_text}
+
             filtered = []
             for w in base_data["workshops"]:
+                if q_mode == "roadside" and not w["supports_sos"]:
+                    continue
+                if q_mode == "home" and not w["supports_home"]:
+                    continue
+                if q_mode == "in_workshop" and not w["supports_in_workshop"]:
+                    continue
                 if q_zone and q_zone != "all" and w["zone"] != q_zone:
                     continue
                 if q_veh == "car" and not w["supports_car"]:
@@ -1406,37 +1446,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                     continue
                 if q_text:
                     hay = f"{w['shop_name']} {w['zone_label']} {w['bio']} {' '.join(w['capabilities'])}".lower()
-                    # Map common user search words (wiring, battery, ac, tire, brake, engine) to capabilities
-                    alias_map = {
-                        "wiring": "battery_electrical",
-                        "electrical": "battery_electrical",
-                        "battery": "battery_electrical",
-                        "light": "battery_electrical",
-                        "starter": "battery_electrical",
-                        "tire": "tire_puncture",
-                        "tyre": "tire_puncture",
-                        "puncture": "tire_puncture",
-                        "flat": "tire_puncture",
-                        "brake": "brake_clutch",
-                        "clutch": "brake_clutch",
-                        "gear": "brake_clutch",
-                        "ac": "ac_cooling",
-                        "cooling": "ac_cooling",
-                        "gas": "ac_cooling",
-                        "scan": "obd_diagnostics",
-                        "obd": "obd_diagnostics",
-                        "check": "obd_diagnostics",
-                        "engine": "engine_overhaul",
-                        "overheat": "engine_overhaul",
-                        "smoke": "engine_overhaul",
-                        "tow": "towing_recovery",
-                    }
-                    matched_cap = None
-                    for kw, cap_id in alias_map.items():
-                        if kw in q_text:
-                            matched_cap = cap_id
-                            break
-                    if q_text not in hay and not (matched_cap and matched_cap in w["capabilities"]):
+                    name_or_bio_hit = q_text in hay
+                    cap_hit = bool(matched_caps and (matched_caps & set(w["capabilities"])))
+                    if not name_or_bio_hit and not cap_hit:
                         continue
                 filtered.append(w)
 
@@ -2385,6 +2397,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                     ).fetchone()
                     if not chosen_shop:
                         return self.send_json({"error": "Selected workshop is currently unavailable. Please choose another workshop."}, HTTPStatus.BAD_REQUEST)
+                    if not shop_supports_service_mode(chosen_shop, service_mode):
+                        mode_lbl = {"roadside": "SOS Roadside", "home": "In-Home", "in_workshop": "In-Workshop"}.get(service_mode, service_mode)
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} does not offer {mode_lbl} service. Please select a supported service mode or choose another workshop."}, HTTPStatus.BAD_REQUEST)
 
                 if sess and sess.get("role") == "customer" and sess.get("user_id"):
                     uid = sess["user_id"]
@@ -4338,9 +4353,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                     cur = conn.execute(
                         """
                         INSERT INTO partner_shops
-                        (shop_name, owner_name, phone, zone, address, supports_car, supports_bike, capabilities_json,
+                        (shop_name, owner_name, phone, zone, address, supports_car, supports_bike,
+                         supports_sos, supports_home, supports_in_workshop, capabilities_json,
                          is_available, is_online, is_suspended, verification_status, payout_account, lat, lng, username, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 'UNVERIFIED', ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 'UNVERIFIED', ?, ?, ?, ?, ?)
                         """,
                         (
                             shop_name,
@@ -4350,6 +4366,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                             address,
                             1 if data.get("supports_car", True) else 0,
                             1 if data.get("supports_bike", True) else 0,
+                            1 if data.get("supports_sos", True) else 0,
+                            1 if data.get("supports_home", True) else 0,
+                            1 if data.get("supports_in_workshop", True) else 0,
                             json.dumps(caps),
                             str(data.get("payout_account", "bKash / Bank")).strip()[:80],
                             lat,
@@ -4363,6 +4382,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "INSERT INTO users (name, phone, username, password_hash, role, shop_id, membership_plan, created_at) VALUES (?, ?, ?, ?, 'workshop', ?, 'free', ?)",
                         (owner_name, norm_phone, username, hash_password(password), sid, t),
                     )
+                    _hot_cache_clear()
                     log_audit(conn, s.get("user_id"), "admin", s["username"], "SHOP_CREATED", "partner_shop", sid, f"{shop_name} (UNVERIFIED)")
                     return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (sid,)).fetchone())}, HTTPStatus.CREATED)
 
@@ -5094,6 +5114,13 @@ class AppHandler(SimpleHTTPRequestHandler):
                     conn.execute("UPDATE partner_shops SET supports_car = ? WHERE id = ?", (1 if data["supports_car"] else 0, sid))
                 if "supports_bike" in data:
                     conn.execute("UPDATE partner_shops SET supports_bike = ? WHERE id = ?", (1 if data["supports_bike"] else 0, sid))
+                if "supports_sos" in data:
+                    conn.execute("UPDATE partner_shops SET supports_sos = ? WHERE id = ?", (1 if data["supports_sos"] else 0, sid))
+                if "supports_home" in data:
+                    conn.execute("UPDATE partner_shops SET supports_home = ? WHERE id = ?", (1 if data["supports_home"] else 0, sid))
+                if "supports_in_workshop" in data:
+                    conn.execute("UPDATE partner_shops SET supports_in_workshop = ? WHERE id = ?", (1 if data["supports_in_workshop"] else 0, sid))
+                _hot_cache_clear()
                 if "zone" in data and str(data["zone"]).lower() in VALID_ZONES:
                     zn = str(data["zone"]).lower()
                     z_lat, z_lng = ZONE_COORDS[zn]

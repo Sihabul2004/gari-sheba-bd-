@@ -558,6 +558,12 @@
             <div class="field"><label>Initial password (min 8 chars)</label><input type="password" name="password" minlength="8" required placeholder="Strong password (8+ chars)" /></div>
           </div>
           <div class="field"><label>Full workshop address</label><input type="text" name="address" required placeholder="Street, block & road" /></div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;background:var(--surface-muted);border-radius:8px;">
+            <strong style="font-size:12.5px;color:var(--ink-secondary);">Service Categories Offered:</strong>
+            <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" name="supports_sos" checked /> SOS Roadside</label>
+            <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" name="supports_home" checked /> In-Home Service</label>
+            <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" name="supports_in_workshop" checked /> In-Workshop Bay</label>
+          </div>
           <button type="submit" class="btn btn-primary">Create workshop account</button>
         </form>
       </div>
@@ -599,7 +605,19 @@
               </div>
 
               <div style="margin-bottom:12px;">
-                <div class="field-label">Declared repair capabilities (used for request filtering):</div>
+                <div class="field-label">Service Categories Offered (Foodpanda Marketplace Filter):</div>
+                <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--sos-soft);color:var(--sos);padding:5px 10px;border-radius:6px;font-weight:600;">
+                    <input type="checkbox" name="supports_sos" ${sh.supports_sos !== 0 && sh.supports_sos !== false ? "checked" : ""} /> SOS Roadside
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--mech-copper-soft);color:var(--mech-copper);padding:5px 10px;border-radius:6px;font-weight:600;">
+                    <input type="checkbox" name="supports_home" ${sh.supports_home !== 0 && sh.supports_home !== false ? "checked" : ""} /> In-Home Service
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--teal-soft);color:var(--teal);padding:5px 10px;border-radius:6px;font-weight:600;">
+                    <input type="checkbox" name="supports_in_workshop" ${sh.supports_in_workshop !== 0 && sh.supports_in_workshop !== false ? "checked" : ""} /> In-Workshop Bay
+                  </label>
+                </div>
+                <div class="field-label">Declared repair capabilities (used for problem search &amp; filtering):</div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;">
                   ${caps.map((c) => `
                     <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--surface-muted);padding:4px 10px;border-radius:6px;">
@@ -631,6 +649,9 @@
             username: f.elements.username.value.trim(),
             password: f.elements.password.value.trim(),
             address: f.elements.address.value.trim(),
+            supports_sos: f.elements.supports_sos.checked,
+            supports_home: f.elements.supports_home.checked,
+            supports_in_workshop: f.elements.supports_in_workshop.checked,
           }),
         });
         await loadAllAdminData();
@@ -654,6 +675,9 @@
               zone: f.elements.zone.value,
               supports_car: f.elements.supports_car.checked,
               supports_bike: f.elements.supports_bike.checked,
+              supports_sos: f.elements.supports_sos.checked,
+              supports_home: f.elements.supports_home.checked,
+              supports_in_workshop: f.elements.supports_in_workshop.checked,
               is_suspended: f.elements.is_suspended.checked,
               capabilities: chosenCaps,
             }),

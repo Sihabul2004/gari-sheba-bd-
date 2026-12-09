@@ -688,6 +688,9 @@ def init_db():
                 address TEXT NOT NULL,
                 supports_car INTEGER NOT NULL DEFAULT 1,
                 supports_bike INTEGER NOT NULL DEFAULT 1,
+                supports_sos INTEGER NOT NULL DEFAULT 1,
+                supports_home INTEGER NOT NULL DEFAULT 1,
+                supports_in_workshop INTEGER NOT NULL DEFAULT 1,
                 capabilities_json TEXT DEFAULT '["general_repair","battery_electrical","tire_puncture","brake_clutch","ac_cooling","obd_diagnostics"]',
                 is_available INTEGER NOT NULL DEFAULT 1,
                 is_online INTEGER NOT NULL DEFAULT 0,
@@ -1131,6 +1134,9 @@ def init_db():
             ("commission_paused", "INTEGER NOT NULL DEFAULT 0"),
             ("bio", "TEXT DEFAULT ''"),
             ("avg_eta_mins", "INTEGER NOT NULL DEFAULT 35"),
+            ("supports_sos", "INTEGER NOT NULL DEFAULT 1"),
+            ("supports_home", "INTEGER NOT NULL DEFAULT 1"),
+            ("supports_in_workshop", "INTEGER NOT NULL DEFAULT 1"),
         ])
         ensure_columns(conn, "service_catalog", [
             ("image_path", "TEXT DEFAULT ''"),
@@ -1283,20 +1289,21 @@ def init_db():
             all_caps = json.dumps(ALL_WORKSHOP_CAPABILITIES)
             bike_caps = json.dumps(["general_repair", "battery_electrical", "tire_puncture", "brake_clutch"])
             shop_seeds = [
-                ("AutoTrust Service Point", "Mahmudul Hasan", "01712340911", "bashundhara", "Block F, Bashundhara R/A", 1, 1, all_caps, "VERIFIED", 23.8191, 90.4368, "shop1"),
-                ("300ft Rapid Moto & Car Rescue", "Kamrul Islam", "01819552210", "300ft", "300 Feet Purbachal Express Corridor", 1, 1, all_caps, "VERIFIED", 23.8286, 90.4570, "shop2"),
-                ("Madani 100ft Auto Care", "Ruhul Amin", "01911883322", "100ft", "100 Feet Madani Avenue, Vatara", 1, 1, bike_caps, "VERIFIED", 23.7984, 90.4426, "shop3"),
-                ("Dhanmondi Prime Garage", "Tariqul Alam", "01677990011", "dhanmondi", "Road 27, Dhanmondi", 1, 1, all_caps, "VERIFIED", 23.7461, 90.3742, "shop4"),
+                ("AutoTrust Service Point", "Mahmudul Hasan", "01712340911", "bashundhara", "Block F, Bashundhara R/A", 1, 1, 1, 1, 1, all_caps, "VERIFIED", 23.8191, 90.4368, "shop1"),
+                ("300ft Rapid Moto & Car Rescue", "Kamrul Islam", "01819552210", "300ft", "300 Feet Purbachal Express Corridor", 1, 1, 1, 1, 0, all_caps, "VERIFIED", 23.8286, 90.4570, "shop2"),
+                ("Madani 100ft Auto Care", "Ruhul Amin", "01911883322", "100ft", "100 Feet Madani Avenue, Vatara", 1, 1, 0, 1, 1, bike_caps, "VERIFIED", 23.7984, 90.4426, "shop3"),
+                ("Dhanmondi Prime Garage", "Tariqul Alam", "01677990011", "dhanmondi", "Road 27, Dhanmondi", 1, 1, 0, 0, 1, all_caps, "VERIFIED", 23.7461, 90.3742, "shop4"),
             ]
-            for sname, oname, ph, zn, addr, scar, sbike, caps, vstat, lt, lg, uname in shop_seeds:
+            for sname, oname, ph, zn, addr, scar, sbike, ssos, shome, sws, caps, vstat, lt, lg, uname in shop_seeds:
                 cur = conn.execute(
                     """
                     INSERT INTO partner_shops
-                    (shop_name, owner_name, phone, zone, address, supports_car, supports_bike, capabilities_json,
+                    (shop_name, owner_name, phone, zone, address, supports_car, supports_bike,
+                     supports_sos, supports_home, supports_in_workshop, capabilities_json,
                      is_available, is_online, is_suspended, verification_status, payout_account, lat, lng, username, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, 'bKash / Bank', ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, 'bKash / Bank', ?, ?, ?, ?)
                     """,
-                    (sname, oname, ph, zn, addr, scar, sbike, caps, vstat, lt, lg, uname, t),
+                    (sname, oname, ph, zn, addr, scar, sbike, ssos, shome, sws, caps, vstat, lt, lg, uname, t),
                 )
                 sid = cur.lastrowid
                 conn.execute(

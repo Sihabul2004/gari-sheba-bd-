@@ -54,6 +54,7 @@
     reviewsData: { reviews: [], total_reviews: 0, average_rating: 0 },
     publicVehFilter: "all",
     discoveredWorkshops: [],
+    wsFilterMode: "all",
     wsFilterZone: "all",
     wsFilterVehicle: "all",
     wsFilterCap: "all",
@@ -508,6 +509,7 @@
     const grid = document.getElementById("workshopDiscoveryGrid");
     if (!grid) return;
     const params = new URLSearchParams();
+    if (state.wsFilterMode && state.wsFilterMode !== "all") params.set("service_mode", state.wsFilterMode);
     if (state.wsFilterZone && state.wsFilterZone !== "all") params.set("zone", state.wsFilterZone);
     if (state.wsFilterVehicle && state.wsFilterVehicle !== "all") params.set("vehicle", state.wsFilterVehicle);
     if (state.wsFilterCap && state.wsFilterCap !== "all") params.set("capability", state.wsFilterCap);
@@ -548,6 +550,7 @@
         </div>
       `;
       document.getElementById("wsResetFiltersBtn")?.addEventListener("click", () => {
+        state.wsFilterMode = "all";
         state.wsFilterZone = "all";
         state.wsFilterVehicle = "all";
         state.wsFilterCap = "all";
@@ -557,6 +560,7 @@
         if (zEl) zEl.value = "all";
         if (vEl) vEl.value = "all";
         if (sEl) sEl.value = "";
+        document.querySelectorAll(".fp-mode-tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === "all"));
         document.querySelectorAll(".spec-chip").forEach((c) => c.classList.toggle("active", c.dataset.cap === "all"));
         loadWorkshopDiscovery();
       });
@@ -566,7 +570,7 @@
 
     grid.innerHTML = list.map((w) => {
       const ratingStr = w.review_count > 0
-        ? `★ ${isBn ? toBn(w.avg_rating) : w.avg_rating}`
+        ? `★ ${isBn ? toBn(w.avg_rating) : w.avg_rating} (${isBn ? toBn(w.review_count) : w.review_count})`
         : (isBn ? "নতুন" : "New");
       const jobsStr = isBn ? `${toBn(w.completed_jobs)} কাজ` : `${w.completed_jobs} jobs`;
       const etaStr = isBn ? `~${toBn(w.avg_eta_mins)} মি.` : `~${w.avg_eta_mins}m`;
@@ -577,6 +581,11 @@
         w.supports_car ? (isBn ? "গাড়ি" : "Car") : "",
         w.supports_bike ? (isBn ? "বাইক" : "Bike") : "",
       ].filter(Boolean).join(" & ");
+      const modeTagsHtml = [
+        w.supports_home ? `<span class="ws-mode-tag home">${isBn ? "হোম সার্ভিস" : "In-Home"}</span>` : "",
+        w.supports_sos ? `<span class="ws-mode-tag sos">${isBn ? "জরুরি এসওএস" : "SOS"}</span>` : "",
+        w.supports_in_workshop ? `<span class="ws-mode-tag bay">${isBn ? "ওয়ার্কশপ" : "In-Workshop"}</span>` : "",
+      ].filter(Boolean).join("");
       const capHtml = (w.capabilities || []).slice(0, 4).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("");
 
       return `
@@ -595,17 +604,18 @@
           </div>
           <div class="ws-card-body">
             <div>
+              <div class="ws-mode-tags">${modeTagsHtml}</div>
               <div class="ws-triad">
-                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং" : "Rating"}</div></div>
+                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং ও রিভিউ" : "Rating"}</div></div>
                 <div><div class="ws-triad-val">${jobsStr}</div><div class="ws-triad-lbl">${isBn ? "সম্পন্ন" : "Completed"}</div></div>
                 <div><div class="ws-triad-val">${etaStr}</div><div class="ws-triad-lbl">${isBn ? "পৌঁছানো" : "Est. ETA"}</div></div>
               </div>
               <div class="ws-cap-pills">${capHtml}</div>
             </div>
             <div class="ws-card-actions">
-              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "বিস্তারিত" : "Details"}</button>
+              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "রিভিউ ও তথ্য" : "Reviews & Info"}</button>
               <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow ws-quick-book-btn" data-wid="${w.id}">
-                <span>${isBn ? "এই ওয়ার্কশপ বুক করুন" : "Book Workshop"}</span>
+                <span>${isBn ? "বুক করুন" : "Book Workshop"}</span>
                 <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
@@ -697,6 +707,19 @@
 
     if (workshop && workshop.zone) {
       document.getElementById("qbZone").value = workshop.zone;
+    }
+    // Restrict Service Mode dropdown strictly to categories this workshop supports!
+    const modeSel = document.getElementById("qbMode");
+    if (modeSel) {
+      const modeDefs = [
+        { val: "home", label: "In-Home / Parking", ok: !workshop || workshop.supports_home !== false },
+        { val: "roadside", label: "SOS Roadside", ok: !workshop || workshop.supports_sos !== false },
+        { val: "in_workshop", label: "In-Workshop Bay (৳0 visit fee)", ok: !workshop || workshop.supports_in_workshop !== false },
+      ].filter((m) => m.ok);
+      modeSel.innerHTML = modeDefs.map((m) => `<option value="${m.val}">${m.label}</option>`).join("");
+      if (state.wsFilterMode && state.wsFilterMode !== "all" && modeDefs.some((m) => m.val === state.wsFilterMode)) {
+        modeSel.value = state.wsFilterMode;
+      }
     }
     if (state.wsFilterCap && state.wsFilterCap !== "all") {
       const issEl = document.getElementById("qbIssue");
@@ -3028,6 +3051,13 @@
 
     // Foodpanda Workshop Discovery & 3-Tap Quick-Book Controls
     let wsSearchTimer = null;
+    document.querySelectorAll(".fp-mode-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.wsFilterMode = tab.dataset.mode || "all";
+        document.querySelectorAll(".fp-mode-tab").forEach((t) => t.classList.toggle("active", t === tab));
+        loadWorkshopDiscovery();
+      });
+    });
     document.getElementById("wsZoneFilter")?.addEventListener("change", (e) => {
       state.wsFilterZone = e.target.value;
       loadWorkshopDiscovery();

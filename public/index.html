@@ -208,7 +208,27 @@
           <span class="badge badge-steel" id="wsDiscoverCountBadge">Loading workshops...</span>
         </div>
 
-        <!-- Location + Vehicle + Problem Search Bar -->
+        <!-- Step 1: Big Foodpanda-Style Service Category Tabs (In-Home | SOS Roadside | In-Workshop) -->
+        <div class="fp-mode-tabs" id="wsModeTabs" role="tablist" aria-label="Choose service category">
+          <button type="button" class="fp-mode-tab active" data-mode="all">
+            <span class="fp-mode-tab-title">All Categories</span>
+            <span class="fp-mode-tab-sub">Every registered workshop</span>
+          </button>
+          <button type="button" class="fp-mode-tab" data-mode="home">
+            <span class="fp-mode-tab-title">In-Home Service</span>
+            <span class="fp-mode-tab-sub">Mechanic comes to your parking</span>
+          </button>
+          <button type="button" class="fp-mode-tab fp-mode-sos" data-mode="roadside">
+            <span class="fp-mode-tab-title">SOS Roadside</span>
+            <span class="fp-mode-tab-sub">Emergency breakdown rescue</span>
+          </button>
+          <button type="button" class="fp-mode-tab fp-mode-bay" data-mode="in_workshop">
+            <span class="fp-mode-tab-title">In-Workshop Bay</span>
+            <span class="fp-mode-tab-sub">Drop in at garage · ৳0 visit fee</span>
+          </button>
+        </div>
+
+        <!-- Step 2: Location + Vehicle + Problem OR Workshop Name Search Bar -->
         <div class="fp-discovery-bar">
           <div class="fp-field">
             <label for="wsZoneFilter">Dhaka Area</label>
@@ -229,10 +249,10 @@
             </select>
           </div>
           <div class="fp-field fp-field-grow">
-            <label for="wsProblemSearch">Search problem or workshop</label>
+            <label for="wsProblemSearch">Search problem (e.g. wiring) OR workshop name</label>
             <div class="service-search-wrap" style="max-width:none;min-width:0;width:100%;">
               <svg class="icon service-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-              <input type="search" id="wsProblemSearch" class="service-search-input" placeholder="e.g. wiring, battery, AC, brake, puncture..." autocomplete="off" />
+              <input type="search" id="wsProblemSearch" class="service-search-input" placeholder="Search problem (wiring, AC, battery) or workshop name..." autocomplete="off" />
             </div>
           </div>
         </div>
