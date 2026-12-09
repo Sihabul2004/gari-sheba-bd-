@@ -1,8 +1,10 @@
 from datetime import datetime
 from db import (
+    DEFAULT_COMMISSION_CONFIG,
     DEFAULT_DIAGNOSIS_CONFIG,
     DEFAULT_MEMBERSHIP_PLANS,
     DEFAULT_VISIT_FEES,
+    VALID_COMMISSION_BASES,
     get_setting,
     log_audit,
     normalize_phone,
@@ -10,6 +12,84 @@ from db import (
     parse_bdt_amount,
     parse_positive_qty,
 )
+
+
+def get_commission_config(conn):
+    """Return platform configurable commission policy (never assumes hardcoded 10%)."""
+    cfg = get_setting(conn, "commission_config", DEFAULT_COMMISSION_CONFIG)
+    if not isinstance(cfg, dict):
+        cfg = dict(DEFAULT_COMMISSION_CONFIG)
+    try:
+        rate = float(cfg.get("default_rate_pct", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        rate = 0.0
+    rate = max(0.0, min(50.0, round(rate, 2)))
+    base = str(cfg.get("calculation_base") or "labor_and_parts").strip().lower()
+    if base not in VALID_COMMISSION_BASES:
+        base = "labor_and_parts"
+    cycle = str(cfg.get("settlement_cycle") or "weekly").strip().lower()
+    if cycle not in ("weekly", "biweekly", "monthly"):
+        cycle = "weekly"
+    return {
+        "default_rate_pct": rate,
+        "calculation_base": base,
+        "settlement_cycle": cycle,
+        "configured": bool(cfg.get("configured", False)),
+    }
+
+
+def resolve_shop_commission_rule(conn, shop_id=None):
+    """Resolve effective (rate_pct, calculation_base) for a workshop at booking creation/acceptance."""
+    cfg = get_commission_config(conn)
+    rate = cfg["default_rate_pct"]
+    base = cfg["calculation_base"]
+    if shop_id:
+        sh = conn.execute(
+            "SELECT commission_rate_override FROM partner_shops WHERE id = ?",
+            (shop_id,),
+        ).fetchone()
+        if sh and sh["commission_rate_override"] is not None:
+            try:
+                rate = max(0.0, min(50.0, round(float(sh["commission_rate_override"]), 2)))
+            except (TypeError, ValueError):
+                pass
+    return rate, base
+
+
+def compute_booking_commission(conn, booking_row, totals=None):
+    """
+    Compute MECH platform commission strictly using the booking's snapshotted rule
+    (or current config if not yet snapshotted) so future rule changes never alter historical financials.
+    Returns (commission_bdt, rate_pct, calc_base).
+    """
+    t_map = totals if totals is not None else compute_booking_approved_totals(booking_row)
+    keys = booking_row.keys() if hasattr(booking_row, "keys") else booking_row
+
+    snap_rate = booking_row["commission_rate_snapshot"] if "commission_rate_snapshot" in keys else None
+    snap_base = booking_row["commission_base_snapshot"] if "commission_base_snapshot" in keys else ""
+
+    if snap_rate is not None and str(snap_base or "").strip() in VALID_COMMISSION_BASES:
+        rate = max(0.0, min(50.0, float(snap_rate)))
+        base = str(snap_base).strip()
+    else:
+        shop_id = booking_row["assigned_shop_id"] if "assigned_shop_id" in keys else None
+        rate, base = resolve_shop_commission_rule(conn, shop_id=shop_id)
+
+    if rate <= 0:
+        return 0, rate, base
+
+    if base == "labor_only":
+        eligible = int(t_map.get("labor_cost", 0) or 0)
+    elif base == "parts_only":
+        eligible = int(t_map.get("parts_cost", 0) or 0)
+    elif base == "labor_and_parts":
+        eligible = int(t_map.get("labor_cost", 0) or 0) + int(t_map.get("parts_cost", 0) or 0)
+    else:
+        eligible = int(t_map.get("total", 0) or 0)
+
+    comm_bdt = max(0, int(round(eligible * (rate / 100.0))))
+    comm_bdt = min(comm_bdt, int(t_map.get("total", 0) or 0))
+    return comm_bdt, rate, base
 
 
 def get_diagnosis_pricing(conn, vehicle_type, service_mode, zone):

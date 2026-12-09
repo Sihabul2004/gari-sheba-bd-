@@ -86,6 +86,15 @@ DEFAULT_VISIT_FEES = {
     "in_workshop": {"car": 0, "bike": 0},
 }
 
+DEFAULT_COMMISSION_CONFIG = {
+    "default_rate_pct": 0.0,
+    "calculation_base": "labor_and_parts",
+    "settlement_cycle": "weekly",
+    "configured": False,
+}
+
+VALID_COMMISSION_BASES = {"labor_only", "parts_only", "labor_and_parts", "gross_total"}
+
 DEFAULT_DIAGNOSIS_CONFIG = {
     "car": {
         "roadside": {"visit_fee": 600, "diagnosis_fee": 300, "included_minutes": 30, "inspection_scope": "Battery/alternator load check, fluid/coolant leak check, starter/ignition & OBD fault scan"},
@@ -614,6 +623,28 @@ def log_audit(conn, actor_user_id, actor_role, actor_name, action, target_type, 
     )
 
 
+def create_notification(conn, user_id=None, role="customer", shop_id=None, booking_code="", category="booking", title="", message=""):
+    """Insert an in-app notification for a customer, workshop, or admin."""
+    if not title and not message:
+        return
+    conn.execute(
+        """
+        INSERT INTO notifications (user_id, role, shop_id, booking_code, category, title, message, is_read, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        """,
+        (
+            user_id,
+            str(role or "customer")[:24],
+            shop_id,
+            str(booking_code or "")[:32],
+            str(category or "booking")[:32],
+            str(title or "")[:160],
+            str(message or "")[:500],
+            now_iso(),
+        ),
+    )
+
+
 def init_db():
     os.makedirs(UPLOADS_DIR, exist_ok=True)
     with get_conn() as conn:
@@ -1099,6 +1130,41 @@ def init_db():
                 used INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS vehicle_handovers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL UNIQUE,
+                shop_id INTEGER NOT NULL,
+                odometer_km INTEGER,
+                fuel_level TEXT DEFAULT '',
+                existing_damage TEXT DEFAULT '',
+                visible_condition TEXT DEFAULT '',
+                accessories_keys TEXT DEFAULT '',
+                test_drive_authorized INTEGER NOT NULL DEFAULT 0,
+                customer_acknowledged INTEGER NOT NULL DEFAULT 0,
+                customer_acknowledged_at TEXT DEFAULT '',
+                handover_photo_paths_json TEXT DEFAULT '[]',
+                return_odometer_km INTEGER,
+                return_condition TEXT DEFAULT '',
+                returned_at TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+                FOREIGN KEY (shop_id) REFERENCES partner_shops(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                role TEXT NOT NULL DEFAULT 'customer',
+                shop_id INTEGER,
+                booking_code TEXT DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'booking',
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -1137,6 +1203,17 @@ def init_db():
             ("supports_sos", "INTEGER NOT NULL DEFAULT 1"),
             ("supports_home", "INTEGER NOT NULL DEFAULT 1"),
             ("supports_in_workshop", "INTEGER NOT NULL DEFAULT 1"),
+            ("logo_path", "TEXT DEFAULT ''"),
+            ("cover_path", "TEXT DEFAULT ''"),
+            ("gallery_json", "TEXT DEFAULT '[]'"),
+            ("operating_hours", "TEXT DEFAULT '8:00 AM - 11:00 PM'"),
+            ("holidays_json", "TEXT DEFAULT '[]'"),
+            ("max_active_jobs", "INTEGER NOT NULL DEFAULT 5"),
+            ("mechanics_json", "TEXT DEFAULT '[]'"),
+            ("service_areas_json", "TEXT DEFAULT '[]'"),
+            ("custom_pricing_json", "TEXT DEFAULT '{}'"),
+            ("response_window_mins", "INTEGER NOT NULL DEFAULT 10"),
+            ("commission_rate_override", "REAL"),
         ])
         ensure_columns(conn, "service_catalog", [
             ("image_path", "TEXT DEFAULT ''"),
@@ -1190,6 +1267,18 @@ def init_db():
             ("whatsapp_phone", "TEXT DEFAULT ''"),
             ("preferred_shop_id", "INTEGER"),
             ("marketplace_disclaimer_accepted", "INTEGER NOT NULL DEFAULT 0"),
+            ("sos_response_deadline", "TEXT DEFAULT ''"),
+            ("rejected_shop_ids_json", "TEXT DEFAULT '[]'"),
+            ("rejection_reason", "TEXT DEFAULT ''"),
+            ("proposed_date", "TEXT DEFAULT ''"),
+            ("proposed_slot", "TEXT DEFAULT ''"),
+            ("proposal_note", "TEXT DEFAULT ''"),
+            ("appointment_status", "TEXT DEFAULT ''"),
+            ("commission_rate_snapshot", "REAL"),
+            ("commission_base_snapshot", "TEXT DEFAULT ''"),
+            ("workshop_reply", "TEXT DEFAULT ''"),
+            ("workshop_replied_at", "TEXT DEFAULT ''"),
+            ("payment_receiver", "TEXT NOT NULL DEFAULT 'WORKSHOP'"),
         ])
         ensure_columns(conn, "quotation_versions", [
             ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
@@ -1225,6 +1314,9 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
             CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
             CREATE INDEX IF NOT EXISTS idx_commpay_shop ON workshop_commission_payments(shop_id);
+            CREATE INDEX IF NOT EXISTS idx_handover_booking ON vehicle_handovers(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read);
+            CREATE INDEX IF NOT EXISTS idx_notif_shop ON notifications(shop_id, is_read);
             """
         )
 
@@ -1256,6 +1348,8 @@ def init_db():
             set_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
         if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'whatsapp_business_phone'").fetchone():
             set_setting(conn, "whatsapp_business_phone", DEFAULT_WHATSAPP_PHONE)
+        if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'commission_config'").fetchone():
+            set_setting(conn, "commission_config", DEFAULT_COMMISSION_CONFIG)
 
         # Seed / update service catalog (preserving admin edits on existing IDs)
         needs_cap_backfill = not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'catalog_cap_backfill_v1'").fetchone()
@@ -1283,8 +1377,10 @@ def init_db():
         if needs_cap_backfill:
             set_setting(conn, "catalog_cap_backfill_v1", True)
 
-        # Seed partner workshops if empty
-        if conn.execute("SELECT COUNT(*) FROM partner_shops").fetchone()[0] == 0:
+        # Seed partner workshops ONLY in local dev (or explicit SEED_DEMO=1) to avoid weak default credentials in production
+        is_prod = bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL"))
+        allow_demo_seed = (not is_prod) or (os.environ.get("SEED_DEMO") == "1")
+        if allow_demo_seed and conn.execute("SELECT COUNT(*) FROM partner_shops").fetchone()[0] == 0:
             t = now_iso()
             all_caps = json.dumps(ALL_WORKSHOP_CAPABILITIES)
             bike_caps = json.dumps(["general_repair", "battery_electrical", "tire_puncture", "brake_clutch"])
@@ -1332,7 +1428,6 @@ def init_db():
                     conn.execute("UPDATE partner_shops SET password = '' WHERE id = ?", (sh["id"],))
 
         # Seed local-only dev Admin account if NOT on Render and ADMIN_PASS env var is unset
-        is_prod = bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL"))
         env_admin_pass = os.environ.get("ADMIN_PASS", "").strip()
         if not is_prod and not env_admin_pass and not conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchone():
             t = now_iso()
@@ -1347,8 +1442,8 @@ def init_db():
             # In production, enforce ADMIN_PASS env var exclusively and remove any stale weak DB admin row
             conn.execute("DELETE FROM users WHERE LOWER(username) = 'admin' AND role = 'admin'")
 
-        # Seed demo customer if none exists
-        if not conn.execute("SELECT id FROM users WHERE role = 'customer' AND is_suspended = 0").fetchone():
+        # Seed demo customer ONLY in local dev (or explicit SEED_DEMO=1)
+        if allow_demo_seed and not conn.execute("SELECT id FROM users WHERE role = 'customer' AND is_suspended = 0").fetchone():
             t = now_iso()
             exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
             conn.execute(
@@ -1539,7 +1634,8 @@ def build_backup_zip_bytes():
             "bookings", "booking_issues", "diagnosis_reports", "additional_visit_requests",
             "booking_status_history", "quotation_versions", "quotation_items", "work_photos",
             "payments", "refunds", "workshop_settlements", "workshop_commission_payments",
-            "complaints", "warranty_claims", "ads", "vouchers", "voucher_redemptions",
+            "complaints", "warranty_claims", "vehicle_handovers", "notifications",
+            "ads", "vouchers", "voucher_redemptions",
             "membership_subscriptions", "audit_logs",
         ]
         snapshot = {"exported_at": now_iso(), "engine": "postgresql", "tables": {}}

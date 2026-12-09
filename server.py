@@ -23,12 +23,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from billing import (
     approve_pending_quotation,
     compute_booking_approved_totals,
+    compute_booking_commission,
     compute_totals,
     compute_voucher_discount,
     create_quotation_version,
+    get_commission_config,
     get_diagnosis_pricing,
     get_membership_benefits,
     get_user_membership_summary,
+    resolve_shop_commission_rule,
     sync_voucher_used_count,
     validate_voucher,
 )
@@ -39,6 +42,7 @@ from db import (
     DB_ENGINE,
     DB_PATH,
     DBIntegrityError,
+    DEFAULT_COMMISSION_CONFIG,
     DEFAULT_DIAGNOSIS_CONFIG,
     DEFAULT_MEMBERSHIP_PLANS,
     DEFAULT_VISIT_FEES,
@@ -46,9 +50,11 @@ from db import (
     DIAGNOSIS_SYMPTOM_OPTIONS,
     UPLOADS_DIR,
     USE_POSTGRES,
+    VALID_COMMISSION_BASES,
     ZONE_COORDS,
     ZONE_LABELS,
     build_backup_zip_bytes,
+    create_notification,
     get_conn,
     get_setting,
     hash_password,
@@ -203,12 +209,14 @@ VALID_ROLES = {"customer", "workshop", "admin"}
 VALID_BOOKING_STATUSES = {
     "REQUESTED",
     "SEARCHING_WORKSHOP",
+    "APPOINTMENT_PROPOSED",
     "ACCEPTED",
     "IN_PROGRESS",
     "AWAITING_CUSTOMER_APPROVAL",
     "REPAIR_COMPLETED",
     "PAYMENT_PENDING",
     "COMPLETED",
+    "REJECTED",
     "CANCELLED",
     "DISPUTED",
     "CLOSED_WITHOUT_REPAIR",
@@ -575,7 +583,33 @@ def sanitize_shop(row):
     d = dict(row)
     d.pop("password", None)
     d["capabilities"] = parse_shop_capabilities(row)
+    for jkey, outkey, fallback in (
+        ("gallery_json", "gallery", []),
+        ("holidays_json", "holidays", []),
+        ("mechanics_json", "mechanics", []),
+        ("service_areas_json", "service_areas", []),
+        ("custom_pricing_json", "custom_pricing", {}),
+    ):
+        try:
+            parsed = json.loads(d.get(jkey) or json.dumps(fallback))
+            d[outkey] = parsed if isinstance(parsed, type(fallback)) else fallback
+        except Exception:
+            d[outkey] = fallback
+    if not d.get("service_areas") and d.get("zone"):
+        d["service_areas"] = [d["zone"]]
+    d["operating_hours"] = d.get("operating_hours") or "8:00 AM - 11:00 PM"
+    d["max_active_jobs"] = max(1, int(d.get("max_active_jobs") or 5))
+    d["response_window_mins"] = max(3, int(d.get("response_window_mins") or 10))
     return d
+
+
+def get_shop_active_jobs_count(conn, shop_id):
+    return int(
+        conn.execute(
+            "SELECT COUNT(*) FROM bookings WHERE assigned_shop_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED', 'REJECTED')",
+            (shop_id,),
+        ).fetchone()[0]
+    )
 
 
 def booking_required_capabilities(conn, booking_row):
@@ -656,7 +690,17 @@ def record_status_change(conn, booking_id, from_status, to_status, actor_uid, ac
 def upsert_workshop_settlement(conn, booking_row, gross_amount):
     if not booking_row["assigned_shop_id"]:
         return
-    comm = max(0, int(booking_row["platform_commission"] or 0))
+    totals = compute_booking_approved_totals(booking_row)
+    comm_calc, rate_pct, calc_base = compute_booking_commission(conn, booking_row, totals=totals)
+    existing_comm = int(booking_row["platform_commission"] or 0)
+    comm = existing_comm if existing_comm > 0 else comm_calc
+    if booking_row["commission_rate_snapshot"] is None or not booking_row["commission_base_snapshot"]:
+        conn.execute(
+            "UPDATE bookings SET platform_commission = ?, commission_rate_snapshot = ?, commission_base_snapshot = ? WHERE id = ?",
+            (comm, rate_pct, calc_base, booking_row["id"]),
+        )
+    elif existing_comm != comm:
+        conn.execute("UPDATE bookings SET platform_commission = ? WHERE id = ?", (comm, booking_row["id"]))
     net = max(0, int(gross_amount) - comm)
     conn.execute(
         """
@@ -719,6 +763,20 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
     except Exception:
         data["reported_symptoms"] = []
 
+    try:
+        data["rejected_shop_ids"] = json.loads(data.get("rejected_shop_ids_json") or "[]")
+    except Exception:
+        data["rejected_shop_ids"] = []
+
+    sos_deadline = str(data.get("sos_response_deadline") or "").strip()
+    data["sos_timed_out"] = bool(
+        data.get("service_mode") == "roadside"
+        and not data.get("assigned_shop_id")
+        and data.get("status") in ("REQUESTED", "SEARCHING_WORKSHOP")
+        and sos_deadline
+        and sos_deadline < now_iso()
+    )
+
     if not data.get("before_photo_path") and data.get("photo_path"):
         data["before_photo_path"] = data["photo_path"]
 
@@ -742,10 +800,24 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
         data.pop("tracking_secret", None)
 
     if viewer_role == "public" and not is_owner:
-        data["customer_name"] = "Customer"
-        data["customer_phone"] = "***"
-        data["whatsapp_phone"] = "***"
-        data["address_text"] = f"{ZONE_LABELS.get(data.get('zone', ''), data.get('zone', '').upper())}"
+        # Strict privacy: public tracking without valid tracking_secret or customer session returns minimal status summary only!
+        return {
+            "booking_code": data.get("booking_code"),
+            "status": data.get("status"),
+            "repair_status": data.get("repair_status"),
+            "service_mode": data.get("service_mode"),
+            "vehicle_type": data.get("vehicle_type"),
+            "zone": data.get("zone"),
+            "zone_label": data.get("zone_label"),
+            "appointment_status": data.get("appointment_status") or "",
+            "payment_status": data.get("payment_status"),
+            "created_at": data.get("created_at"),
+            "updated_at": data.get("updated_at"),
+            "requires_secret": True,
+            "customer_name": "Customer",
+            "customer_phone": "***",
+            "address_text": data.get("zone_label") or "",
+        }
 
     if data.get("assigned_shop_id"):
         sh = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (data["assigned_shop_id"],)).fetchone()
@@ -833,6 +905,17 @@ def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking
 
         w_claims = conn.execute("SELECT * FROM warranty_claims WHERE booking_id = ? ORDER BY id DESC", (data["id"],)).fetchall()
         data["warranty_claims"] = [dict(w) for w in w_claims]
+
+        ho = conn.execute("SELECT * FROM vehicle_handovers WHERE booking_id = ?", (data["id"],)).fetchone()
+        if ho:
+            ho_dict = dict(ho)
+            try:
+                ho_dict["handover_photo_paths"] = json.loads(ho_dict.get("handover_photo_paths_json") or "[]")
+            except Exception:
+                ho_dict["handover_photo_paths"] = []
+            data["vehicle_handover"] = ho_dict
+        else:
+            data["vehicle_handover"] = None
     else:
         pq = conn.execute(
             """
@@ -1195,6 +1278,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             sc = conn.execute("SELECT 1 FROM service_catalog WHERE image_path = ? LIMIT 1", (rel,)).fetchone()
             if sc:
                 return True
+            if filename.startswith(("ws_logo_", "ws_cover_", "ws_gal_")):
+                ws_pub = conn.execute(
+                    "SELECT 1 FROM partner_shops WHERE logo_path = ? OR cover_path = ? OR gallery_json LIKE ? LIMIT 1",
+                    (rel, rel, f"%{rel}%"),
+                ).fetchone()
+                if ws_pub:
+                    return True
             b = conn.execute(
                 """
                 SELECT b.* FROM bookings b
@@ -1208,6 +1298,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                 for dr in conn.execute("SELECT booking_id, photo_paths_json FROM diagnosis_reports").fetchall():
                     if rel in (dr["photo_paths_json"] or ""):
                         b = conn.execute("SELECT * FROM bookings WHERE id = ?", (dr["booking_id"],)).fetchone()
+                        break
+            if not b:
+                for ho in conn.execute("SELECT booking_id, handover_photo_paths_json FROM vehicle_handovers").fetchall():
+                    if rel in (ho["handover_photo_paths_json"] or ""):
+                        b = conn.execute("SELECT * FROM bookings WHERE id = ?", (ho["booking_id"],)).fetchone()
                         break
             if not b:
                 return False
@@ -1331,7 +1426,23 @@ class AppHandler(SimpleHTTPRequestHandler):
             q_zone = (qs.get("zone", [""])[0]).strip().lower()
             q_veh = (qs.get("vehicle", [""])[0]).strip().lower()
             q_cap = (qs.get("capability", [""])[0]).strip().lower()
+            q_caps_raw = (qs.get("capabilities", [""])[0]).strip().lower()
+            q_caps = [c.strip() for c in q_caps_raw.split(",") if c.strip() and c.strip() != "all"]
+            if q_cap and q_cap != "all" and q_cap not in q_caps:
+                q_caps.append(q_cap)
+            q_avail_only = (qs.get("available_now", [""])[0]).strip().lower() in ("1", "true", "yes")
+            q_sort = (qs.get("sort", ["recommended"])[0]).strip().lower()
             q_text = (qs.get("q", [""])[0]).strip().lower()
+            q_lat = None
+            q_lng = None
+            try:
+                if qs.get("lat", [""])[0] and qs.get("lng", [""])[0]:
+                    q_lat = float(qs["lat"][0])
+                    q_lng = float(qs["lng"][0])
+            except Exception:
+                q_lat, q_lng = None, None
+            if q_lat is None and q_zone in ZONE_COORDS:
+                q_lat, q_lng = ZONE_COORDS[q_zone]
 
             base_data = _hot_cache_get("workshops_discover_all")
             if base_data is None:
@@ -1340,6 +1451,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "SELECT * FROM partner_shops WHERE is_suspended = 0 AND commission_paused = 0 ORDER BY is_online DESC, id ASC"
                     ).fetchall()
                     visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+                    diag_cfg = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
                     stats_map = {}
                     for r in conn.execute(
                         """
@@ -1357,10 +1469,22 @@ class AppHandler(SimpleHTTPRequestHandler):
                             "review_count": int(r["review_count"] or 0),
                             "avg_rating": round(float(r["avg_rating"]), 1) if r["avg_rating"] is not None else 0.0,
                         }
+                    active_map = {}
+                    for ar in conn.execute(
+                        """
+                        SELECT assigned_shop_id, COUNT(*) AS cnt
+                        FROM bookings
+                        WHERE assigned_shop_id IS NOT NULL
+                          AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED', 'REJECTED')
+                        GROUP BY assigned_shop_id
+                        """
+                    ).fetchall():
+                        active_map[ar["assigned_shop_id"]] = int(ar["cnt"] or 0)
                     reviews_map = {}
                     for rv in conn.execute(
                         """
-                        SELECT assigned_shop_id, customer_name, rating_score, rating_comment, issue_category, service_mode, rated_at
+                        SELECT booking_code, assigned_shop_id, customer_name, rating_score, rating_comment,
+                               workshop_reply, workshop_replied_at, issue_category, service_mode, rated_at
                         FROM bookings
                         WHERE assigned_shop_id IS NOT NULL AND rating_score IS NOT NULL AND is_review_public = 1
                         ORDER BY id DESC
@@ -1369,9 +1493,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                         lst = reviews_map.setdefault(rv["assigned_shop_id"], [])
                         if len(lst) < 15:
                             lst.append({
+                                "booking_code": rv["booking_code"],
                                 "customer_name": rv["customer_name"],
                                 "rating_score": int(rv["rating_score"]),
                                 "rating_comment": rv["rating_comment"] or "Verified completed service.",
+                                "workshop_reply": rv["workshop_reply"] or "",
+                                "workshop_replied_at": (rv["workshop_replied_at"] or "")[:10],
                                 "issue_category": rv["issue_category"] or "",
                                 "service_mode": rv["service_mode"] or "",
                                 "rated_at": (rv["rated_at"] or "")[:10],
@@ -1379,29 +1506,52 @@ class AppHandler(SimpleHTTPRequestHandler):
 
                     items = []
                     for sh in shops:
-                        try:
-                            caps = json.loads(sh["capabilities_json"] or "[]")
-                        except Exception:
-                            caps = list(ALL_WORKSHOP_CAPABILITIES)
+                        sh_clean = sanitize_shop(sh)
                         st = stats_map.get(sh["id"], {"completed_jobs": 0, "review_count": 0, "avg_rating": 0.0})
+                        act_cnt = active_map.get(sh["id"], 0)
+                        max_jobs = sh_clean["max_active_jobs"]
+                        custom_p = sh_clean.get("custom_pricing") or {}
+                        est_insp = int(custom_p.get("inspection_fee") or (diag_cfg.get("bike", {}).get("in_workshop", {}).get("diagnosis_fee", 100)))
+                        est_home_visit = int((visit_fees.get("home") or {}).get("bike", 250))
+                        est_sos_visit = int((visit_fees.get("roadside") or {}).get("bike", 350))
                         items.append({
                             "id": sh["id"],
                             "shop_name": sh["shop_name"],
+                            "owner_name": sh["owner_name"],
                             "zone": sh["zone"],
                             "zone_label": ZONE_LABELS.get(sh["zone"], sh["zone"]),
+                            "area_display": ZONE_LABELS.get(sh["zone"], sh["zone"]),
+                            "service_areas": sh_clean["service_areas"],
+                            "lat": sh["lat"],
+                            "lng": sh["lng"],
+                            "logo_path": sh_clean.get("logo_path") or "",
+                            "cover_path": sh_clean.get("cover_path") or "",
+                            "gallery": sh_clean.get("gallery") or [],
+                            "operating_hours": sh_clean["operating_hours"],
+                            "holidays": sh_clean["holidays"],
                             "supports_car": bool(sh["supports_car"]),
                             "supports_bike": bool(sh["supports_bike"]),
                             "supports_sos": bool(sh["supports_sos"]) if sh["supports_sos"] is not None else True,
                             "supports_home": bool(sh["supports_home"]) if sh["supports_home"] is not None else True,
                             "supports_in_workshop": bool(sh["supports_in_workshop"]) if sh["supports_in_workshop"] is not None else True,
-                            "capabilities": caps,
+                            "capabilities": sh_clean["capabilities"],
                             "is_online": bool(sh["is_online"]),
-                            "verification_status": sh["verification_status"] or "VERIFIED",
+                            "is_available": bool(sh["is_available"]),
+                            "active_jobs_count": act_cnt,
+                            "max_active_jobs": max_jobs,
+                            "at_capacity": act_cnt >= max_jobs,
+                            "response_window_mins": sh_clean["response_window_mins"],
+                            "verification_status": sh["verification_status"] or "UNVERIFIED",
                             "avg_eta_mins": int(sh["avg_eta_mins"] or 35),
                             "bio": sh["bio"] or f"Independent MECH-listed workshop serving {ZONE_LABELS.get(sh['zone'], sh['zone'])} and nearby Dhaka corridors.",
+                            "custom_pricing": custom_p,
+                            "est_inspection_price": est_insp,
+                            "est_home_visit_fee": est_home_visit,
+                            "est_sos_visit_fee": est_sos_visit,
                             "completed_jobs": st["completed_jobs"],
                             "review_count": st["review_count"],
                             "avg_rating": st["avg_rating"],
+                            "rating_label": f"{st['avg_rating']:.1f}" if st["review_count"] > 0 else "New workshop",
                             "recent_reviews": reviews_map.get(sh["id"], []),
                         })
                     base_data = {
@@ -1429,28 +1579,77 @@ class AppHandler(SimpleHTTPRequestHandler):
             matched_caps = {cap_id for kw, cap_id in alias_map.items() if q_text and kw in q_text}
 
             filtered = []
-            for w in base_data["workshops"]:
-                if q_mode == "roadside" and not w["supports_sos"]:
+            for raw_w in base_data["workshops"]:
+                if q_mode == "roadside" and not raw_w["supports_sos"]:
                     continue
-                if q_mode == "home" and not w["supports_home"]:
+                if q_mode == "home" and not raw_w["supports_home"]:
                     continue
-                if q_mode == "in_workshop" and not w["supports_in_workshop"]:
+                if q_mode == "in_workshop" and not raw_w["supports_in_workshop"]:
                     continue
-                if q_zone and q_zone != "all" and w["zone"] != q_zone:
+                if q_zone and q_zone != "all" and raw_w["zone"] != q_zone and q_zone not in (raw_w.get("service_areas") or []):
                     continue
-                if q_veh == "car" and not w["supports_car"]:
+                if q_veh == "car" and not raw_w["supports_car"]:
                     continue
-                if q_veh == "bike" and not w["supports_bike"]:
+                if q_veh == "bike" and not raw_w["supports_bike"]:
                     continue
-                if q_cap and q_cap != "all" and q_cap not in w["capabilities"]:
+                if q_avail_only and (not raw_w["is_online"] or not raw_w["is_available"] or raw_w["at_capacity"]):
                     continue
                 if q_text:
-                    hay = f"{w['shop_name']} {w['zone_label']} {w['bio']} {' '.join(w['capabilities'])}".lower()
+                    hay = f"{raw_w['shop_name']} {raw_w['zone_label']} {raw_w['bio']} {' '.join(raw_w['capabilities'])}".lower()
                     name_or_bio_hit = q_text in hay
-                    cap_hit = bool(matched_caps and (matched_caps & set(w["capabilities"])))
+                    cap_hit = bool(matched_caps and (matched_caps & set(raw_w["capabilities"])))
                     if not name_or_bio_hit and not cap_hit:
                         continue
+
+                w = dict(raw_w)
+                # Multi-problem matching: show full matches first, clearly disclose partial limitations
+                if q_caps:
+                    w_caps = set(w["capabilities"])
+                    matched_req = [c for c in q_caps if c in w_caps]
+                    missing_req = [c for c in q_caps if c not in w_caps]
+                    if not matched_req:
+                        continue
+                    w["match_type"] = "full" if not missing_req else "partial"
+                    w["missing_capabilities"] = missing_req
+                else:
+                    w["match_type"] = "full"
+                    w["missing_capabilities"] = []
+
+                if q_lat is not None and q_lng is not None and w.get("lat") is not None and w.get("lng") is not None:
+                    w["approx_distance_km"] = round(haversine_km(q_lat, q_lng, float(w["lat"]), float(w["lng"])), 1)
+                    w["distance_note"] = "Approximate straight-line distance (not driving distance)"
+                else:
+                    w["approx_distance_km"] = None
+                    w["distance_note"] = ""
+
+                # Effective display estimate based on requested mode & vehicle
+                eff_v = q_veh if q_veh in ("car", "bike") else "bike"
+                eff_m = q_mode if q_mode in ("roadside", "home", "in_workshop") else "home"
+                w["est_mode_price"] = (
+                    w["est_inspection_price"]
+                    if eff_m == "in_workshop"
+                    else int((base_data["visit_fees"].get(eff_m) or {}).get(eff_v, 0))
+                )
                 filtered.append(w)
+
+            # Sorting
+            if q_sort == "nearest":
+                filtered.sort(key=lambda x: (x["match_type"] != "full", x["approx_distance_km"] if x["approx_distance_km"] is not None else 999.0, not x["is_online"]))
+            elif q_sort == "highest_rated":
+                filtered.sort(key=lambda x: (x["match_type"] != "full", x["review_count"] == 0, -x["avg_rating"], -x["review_count"]))
+            elif q_sort == "most_reviewed":
+                filtered.sort(key=lambda x: (x["match_type"] != "full", -x["review_count"], -x["avg_rating"]))
+            elif q_sort == "lowest_price":
+                filtered.sort(key=lambda x: (x["match_type"] != "full", x["est_mode_price"], -x["avg_rating"]))
+            else:
+                # Recommended: full match -> online & available & not at capacity -> verified -> rating -> nearest
+                filtered.sort(key=lambda x: (
+                    x["match_type"] != "full",
+                    not (x["is_online"] and x["is_available"] and not x["at_capacity"]),
+                    x["verification_status"] != "VERIFIED",
+                    -x["avg_rating"],
+                    x["approx_distance_km"] if x["approx_distance_km"] is not None else 50.0,
+                ))
 
             return self.send_json({
                 "workshops": filtered,
@@ -1459,6 +1658,117 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "capabilities": base_data["capabilities"],
                 "visit_fees": base_data["visit_fees"],
             })
+
+        match_ws_detail = re.match(r"^/api/workshops/(\d+)$", path)
+        if match_ws_detail:
+            ws_id = int(match_ws_detail.group(1))
+            with get_conn() as conn:
+                sh = conn.execute("SELECT * FROM partner_shops WHERE id = ? AND is_suspended = 0", (ws_id,)).fetchone()
+                if not sh:
+                    return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+                sh_clean = sanitize_shop(sh)
+                st = conn.execute(
+                    """
+                    SELECT COUNT(*) AS completed_jobs, COUNT(rating_score) AS review_count, AVG(rating_score) AS avg_rating
+                    FROM bookings WHERE assigned_shop_id = ? AND status = 'COMPLETED'
+                    """,
+                    (ws_id,),
+                ).fetchone()
+                act_cnt = get_shop_active_jobs_count(conn, ws_id)
+                reviews = [
+                    {
+                        "booking_code": r["booking_code"],
+                        "customer_name": r["customer_name"],
+                        "rating_score": int(r["rating_score"]),
+                        "rating_comment": r["rating_comment"] or "Verified completed service.",
+                        "workshop_reply": r["workshop_reply"] or "",
+                        "workshop_replied_at": (r["workshop_replied_at"] or "")[:10],
+                        "issue_category": r["issue_category"] or "",
+                        "service_mode": r["service_mode"] or "",
+                        "rated_at": (r["rated_at"] or "")[:10],
+                    }
+                    for r in conn.execute(
+                        """
+                        SELECT booking_code, customer_name, rating_score, rating_comment,
+                               workshop_reply, workshop_replied_at, issue_category, service_mode, rated_at
+                        FROM bookings
+                        WHERE assigned_shop_id = ? AND rating_score IS NOT NULL AND is_review_public = 1
+                        ORDER BY id DESC LIMIT 30
+                        """,
+                        (ws_id,),
+                    ).fetchall()
+                ]
+                visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
+                diag_cfg = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
+                # Mask direct workshop phone publicly to prevent off-platform bypass; revealed once booking is accepted
+                is_admin_or_self = bool(sess and (sess["role"] == "admin" or (sess["role"] == "workshop" and sess.get("shop_id") == ws_id)))
+                rev_cnt = int(st["review_count"] or 0)
+                avg_r = round(float(st["avg_rating"]), 1) if st["avg_rating"] is not None else 0.0
+                return self.send_json({
+                    "workshop": {
+                        "id": sh["id"],
+                        "shop_name": sh["shop_name"],
+                        "owner_name": sh["owner_name"],
+                        "phone": sh["phone"] if is_admin_or_self else "Shared after booking confirmation",
+                        "address": sh["address"] if (is_admin_or_self or sh["supports_in_workshop"]) else ZONE_LABELS.get(sh["zone"], sh["zone"]),
+                        "zone": sh["zone"],
+                        "zone_label": ZONE_LABELS.get(sh["zone"], sh["zone"]),
+                        "service_areas": sh_clean["service_areas"],
+                        "lat": sh["lat"],
+                        "lng": sh["lng"],
+                        "logo_path": sh_clean.get("logo_path") or "",
+                        "cover_path": sh_clean.get("cover_path") or "",
+                        "gallery": sh_clean.get("gallery") or [],
+                        "bio": sh["bio"] or f"Independent MECH-listed workshop serving {ZONE_LABELS.get(sh['zone'], sh['zone'])}.",
+                        "operating_hours": sh_clean["operating_hours"],
+                        "holidays": sh_clean["holidays"],
+                        "supports_car": bool(sh["supports_car"]),
+                        "supports_bike": bool(sh["supports_bike"]),
+                        "supports_sos": bool(sh["supports_sos"]) if sh["supports_sos"] is not None else True,
+                        "supports_home": bool(sh["supports_home"]) if sh["supports_home"] is not None else True,
+                        "supports_in_workshop": bool(sh["supports_in_workshop"]) if sh["supports_in_workshop"] is not None else True,
+                        "capabilities": sh_clean["capabilities"],
+                        "is_online": bool(sh["is_online"]),
+                        "is_available": bool(sh["is_available"]),
+                        "active_jobs_count": act_cnt,
+                        "max_active_jobs": sh_clean["max_active_jobs"],
+                        "at_capacity": act_cnt >= sh_clean["max_active_jobs"],
+                        "response_window_mins": sh_clean["response_window_mins"],
+                        "verification_status": sh["verification_status"] or "UNVERIFIED",
+                        "avg_eta_mins": int(sh["avg_eta_mins"] or 35),
+                        "custom_pricing": sh_clean.get("custom_pricing") or {},
+                        "visit_fees": visit_fees,
+                        "diagnosis_config": diag_cfg,
+                        "completed_jobs": int(st["completed_jobs"] or 0),
+                        "review_count": rev_cnt,
+                        "avg_rating": avg_r,
+                        "rating_label": f"{avg_r:.1f}" if rev_cnt > 0 else "New workshop",
+                        "reviews": reviews,
+                        "maps_url": f"https://www.openstreetmap.org/?mlat={sh['lat']}&mlon={sh['lng']}#map=15/{sh['lat']}/{sh['lng']}" if (sh["lat"] and sh["lng"]) else "",
+                    }
+                })
+
+        if path == "/api/notifications":
+            if not sess:
+                return self.send_json({"error": "Authentication required."}, HTTPStatus.UNAUTHORIZED)
+            with get_conn() as conn:
+                if sess["role"] == "workshop":
+                    rows = conn.execute(
+                        "SELECT * FROM notifications WHERE shop_id = ? OR (user_id = ? AND role = 'workshop') ORDER BY id DESC LIMIT 40",
+                        (sess.get("shop_id"), sess.get("user_id")),
+                    ).fetchall()
+                elif sess["role"] == "admin":
+                    rows = conn.execute(
+                        "SELECT * FROM notifications WHERE role = 'admin' ORDER BY id DESC LIMIT 50"
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM notifications WHERE user_id = ? AND role = 'customer' ORDER BY id DESC LIMIT 40",
+                        (sess.get("user_id"),),
+                    ).fetchall()
+                notifs = [dict(r) for r in rows]
+                unread = sum(1 for n in notifs if not n["is_read"])
+                return self.send_json({"notifications": notifs, "unread_count": unread})
 
         if path == "/api/ads":
             include_all = qs.get("all", [""])[0] == "1" and sess and sess["role"] == "admin"
@@ -1698,20 +2008,80 @@ class AppHandler(SimpleHTTPRequestHandler):
                         (shop_id,),
                     ).fetchall()
                 ]
+                ws_reviews = [
+                    {
+                        "booking_code": rv["booking_code"],
+                        "customer_name": rv["customer_name"],
+                        "rating_score": int(rv["rating_score"]),
+                        "rating_comment": rv["rating_comment"] or "",
+                        "workshop_reply": rv["workshop_reply"] or "",
+                        "workshop_replied_at": (rv["workshop_replied_at"] or "")[:10],
+                        "issue_category": rv["issue_category"] or "",
+                        "service_mode": rv["service_mode"] or "",
+                        "rated_at": (rv["rated_at"] or "")[:10],
+                    }
+                    for rv in conn.execute(
+                        """
+                        SELECT booking_code, customer_name, rating_score, rating_comment,
+                               workshop_reply, workshop_replied_at, issue_category, service_mode, rated_at
+                        FROM bookings
+                        WHERE assigned_shop_id = ? AND rating_score IS NOT NULL
+                        ORDER BY id DESC LIMIT 30
+                        """,
+                        (shop_id,),
+                    ).fetchall()
+                ]
+                comm_paid = int(
+                    conn.execute(
+                        "SELECT COALESCE(SUM(amount), 0) FROM workshop_commission_payments WHERE shop_id = ?",
+                        (shop_id,),
+                    ).fetchone()[0]
+                )
+                gross_completed = sum(int(j.get("approved_total") or 0) for j in assigned_all if j["payment_status"] == "PAID")
+                comm_owed = sum(int(j.get("platform_commission") or 0) for j in assigned_all if j["payment_status"] == "PAID")
+                ws_notifs = [
+                    dict(n)
+                    for n in conn.execute(
+                        "SELECT * FROM notifications WHERE shop_id = ? OR (user_id = ? AND role = 'workshop') ORDER BY id DESC LIMIT 25",
+                        (shop_id, sess.get("user_id")),
+                    ).fetchall()
+                ]
+                active_cnt = get_shop_active_jobs_count(conn, shop_id)
+                shop_clean = sanitize_shop(shop)
                 counts = {
                     "new_requests": len(nearby),
+                    "pending_appointments": sum(1 for j in assigned_all if j["status"] == "APPOINTMENT_PROPOSED"),
                     "accepted_jobs": sum(1 for j in assigned_all if j["status"] == "ACCEPTED"),
-                    "active_repairs": sum(1 for j in assigned_all if j["status"] in ("ACCEPTED", "IN_PROGRESS", "AWAITING_CUSTOMER_APPROVAL", "REPAIR_COMPLETED") and j["payment_status"] != "PAID"),
+                    "active_repairs": active_cnt,
                     "pending_quotations": sum(1 for j in assigned_all if j["quote_status"] in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED")),
+                    "waiting_for_parts": sum(1 for j in assigned_all if j["repair_status"] == "WAITING_FOR_PARTS"),
+                    "awaiting_completion": sum(1 for j in assigned_all if j["repair_status"] == "REPAIR_IN_PROGRESS"),
+                    "payment_issues": sum(1 for j in assigned_all if j["payment_status"] in ("PAYMENT_VERIFICATION_PENDING", "REJECTED")),
+                    "open_complaints": sum(len([c for c in (j.get("complaints") or []) if c.get("status") in ("OPEN", "INVESTIGATING")]) for j in assigned_all),
+                    "open_warranty": sum(len([w for w in (j.get("warranty_claims") or []) if w.get("status") in ("SUBMITTED", "IN_REVIEW")]) for j in assigned_all),
                     "completed_jobs": sum(1 for j in assigned_all if j["status"] == "COMPLETED"),
+                    "cancelled_jobs": sum(1 for j in assigned_all if j["status"] in ("CANCELLED", "REJECTED")),
+                    "max_active_jobs": shop_clean["max_active_jobs"],
+                    "at_capacity": active_cnt >= shop_clean["max_active_jobs"],
+                    "unread_notifications": sum(1 for n in ws_notifs if not n["is_read"]),
                 }
                 return self.send_json({
-                    "shop": sanitize_shop(shop),
+                    "shop": shop_clean,
                     "radius_km": 25,
                     "counts": counts,
                     "nearby_requests": nearby,
                     "active_jobs": assigned_all,
                     "settlements": settlements,
+                    "reviews": ws_reviews,
+                    "notifications": ws_notifs,
+                    "financial_summary": {
+                        "gross_completed": gross_completed,
+                        "commission_owed": comm_owed,
+                        "workshop_net": max(0, gross_completed - comm_owed),
+                        "commission_paid": comm_paid,
+                        "commission_outstanding": max(0, comm_owed - comm_paid),
+                        "commission_config": get_commission_config(conn),
+                    },
                 })
 
         # ── Admin GET endpoints ──────────────────────────────────────────────
@@ -1835,7 +2205,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                 ads = [dict(r) for r in conn.execute("SELECT * FROM ads ORDER BY id DESC").fetchall()]
                 audits = [dict(a) for a in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
 
-                # Bulk commission ledger (zero N+1 queries)
+                # Bulk commission ledger using configurable/snapshotted commission rules (zero hardcoded 10%)
+                comm_cfg = get_commission_config(conn)
                 comm_paid_by_shop = {}
                 for row in conn.execute("SELECT shop_id, COALESCE(SUM(amount), 0) AS total_paid FROM workshop_commission_payments GROUP BY shop_id").fetchall():
                     comm_paid_by_shop[row["shop_id"]] = int(row["total_paid"] or 0)
@@ -1845,21 +2216,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                         paid_by_shop.setdefault(pb["assigned_shop_id"], []).append(pb)
                 ledger = []
                 for sh in shops_rows:
-                    rate = int(sh["commission_rate_pct"] if sh["commission_rate_pct"] is not None else 10)
+                    eff_rate, eff_base = resolve_shop_commission_rule(conn, shop_id=sh["id"])
                     s_paid = paid_by_shop.get(sh["id"], [])
                     gross_paid = 0
                     comm_owed = 0
                     for pb in s_paid:
-                        b_total = max(
-                            0,
-                            int(pb["visit_fee"] or 0) + int(pb["diagnosis_fee"] or 0) + int(pb["additional_visit_fee"] or 0)
-                            + int(pb["parts_cost"] or 0) + int(pb["labor_cost"] or 0) + int(pb["inspection_charge"] or 0)
-                            + int(pb["other_charges"] or 0) - int(pb["membership_discount"] or 0) - int(pb["voucher_discount"] or 0),
-                        )
-                        gross_paid += b_total
+                        b_tots = compute_booking_approved_totals(pb)
+                        gross_paid += b_tots["total"]
                         c_val = int(pb["platform_commission"] or 0)
-                        if c_val <= 0 and b_total > 0:
-                            c_val = int(round(b_total * rate / 100.0))
+                        if c_val <= 0 and b_tots["total"] > 0:
+                            c_val, _, _ = compute_booking_commission(conn, pb, totals=b_tots)
                         comm_owed += c_val
                     comm_paid = comm_paid_by_shop.get(sh["id"], 0)
                     ledger.append({
@@ -1868,7 +2234,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "owner_name": sh["owner_name"],
                         "phone": sh["phone"],
                         "zone": sh["zone"],
-                        "commission_rate_pct": rate,
+                        "commission_rate_pct": eff_rate,
+                        "commission_rate_override": sh["commission_rate_override"],
+                        "commission_base": eff_base,
                         "commission_paused": bool(sh["commission_paused"]),
                         "is_suspended": bool(sh["is_suspended"]),
                         "paid_jobs_count": len(s_paid),
@@ -1878,25 +2246,40 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "balance_due": max(0, comm_owed - comm_paid),
                     })
                 recent_comm_payments = [dict(r) for r in conn.execute("SELECT wcp.*, ps.shop_name FROM workshop_commission_payments wcp JOIN partner_shops ps ON ps.id = wcp.shop_id ORDER BY wcp.id DESC LIMIT 40").fetchall()]
+                media_count = int(conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0])
 
                 analytics = {
+                    "total_customers": sum(1 for u in users_list if u.get("role") == "customer"),
+                    "total_workshops": len(shops_rows),
+                    "verified_workshops": sum(1 for sh in shops_rows if sh["verification_status"] == "VERIFIED"),
+                    "pending_workshops": sum(1 for sh in shops_rows if sh["verification_status"] != "VERIFIED"),
                     "total_bookings": len(booking_rows),
+                    "sos_bookings": sum(1 for b in booking_rows if b["service_mode"] == "roadside"),
+                    "home_bookings": sum(1 for b in booking_rows if b["service_mode"] == "home"),
+                    "in_workshop_bookings": sum(1 for b in booking_rows if b["service_mode"] == "in_workshop"),
                     "whatsapp_bookings": sum(1 for b in booking_rows if b["booking_source"] in ("WHATSAPP", "WHATSAPP_ADMIN")),
                     "completed": sum(1 for b in booking_rows if b["status"] == "COMPLETED"),
-                    "active_open": sum(1 for b in booking_rows if b["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED")),
+                    "cancelled": sum(1 for b in booking_rows if b["status"] in ("CANCELLED", "REJECTED")),
+                    "active_open": sum(1 for b in booking_rows if b["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")),
                     "open_complaints": sum(1 for c in complaints if c["status"] in ("OPEN", "INVESTIGATING")),
+                    "open_warranty_claims": sum(1 for w in warranty_claims if w["status"] in ("SUBMITTED", "IN_REVIEW")),
                     "pending_payments": sum(1 for p in pays if p["status"] == "PAYMENT_VERIFICATION_PENDING"),
                     "verified_revenue": sum(int(p["amount"] or 0) for p in pays if p["status"] == "PAID"),
+                    "total_commission_owed": sum(int(l["commission_owed"]) for l in ledger),
+                    "total_commission_paid": sum(int(l["commission_paid"]) for l in ledger),
                     "pending_settlements": sum(int(st["net_shop_payout"] or 0) for st in settlements if st["status"] == "PENDING"),
+                    "media_files_count": media_count,
                     "db_engine": DB_ENGINE,
                     "ephemeral_storage": IS_EPHEMERAL_ENV and not USE_POSTGRES,
                     "whatsapp_business_phone": wa_biz,
                     "email_status": get_email_provider_status(),
+                    "commission_config": comm_cfg,
                     "audit_logs": audits,
                 }
                 return self.send_json({
                     "csrf_token": sess["csrf_token"],
                     "membership_plans": plans,
+                    "commission_config": comm_cfg,
                     "analytics": analytics,
                     "bookings": bookings_list,
                     "shops": shops_list,
@@ -1919,29 +2302,29 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "ads": ads,
                 })
 
+        if path == "/api/admin/settings/commission":
+            with get_conn() as conn:
+                return self.send_json({"commission_config": get_commission_config(conn)})
+
         if path == "/api/admin/commission-ledger":
             with get_conn() as conn:
+                comm_cfg = get_commission_config(conn)
                 shops = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
                 ledger = []
                 for sh in shops:
-                    rate = int(sh["commission_rate_pct"] if sh["commission_rate_pct"] is not None else 10)
+                    eff_rate, eff_base = resolve_shop_commission_rule(conn, shop_id=sh["id"])
                     paid_bookings = conn.execute(
-                        "SELECT id, booking_code, visit_fee, diagnosis_fee, additional_visit_fee, parts_cost, labor_cost, inspection_charge, other_charges, membership_discount, voucher_discount, platform_commission FROM bookings WHERE assigned_shop_id = ? AND payment_status = 'PAID'",
+                        "SELECT * FROM bookings WHERE assigned_shop_id = ? AND payment_status = 'PAID'",
                         (sh["id"],),
                     ).fetchall()
                     gross_paid = 0
                     comm_owed = 0
                     for pb in paid_bookings:
-                        b_total = max(
-                            0,
-                            int(pb["visit_fee"] or 0) + int(pb["diagnosis_fee"] or 0) + int(pb["additional_visit_fee"] or 0)
-                            + int(pb["parts_cost"] or 0) + int(pb["labor_cost"] or 0) + int(pb["inspection_charge"] or 0)
-                            + int(pb["other_charges"] or 0) - int(pb["membership_discount"] or 0) - int(pb["voucher_discount"] or 0),
-                        )
-                        gross_paid += b_total
+                        b_tots = compute_booking_approved_totals(pb)
+                        gross_paid += b_tots["total"]
                         c_val = int(pb["platform_commission"] or 0)
-                        if c_val <= 0 and b_total > 0:
-                            c_val = int(round(b_total * rate / 100.0))
+                        if c_val <= 0 and b_tots["total"] > 0:
+                            c_val, _, _ = compute_booking_commission(conn, pb, totals=b_tots)
                         comm_owed += c_val
                     comm_paid = int(
                         conn.execute(
@@ -1955,7 +2338,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "owner_name": sh["owner_name"],
                         "phone": sh["phone"],
                         "zone": sh["zone"],
-                        "commission_rate_pct": rate,
+                        "commission_rate_pct": eff_rate,
+                        "commission_rate_override": sh["commission_rate_override"],
+                        "commission_base": eff_base,
                         "commission_paused": bool(sh["commission_paused"]),
                         "is_suspended": bool(sh["is_suspended"]),
                         "paid_jobs_count": len(paid_bookings),
@@ -1975,7 +2360,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                         """
                     ).fetchall()
                 ]
-                return self.send_json({"ledger": ledger, "commission_payments": recent_payments})
+                return self.send_json({"commission_config": comm_cfg, "ledger": ledger, "commission_payments": recent_payments})
 
         if path == "/api/admin/analytics":
             with get_conn() as conn:
@@ -2406,6 +2791,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                 else:
                     uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
 
+                if chosen_shop:
+                    sh_clean = sanitize_shop(chosen_shop)
+                    if get_shop_active_jobs_count(conn, chosen_shop["id"]) >= sh_clean["max_active_jobs"]:
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} is currently at full booking capacity. Please choose another workshop."}, HTTPStatus.CONFLICT)
+
                 visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
                 visit_fee = int((visit_fees.get(service_mode) or {}).get(vehicle_type, 0))
                 booking_code = generate_booking_code(conn)
@@ -2414,6 +2804,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                 completion_code = f"{random.randint(1000, 9999)}"
                 default_slot = "Immediate SOS" if service_mode == "roadside" else ("Workshop Bay" if service_mode == "in_workshop" else "Within 45–60 Mins")
                 t = now_iso()
+                resp_mins = max(3, int((chosen_shop["response_window_mins"] if chosen_shop and chosen_shop["response_window_mins"] else 10)))
+                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
+                snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=pref_shop_id)
+                pay_receiver = str(data.get("payment_receiver", "WORKSHOP")).strip().upper()
+                if pay_receiver not in ("WORKSHOP", "MECH"):
+                    pay_receiver = "WORKSHOP"
                 z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
                 shop_label = chosen_shop["shop_name"] if chosen_shop else "Open Dhaka Marketplace"
 
@@ -2427,7 +2823,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                         service_issue_price, labor_cost, quote_note, quote_status, repair_status,
                         bill_condition_accepted, escalated_to_shop, payment_method, payment_status,
                         invoice_number, warranty_days, status, booking_source, preferred_shop_id,
-                        marketplace_disclaimer_accepted, created_at, updated_at
+                        marketplace_disclaimer_accepted, sos_response_deadline,
+                        commission_rate_snapshot, commission_base_snapshot, payment_receiver,
+                        created_at, updated_at
                     ) VALUES (
                         ?, '', 'specific_issues', ?, ?, ?, 0,
                         ?, ?, ?, ?, ?, ?,
@@ -2436,7 +2834,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                         0, 0, ?, 'ESTIMATE', 'NOT_STARTED',
                         1, ?, 'Cash', 'PAYMENT_PENDING',
                         ?, 3, 'SEARCHING_WORKSHOP', 'MARKETPLACE_QUICK', ?,
-                        1, ?, ?
+                        1, ?,
+                        ?, ?, ?,
+                        ?, ?
                     )
                     """,
                     (
@@ -2445,10 +2845,23 @@ class AppHandler(SimpleHTTPRequestHandler):
                         issue_category, issue_notes, address_text, z_lat, z_lng, default_slot,
                         visit_fee, f"Direct marketplace request to {shop_label}",
                         1 if service_mode == "in_workshop" else 0,
-                        invoice_number, pref_shop_id, t, t,
+                        invoice_number, pref_shop_id, sos_deadline,
+                        snap_rate, snap_base, pay_receiver,
+                        t, t,
                     ),
                 )
                 b_id = cur.lastrowid
+                if pref_shop_id:
+                    create_notification(
+                        conn, role="workshop", shop_id=pref_shop_id, booking_code=booking_code, category="new_request",
+                        title=f"New {service_mode.upper()} Booking {booking_code}",
+                        message=f"{customer_name} selected your workshop for {issue_category} ({vehicle_type.upper()}).",
+                    )
+                create_notification(
+                    conn, user_id=uid, role="customer", booking_code=booking_code, category="booking",
+                    title=f"Booking Request Sent ({booking_code})",
+                    message=f"Your request was sent to {shop_label}. Awaiting workshop confirmation.",
+                )
                 conn.execute(
                     "INSERT INTO booking_issues (booking_id, problem_id, problem_name_snapshot, problem_name_bn_snapshot, customer_description, estimated_price_snapshot, created_at) VALUES (?, 'quick-req', ?, '', ?, 0, ?)",
                     (b_id, issue_category, issue_notes, t),
@@ -3022,6 +3435,38 @@ class AppHandler(SimpleHTTPRequestHandler):
                 default_slot = "Immediate SOS" if service_mode == "roadside" else ("Workshop Bay" if service_mode == "in_workshop" else "Within 45–60 Mins")
                 t = now_iso()
 
+                pref_shop_raw = data.get("preferred_shop_id")
+                pref_shop_id = None
+                chosen_shop = None
+                if pref_shop_raw not in (None, "", 0, "0"):
+                    try:
+                        pref_shop_id = int(pref_shop_raw)
+                    except Exception:
+                        return self.send_json({"error": "Invalid selected workshop ID."}, HTTPStatus.BAD_REQUEST)
+                    chosen_shop = conn.execute(
+                        "SELECT * FROM partner_shops WHERE id = ? AND is_suspended = 0 AND commission_paused = 0",
+                        (pref_shop_id,),
+                    ).fetchone()
+                    if not chosen_shop:
+                        return self.send_json({"error": "Selected workshop is currently unavailable. Please choose another workshop."}, HTTPStatus.BAD_REQUEST)
+                    if vehicle_type == "car" and not chosen_shop["supports_car"]:
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} does not service Cars."}, HTTPStatus.BAD_REQUEST)
+                    if vehicle_type == "bike" and not chosen_shop["supports_bike"]:
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} does not service Motorcycles."}, HTTPStatus.BAD_REQUEST)
+                    if not shop_supports_service_mode(chosen_shop, service_mode):
+                        mode_lbl = {"roadside": "SOS Roadside", "home": "In-Home", "in_workshop": "In-Workshop"}.get(service_mode, service_mode)
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} does not offer {mode_lbl} service."}, HTTPStatus.BAD_REQUEST)
+                    sh_clean = sanitize_shop(chosen_shop)
+                    if get_shop_active_jobs_count(conn, chosen_shop["id"]) >= sh_clean["max_active_jobs"]:
+                        return self.send_json({"error": f"{chosen_shop['shop_name']} is currently at maximum active booking capacity. Please choose another workshop."}, HTTPStatus.CONFLICT)
+
+                resp_mins = max(3, int(chosen_shop["response_window_mins"] if (chosen_shop and chosen_shop["response_window_mins"]) else 10))
+                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
+                snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=pref_shop_id)
+                pay_receiver = str(data.get("payment_receiver", "WORKSHOP")).strip().upper()
+                if pay_receiver not in ("WORKSHOP", "MECH"):
+                    pay_receiver = "WORKSHOP"
+
                 photo_path = ""
                 if data.get("photo_data"):
                     try:
@@ -3041,7 +3486,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                         service_issue_price, labor_cost, voucher_code, voucher_discount,
                         membership_discount, membership_free_visit_used,
                         quote_note, quote_status, repair_status, bill_condition_accepted, escalated_to_shop,
-                        payment_method, payment_status, invoice_number, warranty_days, status, created_at, updated_at
+                        payment_method, payment_status, invoice_number, warranty_days, status,
+                        preferred_shop_id, marketplace_disclaimer_accepted, sos_response_deadline,
+                        commission_rate_snapshot, commission_base_snapshot, payment_receiver,
+                        created_at, updated_at
                     ) VALUES (
                         ?, ?, ?, ?, ?, ?,
                         ?, ?, 0,
@@ -3052,7 +3500,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                         ?, ?, ?, ?,
                         ?, ?,
                         ?, 'ESTIMATE', 'NOT_STARTED', 1, ?,
-                        ?, 'PAYMENT_PENDING', ?, ?, 'SEARCHING_WORKSHOP', ?, ?
+                        ?, 'PAYMENT_PENDING', ?, ?, 'SEARCHING_WORKSHOP',
+                        ?, 1, ?,
+                        ?, ?, ?,
+                        ?, ?
                     )
                     """,
                     (
@@ -3093,14 +3544,30 @@ class AppHandler(SimpleHTTPRequestHandler):
                         mem["free_visit_used"],
                         quote_v1_reason,
                         1 if service_mode == "in_workshop" else 0,
-                        payment_method if payment_method in ("Cash", "bKash_Manual", "Nagad_Manual") else "bKash_Manual",
+                        payment_method if payment_method in ("Cash", "bKash_Manual", "Nagad_Manual", "Bank_Transfer") else "bKash_Manual",
                         invoice_number,
                         max(mem["warranty_days"], max_svc_warranty),
+                        pref_shop_id,
+                        sos_deadline,
+                        snap_rate,
+                        snap_base,
+                        pay_receiver,
                         t,
                         t,
                     ),
                 )
                 b_id = cur.lastrowid
+                if pref_shop_id:
+                    create_notification(
+                        conn, role="workshop", shop_id=pref_shop_id, booking_code=booking_code, category="new_request",
+                        title=f"New {service_mode.upper()} Booking Request {booking_code}",
+                        message=f"{customer_name} requested {final_issue_title} ({vehicle_type.upper()} {vehicle_model}).",
+                    )
+                create_notification(
+                    conn, user_id=uid, role="customer", booking_code=booking_code, category="booking",
+                    title=f"Booking Submitted ({booking_code})",
+                    message=f"Request sent to {chosen_shop['shop_name'] if chosen_shop else 'nearby eligible workshops'}.",
+                )
 
                 for snap in issue_snapshots:
                     conn.execute(
@@ -3178,6 +3645,31 @@ class AppHandler(SimpleHTTPRequestHandler):
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b_id,)).fetchone()
                 serialized = serialize_booking(conn, row, viewer_role="customer", viewer_uid=uid, tracking_secret=tracking_secret)
                 return self.send_json({"booking": serialized, "tracking_secret": tracking_secret}, HTTPStatus.CREATED)
+
+        if path == "/api/notifications/read":
+            if not sess:
+                return self.send_json({"error": "Authentication required."}, HTTPStatus.UNAUTHORIZED)
+            nid = data.get("id")
+            with get_conn() as conn:
+                if nid not in (None, ""):
+                    try:
+                        nid_int = int(nid)
+                    except Exception:
+                        return self.send_json({"error": "Invalid notification id."}, HTTPStatus.BAD_REQUEST)
+                    if sess["role"] == "workshop":
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ? AND (shop_id = ? OR user_id = ?)", (nid_int, sess.get("shop_id"), sess.get("user_id")))
+                    elif sess["role"] == "admin":
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ? AND role = 'admin'", (nid_int,))
+                    else:
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", (nid_int, sess.get("user_id")))
+                else:
+                    if sess["role"] == "workshop":
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE shop_id = ? OR (user_id = ? AND role = 'workshop')", (sess.get("shop_id"), sess.get("user_id")))
+                    elif sess["role"] == "admin":
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE role = 'admin'")
+                    else:
+                        conn.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND role = 'customer'", (sess.get("user_id"),))
+                return self.send_json({"ok": True})
 
         # ── Customer Cancel Booking ──────────────────────────────────────────
         match_cancel = re.match(r"^/api/bookings/([^/]+)/cancel$", path)
@@ -3310,6 +3802,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "UPDATE additional_visit_requests SET status = 'APPROVED', customer_choice = 'APPROVE_SECOND_VISIT', customer_note = ?, responded_at = ? WHERE booking_id = ? AND status = 'PENDING_CUSTOMER'",
                         (note, now_iso(), b["id"]),
                     )
+                    if b["assigned_shop_id"]:
+                        create_notification(
+                            conn, role="workshop", shop_id=b["assigned_shop_id"], booking_code=code, category="quote",
+                            title=f"Quotation V{qv['version_num']} Approved ({code})",
+                            message=f"{b['customer_name']} approved ৳{qv['new_total']}. You may proceed with the repair.",
+                        )
                 elif action == "clarify":
                     if not note:
                         return self.send_json({"error": "Please write your clarification question for the workshop."}, HTTPStatus.BAD_REQUEST)
@@ -3622,6 +4120,150 @@ class AppHandler(SimpleHTTPRequestHandler):
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role=sess["role"], viewer_uid=sess.get("user_id"))})
 
+        # ── Customer Switch Workshop (SOS Rejection / Timeout / Re-select) ───
+        match_switch_ws = re.match(r"^/api/bookings/([^/]+)/switch-workshop$", path)
+        if match_switch_ws:
+            if sess and sess["role"] == "workshop":
+                return self.send_json({"error": "Only the customer can select a replacement workshop."}, HTTPStatus.FORBIDDEN)
+            code = urllib.parse.unquote(match_switch_ws.group(1)).upper()
+            t_sec = str(data.get("tracking_secret", "")).strip()
+            try:
+                new_shop_id = int(data.get("shop_id") or 0)
+            except Exception:
+                return self.send_json({"error": "Valid workshop shop_id is required."}, HTTPStatus.BAD_REQUEST)
+            if new_shop_id <= 0:
+                return self.send_json({"error": "Please select an eligible workshop."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
+                    return self.send_json({"error": "Not authorised to modify this booking."}, HTTPStatus.FORBIDDEN)
+                if b["assigned_shop_id"] is not None and b["status"] not in ("REJECTED", "SEARCHING_WORKSHOP", "APPOINTMENT_PROPOSED"):
+                    return self.send_json({"error": "Workshop has already accepted this job. Cancel first if you wish to change workshops."}, HTTPStatus.BAD_REQUEST)
+                shop = conn.execute("SELECT * FROM partner_shops WHERE id = ? AND is_suspended = 0 AND commission_paused = 0", (new_shop_id,)).fetchone()
+                if not shop:
+                    return self.send_json({"error": "Selected workshop is currently unavailable."}, HTTPStatus.BAD_REQUEST)
+                ok_cap, cap_err = shop_meets_booking_capabilities(conn, shop, b)
+                if not ok_cap:
+                    return self.send_json({"error": cap_err}, HTTPStatus.BAD_REQUEST)
+                sh_clean = sanitize_shop(shop)
+                if get_shop_active_jobs_count(conn, shop["id"]) >= sh_clean["max_active_jobs"]:
+                    return self.send_json({"error": f"{shop['shop_name']} is currently at full booking capacity."}, HTTPStatus.CONFLICT)
+                t = now_iso()
+                resp_mins = sh_clean["response_window_mins"]
+                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if b["service_mode"] == "roadside" else ""
+                snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=new_shop_id)
+                conn.execute(
+                    """
+                    UPDATE bookings
+                    SET preferred_shop_id = ?, assigned_shop_id = NULL, status = 'SEARCHING_WORKSHOP',
+                        rejection_reason = '', appointment_status = '', sos_response_deadline = ?,
+                        commission_rate_snapshot = ?, commission_base_snapshot = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (new_shop_id, sos_deadline, snap_rate, snap_base, t, b["id"]),
+                )
+                record_status_change(conn, b["id"], b["status"], "SEARCHING_WORKSHOP", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Customer selected replacement workshop: {shop['shop_name']}")
+                create_notification(
+                    conn, role="workshop", shop_id=new_shop_id, booking_code=code, category="new_request",
+                    title=f"New {b['service_mode'].upper()} Request {code}",
+                    message=f"{b['customer_name']} selected your workshop for {b['issue_category']}.",
+                )
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
+
+        # ── Customer Respond to Proposed Appointment (In-Home / In-Workshop) ─
+        match_resp_appt = re.match(r"^/api/bookings/([^/]+)/respond-appointment$", path)
+        if match_resp_appt:
+            if sess and sess["role"] == "workshop":
+                return self.send_json({"error": "Workshops cannot approve their own appointment proposals."}, HTTPStatus.FORBIDDEN)
+            code = urllib.parse.unquote(match_resp_appt.group(1)).upper()
+            decision = str(data.get("decision", "")).strip().lower()
+            t_sec = str(data.get("tracking_secret", "")).strip()
+            if decision not in ("accept", "decline"):
+                return self.send_json({"error": "Decision must be 'accept' or 'decline'."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
+                    return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
+                if b["status"] != "APPOINTMENT_PROPOSED" and b["appointment_status"] != "PROPOSED":
+                    return self.send_json({"error": "No pending appointment proposal found for this booking."}, HTTPStatus.BAD_REQUEST)
+                t = now_iso()
+                prev_shop_id = b["assigned_shop_id"]
+                if decision == "accept":
+                    new_date = b["proposed_date"] or b["scheduled_date"]
+                    new_slot = b["proposed_slot"] or b["scheduled_slot"]
+                    conn.execute(
+                        """
+                        UPDATE bookings
+                        SET scheduled_date = ?, scheduled_slot = ?, appointment_status = 'CONFIRMED',
+                            status = 'ACCEPTED', repair_status = 'ACCEPTED', accepted_at = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (new_date, new_slot, t, t, b["id"]),
+                    )
+                    record_status_change(conn, b["id"], b["status"], "ACCEPTED", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Customer accepted proposed appointment: {new_date} {new_slot}".strip())
+                    if prev_shop_id:
+                        create_notification(
+                            conn, role="workshop", shop_id=prev_shop_id, booking_code=code, category="appointment",
+                            title=f"Appointment Confirmed ({code})",
+                            message=f"{b['customer_name']} accepted your proposed slot ({new_date} {new_slot}).",
+                        )
+                else:
+                    conn.execute(
+                        """
+                        UPDATE bookings
+                        SET assigned_shop_id = NULL, preferred_shop_id = NULL, appointment_status = 'DECLINED',
+                            status = 'SEARCHING_WORKSHOP', repair_status = 'NOT_STARTED', updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (t, b["id"]),
+                    )
+                    record_status_change(conn, b["id"], b["status"], "SEARCHING_WORKSHOP", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], "Customer declined proposed appointment time; ready to select another workshop")
+                    if prev_shop_id:
+                        create_notification(
+                            conn, role="workshop", shop_id=prev_shop_id, booking_code=code, category="appointment",
+                            title=f"Proposed Slot Declined ({code})",
+                            message=f"{b['customer_name']} declined the proposed time for {code}.",
+                        )
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
+
+        # ── Customer Acknowledge In-Workshop Vehicle Handover ────────────────
+        match_ack_ho = re.match(r"^/api/bookings/([^/]+)/ack-handover$", path)
+        if match_ack_ho:
+            if sess and sess["role"] == "workshop":
+                return self.send_json({"error": "Only the customer can acknowledge vehicle handover."}, HTTPStatus.FORBIDDEN)
+            code = urllib.parse.unquote(match_ack_ho.group(1)).upper()
+            t_sec = str(data.get("tracking_secret", "")).strip()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if not is_booking_customer_owner(conn, b, sess=sess, tracking_secret=t_sec):
+                    return self.send_json({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
+                ho = conn.execute("SELECT * FROM vehicle_handovers WHERE booking_id = ?", (b["id"],)).fetchone()
+                if not ho:
+                    return self.send_json({"error": "No vehicle handover record has been submitted by the workshop yet."}, HTTPStatus.BAD_REQUEST)
+                td_auth = 1 if data.get("test_drive_authorized", ho["test_drive_authorized"]) else 0
+                t = now_iso()
+                conn.execute(
+                    "UPDATE vehicle_handovers SET customer_acknowledged = 1, customer_acknowledged_at = ?, test_drive_authorized = ?, updated_at = ? WHERE id = ?",
+                    (t, td_auth, t, ho["id"]),
+                )
+                log_audit(conn, sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], "VEHICLE_HANDOVER_ACKNOWLEDGED", "booking", code, f"test_drive_authorized={td_auth}")
+                if b["assigned_shop_id"]:
+                    create_notification(
+                        conn, role="workshop", shop_id=b["assigned_shop_id"], booking_code=code, category="handover",
+                        title=f"Vehicle Handover Acknowledged ({code})",
+                        message=f"{b['customer_name']} acknowledged intake condition (Test drive: {'Authorised' if td_auth else 'Not authorised'}).",
+                    )
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
+
         # ── Customer Submit Payment (Cash or Manual Digital TX ID) ───────────
         match_pay = re.match(r"^/api/bookings/([^/]+)/submit-payment$", path)
         if match_pay:
@@ -3629,10 +4271,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             method = str(data.get("payment_method", "Cash")).strip()
             tx_ref = str(data.get("transaction_ref", "")).strip()[:64]
             t_sec = str(data.get("tracking_secret", "")).strip()
-            if method not in ("Cash", "bKash_Manual", "Nagad_Manual"):
-                return self.send_json({"error": "Invalid payment method. Choose Cash, bKash_Manual, or Nagad_Manual."}, HTTPStatus.BAD_REQUEST)
+            if method not in ("Cash", "bKash_Manual", "Nagad_Manual", "Bank_Transfer"):
+                return self.send_json({"error": "Invalid payment method. Choose Cash, bKash_Manual, Nagad_Manual, or Bank_Transfer."}, HTTPStatus.BAD_REQUEST)
             if method != "Cash" and len(tx_ref) < 4:
-                return self.send_json({"error": "Please enter your bKash/Nagad Transaction ID (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
+                return self.send_json({"error": "Please enter your bKash/Nagad/Bank Transaction Reference (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
             if sess and sess["role"] == "workshop":
                 return self.send_json({"error": "Switch to Customer account to submit customer payment, or use 'Record Cash Received' in Workshop portal."}, HTTPStatus.FORBIDDEN)
 
@@ -3715,7 +4357,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "Only the customer can rate this service."}, HTTPStatus.FORBIDDEN)
                 if b["status"] != "COMPLETED":
                     return self.send_json({"error": "Ratings can only be submitted after booking is COMPLETED."}, HTTPStatus.BAD_REQUEST)
+                if b["rating_score"] is not None:
+                    return self.send_json({"error": "A verified review has already been submitted for this booking."}, HTTPStatus.BAD_REQUEST)
                 conn.execute("UPDATE bookings SET rating_score = ?, rating_comment = ?, rated_at = ? WHERE id = ?", (score, comment, now_iso(), b["id"]))
+                if b["assigned_shop_id"]:
+                    create_notification(
+                        conn, role="workshop", shop_id=b["assigned_shop_id"], booking_code=code, category="review",
+                        title=f"New {score}-Star Customer Review ({code})",
+                        message=comment or f"{b['customer_name']} rated your service {score}/5.",
+                    )
+                _hot_cache_clear()
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])})
 
@@ -3741,6 +4392,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if cat == "BILLING_DISPUTE" and b["status"] not in ("COMPLETED", "CLOSED_WITHOUT_REPAIR"):
                     conn.execute("UPDATE bookings SET status = 'DISPUTED', updated_at = ? WHERE id = ?", (now_iso(), b["id"]))
                     record_status_change(conn, b["id"], b["status"], "DISPUTED", sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Dispute opened: {desc}")
+                create_notification(
+                    conn, role="admin", booking_code=code, category="complaint",
+                    title=f"Customer Complaint ({code}): {cat}",
+                    message=desc[:200],
+                )
+                if b["assigned_shop_id"]:
+                    create_notification(
+                        conn, role="workshop", shop_id=b["assigned_shop_id"], booking_code=code, category="complaint",
+                        title=f"Complaint Filed ({code})",
+                        message=f"{cat}: {desc[:180]}",
+                    )
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])}, HTTPStatus.CREATED)
 
@@ -3761,6 +4423,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "INSERT INTO warranty_claims (booking_id, user_id, issue_description, status, created_at) VALUES (?, ?, ?, 'SUBMITTED', ?)",
                     (b["id"], sess.get("user_id") if sess else b["user_id"], desc, now_iso()),
                 )
+                create_notification(
+                    conn, role="admin", booking_code=code, category="warranty",
+                    title=f"Warranty Claim Submitted ({code})",
+                    message=desc[:200],
+                )
+                if b["assigned_shop_id"]:
+                    create_notification(
+                        conn, role="workshop", shop_id=b["assigned_shop_id"], booking_code=code, category="warranty",
+                        title=f"Warranty Claim ({code})",
+                        message=desc[:180],
+                    )
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="customer", viewer_uid=row["user_id"], tracking_secret=row["tracking_secret"])}, HTTPStatus.CREATED)
 
@@ -3790,21 +4463,33 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not ok_cap:
                     return self.send_json({"error": cap_err}, HTTPStatus.FORBIDDEN)
 
+                sh_clean = sanitize_shop(shop)
+                if get_shop_active_jobs_count(conn, shop["id"]) >= sh_clean["max_active_jobs"]:
+                    return self.send_json({"error": f"Workshop has reached its maximum active jobs limit ({sh_clean['max_active_jobs']}). Complete an active job or increase capacity in Workshop Profile."}, HTTPStatus.CONFLICT)
+
                 t = now_iso()
+                snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=s["shop_id"])
+                appt_st = "CONFIRMED" if b["service_mode"] in ("home", "in_workshop") else ""
                 cur = conn.execute(
                     """
                     UPDATE bookings
                     SET assigned_shop_id = ?, assigned_mechanic_name = ?, accepted_at = ?,
+                        appointment_status = ?, commission_rate_snapshot = ?, commission_base_snapshot = ?,
                         repair_status = 'ACCEPTED', status = 'ACCEPTED', updated_at = ?
                     WHERE id = ? AND assigned_shop_id IS NULL AND status IN ('REQUESTED', 'SEARCHING_WORKSHOP')
                     """,
-                    (s["shop_id"], mech_name or shop["owner_name"], t, t, b["id"]),
+                    (s["shop_id"], mech_name or shop["owner_name"], t, appt_st, snap_rate, snap_base, t, b["id"]),
                 )
                 if cur.rowcount != 1:
                     return self.send_json({"error": "Another workshop has already accepted this booking, or it is no longer open."}, HTTPStatus.CONFLICT)
 
                 record_status_change(conn, b["id"], b["status"], "ACCEPTED", s["user_id"], "workshop", shop["shop_name"], f"Accepted by {shop['shop_name']}")
                 log_audit(conn, s["user_id"], "workshop", shop["shop_name"], "BOOKING_ACCEPTED", "booking", code, f"shop_id={s['shop_id']}")
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="accepted",
+                    title=f"Booking Accepted by {shop['shop_name']} ({code})",
+                    message=f"{shop['shop_name']} accepted your {b['service_mode'].replace('_', ' ')} request. Assigned lead: {mech_name or shop['owner_name']}.",
+                )
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 
@@ -3814,22 +4499,192 @@ class AppHandler(SimpleHTTPRequestHandler):
             if not s:
                 return
             code = urllib.parse.unquote(match_ws_rej.group(1)).upper()
-            reason = str(data.get("reason", "Workshop unavailable")).strip()[:200]
+            reason = str(data.get("reason", "Workshop unavailable")).strip()[:200] or "Workshop unavailable"
             with get_conn() as conn:
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                shop = conn.execute("SELECT shop_name FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone()
+                sh_name = shop["shop_name"] if shop else s["username"]
+                try:
+                    rej_ids = json.loads(b["rejected_shop_ids_json"] or "[]")
+                except Exception:
+                    rej_ids = []
+                if s["shop_id"] not in rej_ids:
+                    rej_ids.append(s["shop_id"])
+                t = now_iso()
                 if b["assigned_shop_id"] == s["shop_id"]:
                     if b["repair_status"] in ("REPAIR_IN_PROGRESS", "REPAIR_COMPLETED") or b["status"] == "COMPLETED":
                         return self.send_json({"error": "Cannot release a booking after repair has started or completed."}, HTTPStatus.BAD_REQUEST)
                     conn.execute(
-                        "UPDATE bookings SET assigned_shop_id = NULL, assigned_mechanic_name = '', repair_status = 'NOT_STARTED', status = 'SEARCHING_WORKSHOP', updated_at = ? WHERE id = ?",
-                        (now_iso(), b["id"]),
+                        "UPDATE bookings SET assigned_shop_id = NULL, preferred_shop_id = NULL, assigned_mechanic_name = '', rejected_shop_ids_json = ?, rejection_reason = ?, repair_status = 'NOT_STARTED', status = 'REJECTED', updated_at = ? WHERE id = ?",
+                        (json.dumps(rej_ids), reason, t, b["id"]),
                     )
-                    record_status_change(conn, b["id"], b["status"], "SEARCHING_WORKSHOP", s["user_id"], "workshop", s["username"], f"Workshop released job: {reason}")
+                    record_status_change(conn, b["id"], b["status"], "REJECTED", s["user_id"], "workshop", sh_name, f"Workshop rejected/released job: {reason}")
+                    create_notification(
+                        conn, user_id=b["user_id"], role="customer", booking_code=code, category="rejected",
+                        title=f"Workshop Unavailable ({code})",
+                        message=f"{sh_name} could not take your request ({reason}). Please choose another eligible workshop.",
+                    )
+                elif b["preferred_shop_id"] == s["shop_id"] and b["assigned_shop_id"] is None:
+                    conn.execute(
+                        "UPDATE bookings SET preferred_shop_id = NULL, rejected_shop_ids_json = ?, rejection_reason = ?, status = 'REJECTED', updated_at = ? WHERE id = ?",
+                        (json.dumps(rej_ids), reason, t, b["id"]),
+                    )
+                    record_status_change(conn, b["id"], b["status"], "REJECTED", s["user_id"], "workshop", sh_name, f"Selected workshop rejected request: {reason}")
+                    create_notification(
+                        conn, user_id=b["user_id"], role="customer", booking_code=code, category="rejected",
+                        title=f"{sh_name} Declined Request ({code})",
+                        message=f"Reason: {reason}. You can select another available workshop right away.",
+                    )
                 else:
-                    log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_DECLINED_NEARBY", "booking", code, reason)
-                return self.send_json({"ok": True})
+                    log_audit(conn, s["user_id"], "workshop", sh_name, "WORKSHOP_DECLINED_NEARBY", "booking", code, reason)
+                return self.send_json({"ok": True, "booking_code": code, "reason": reason})
+
+        # Workshop Propose Alternative Appointment (In-Home / In-Workshop)
+        match_ws_propose = re.match(r"^/api/workshop/bookings/([^/]+)/propose-time$", path)
+        if match_ws_propose:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_propose.group(1)).upper()
+            p_date = str(data.get("proposed_date", "")).strip()[:20]
+            p_slot = str(data.get("proposed_slot", "")).strip()[:60]
+            p_note = str(data.get("proposal_note", "")).strip()[:240]
+            if not p_slot and not p_date:
+                return self.send_json({"error": "Please specify a proposed appointment date or time slot."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone()
+                if not shop or shop["is_suspended"]:
+                    return self.send_json({"error": "Workshop is suspended or unavailable."}, HTTPStatus.FORBIDDEN)
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if b["service_mode"] == "roadside":
+                    return self.send_json({"error": "SOS emergency requests require immediate acceptance or rejection, not rescheduling."}, HTTPStatus.BAD_REQUEST)
+                if b["assigned_shop_id"] is not None and b["assigned_shop_id"] != s["shop_id"]:
+                    return self.send_json({"error": "Booking is assigned to another workshop."}, HTTPStatus.FORBIDDEN)
+                if b["repair_status"] in ("REPAIR_IN_PROGRESS", "REPAIR_COMPLETED") or b["status"] in TERMINAL_STATUSES:
+                    return self.send_json({"error": "Cannot reschedule a booking that is already in repair or closed."}, HTTPStatus.BAD_REQUEST)
+                ok_cap, cap_err = shop_meets_booking_capabilities(conn, shop, b)
+                if not ok_cap:
+                    return self.send_json({"error": cap_err}, HTTPStatus.FORBIDDEN)
+                t = now_iso()
+                conn.execute(
+                    """
+                    UPDATE bookings
+                    SET assigned_shop_id = ?, proposed_date = ?, proposed_slot = ?, proposal_note = ?,
+                        appointment_status = 'PROPOSED', status = 'APPOINTMENT_PROPOSED', updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (s["shop_id"], p_date, p_slot, p_note, t, b["id"]),
+                )
+                record_status_change(conn, b["id"], b["status"], "APPOINTMENT_PROPOSED", s["user_id"], "workshop", shop["shop_name"], f"Proposed appointment: {p_date} {p_slot}. {p_note}".strip())
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="appointment",
+                    title=f"Alternative Time Proposed ({code})",
+                    message=f"{shop['shop_name']} proposed {p_date} {p_slot}. {p_note}".strip(),
+                )
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
+
+        # Workshop Vehicle Handover Intake & Return Condition (In-Workshop Services)
+        match_ws_ho = re.match(r"^/api/workshop/bookings/([^/]+)/handover$", path)
+        if match_ws_ho:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_ho.group(1)).upper()
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+                if not b or b["assigned_shop_id"] != s["shop_id"]:
+                    return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                existing_ho = conn.execute("SELECT * FROM vehicle_handovers WHERE booking_id = ?", (b["id"],)).fetchone()
+                t = now_iso()
+                odo = existing_ho["odometer_km"] if existing_ho else b["odometer_km"]
+                if data.get("odometer_km") not in (None, ""):
+                    try:
+                        odo = parse_bdt_amount(data.get("odometer_km"), "Odometer (km)", max_val=2_000_000)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                ret_odo = existing_ho["return_odometer_km"] if existing_ho else None
+                if data.get("return_odometer_km") not in (None, ""):
+                    try:
+                        ret_odo = parse_bdt_amount(data.get("return_odometer_km"), "Return odometer (km)", max_val=2_000_000)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                fuel = str(data.get("fuel_level", existing_ho["fuel_level"] if existing_ho else "")).strip()[:40]
+                dmg = str(data.get("existing_damage", existing_ho["existing_damage"] if existing_ho else "")).strip()[:400]
+                vis = str(data.get("visible_condition", existing_ho["visible_condition"] if existing_ho else "")).strip()[:400]
+                acc = str(data.get("accessories_keys", existing_ho["accessories_keys"] if existing_ho else "")).strip()[:240]
+                td_auth = 1 if data.get("test_drive_authorized", existing_ho["test_drive_authorized"] if existing_ho else 0) else 0
+                ret_cond = str(data.get("return_condition", existing_ho["return_condition"] if existing_ho else "")).strip()[:400]
+                returned_at = t if (data.get("mark_returned") or ret_cond) else (existing_ho["returned_at"] if existing_ho else "")
+                try:
+                    ho_photos = json.loads(existing_ho["handover_photo_paths_json"] or "[]") if existing_ho else []
+                except Exception:
+                    ho_photos = []
+                if data.get("handover_photo_data"):
+                    try:
+                        hp = save_photo_data_url(data["handover_photo_data"], b["booking_code"], tag="handover")
+                        ho_photos.append(hp)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if existing_ho:
+                    conn.execute(
+                        """
+                        UPDATE vehicle_handovers
+                        SET odometer_km = ?, fuel_level = ?, existing_damage = ?, visible_condition = ?,
+                            accessories_keys = ?, test_drive_authorized = ?, handover_photo_paths_json = ?,
+                            return_odometer_km = ?, return_condition = ?, returned_at = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (odo, fuel, dmg, vis, acc, td_auth, json.dumps(ho_photos), ret_odo, ret_cond, returned_at, t, existing_ho["id"]),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO vehicle_handovers
+                        (booking_id, shop_id, odometer_km, fuel_level, existing_damage, visible_condition,
+                         accessories_keys, test_drive_authorized, handover_photo_paths_json,
+                         return_odometer_km, return_condition, returned_at, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (b["id"], s["shop_id"], odo, fuel, dmg, vis, acc, td_auth, json.dumps(ho_photos), ret_odo, ret_cond, returned_at, t, t),
+                    )
+                log_audit(conn, s["user_id"], "workshop", s["username"], "VEHICLE_HANDOVER_RECORDED", "booking", code, f"odo={odo} fuel={fuel} returned={bool(returned_at)}")
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="handover",
+                    title=f"Vehicle Handover Recorded ({code})",
+                    message="Workshop recorded your vehicle handover & condition details. Please review and acknowledge in Active Bookings.",
+                )
+                row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
+
+        # Workshop Reply to Verified Customer Review
+        match_ws_rev_reply = re.match(r"^/api/workshop/reviews/([^/]+)/reply$", path)
+        if match_ws_rev_reply:
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            code = urllib.parse.unquote(match_ws_rev_reply.group(1)).upper()
+            reply_txt = str(data.get("reply", "")).strip()[:500]
+            if len(reply_txt) < 2:
+                return self.send_json({"error": "Please enter a reply message (at least 2 characters)."}, HTTPStatus.BAD_REQUEST)
+            with get_conn() as conn:
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ? AND assigned_shop_id = ?", (code, s["shop_id"])).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found for your workshop."}, HTTPStatus.NOT_FOUND)
+                if b["rating_score"] is None:
+                    return self.send_json({"error": "Customer has not submitted a review for this booking yet."}, HTTPStatus.BAD_REQUEST)
+                conn.execute("UPDATE bookings SET workshop_reply = ?, workshop_replied_at = ? WHERE id = ?", (reply_txt, now_iso(), b["id"]))
+                _hot_cache_clear()
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="review",
+                    title=f"Workshop Replied to Your Review ({code})",
+                    message=reply_txt[:200],
+                )
+                return self.send_json({"ok": True, "booking_code": code, "workshop_reply": reply_txt})
 
         # Workshop Confirm Initial Estimate (No Extra Charge)
         match_ws_conf = re.match(r"^/api/workshop/bookings/([^/]+)/confirm-estimate$", path)
@@ -4026,6 +4881,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                     conn.rollback()
                     return self.send_json({"error": tamper_post}, HTTPStatus.BAD_REQUEST)
 
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="quote",
+                    title=f"Revised Quotation Awaiting Approval ({code})",
+                    message=f"Updated total: ৳{q_totals['total']}. Reason: {reason[:160]}",
+                )
+
                 row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
                 return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
 
@@ -4170,7 +5031,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     )
                 else:
                     req_method = str(data.get("payment_method", "")).strip()
-                    eff_method = req_method if req_method in ("Cash", "bKash_Manual", "Nagad_Manual") else (b["payment_method"] or "Cash")
+                    eff_method = req_method if req_method in ("Cash", "bKash_Manual", "Nagad_Manual", "Bank_Transfer") else (b["payment_method"] or "Cash")
                     conn.execute(
                         """
                         INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, verification_note, verified_at, created_at)
@@ -4185,6 +5046,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                     (eff_method, final_st, t, b["id"]),
                 )
                 upsert_workshop_settlement(conn, b, totals["total"])
+                create_notification(
+                    conn, user_id=b["user_id"], role="customer", booking_code=code, category="payment",
+                    title=f"Payment Confirmed & Job Completed ({code})",
+                    message=f"Payment of ৳{totals['total']} ({eff_method}) confirmed. Your service is complete — leave a review!",
+                )
                 record_status_change(
                     conn,
                     b["id"],
@@ -4807,7 +5673,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 u = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone())
                 return self.send_json({"user": u})
 
-        # ── Workshop Online Status & Progress Transitions ────────────────────
+        # ── Workshop Online Status, Profile Self-Management & Progress ───────
         if path == "/api/workshop/status":
             s = self._require_role({"workshop"})
             if not s:
@@ -4821,7 +5687,111 @@ class AppHandler(SimpleHTTPRequestHandler):
                 lat = float(data["lat"]) if data.get("lat") not in (None, "") else shop["lat"]
                 lng = float(data["lng"]) if data.get("lng") not in (None, "") else shop["lng"]
                 conn.execute("UPDATE partner_shops SET is_online = ?, is_available = ?, lat = ?, lng = ? WHERE id = ?", (is_online, is_avail, lat, lng, s["shop_id"]))
+                _hot_cache_clear()
                 return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone())})
+
+        if path == "/api/workshop/profile":
+            s = self._require_role({"workshop"})
+            if not s:
+                return
+            with get_conn() as conn:
+                shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone()
+                if not shop:
+                    return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+                if shop["is_suspended"]:
+                    return self.send_json({"error": "Suspended workshop cannot edit profile."}, HTTPStatus.FORBIDDEN)
+                sh_clean = sanitize_shop(shop)
+                updates = {}
+                if "shop_name" in data and str(data["shop_name"]).strip():
+                    updates["shop_name"] = str(data["shop_name"]).strip()[:120]
+                if "bio" in data:
+                    updates["bio"] = str(data["bio"] or "").strip()[:600]
+                if "address" in data and str(data["address"]).strip():
+                    updates["address"] = str(data["address"]).strip()[:240]
+                if "operating_hours" in data and str(data["operating_hours"]).strip():
+                    updates["operating_hours"] = str(data["operating_hours"]).strip()[:120]
+                if "payout_account" in data:
+                    updates["payout_account"] = str(data["payout_account"] or "").strip()[:140]
+                if "max_active_jobs" in data and data["max_active_jobs"] not in (None, ""):
+                    try:
+                        updates["max_active_jobs"] = parse_positive_qty(data["max_active_jobs"], "Max active jobs", max_qty=50)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if "response_window_mins" in data and data["response_window_mins"] not in (None, ""):
+                    try:
+                        rw = parse_positive_qty(data["response_window_mins"], "SOS response window (mins)", max_qty=60)
+                        updates["response_window_mins"] = max(3, rw)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if "avg_eta_mins" in data and data["avg_eta_mins"] not in (None, ""):
+                    try:
+                        updates["avg_eta_mins"] = parse_positive_qty(data["avg_eta_mins"], "Average ETA (mins)", max_qty=180)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                for bcol in ("supports_car", "supports_bike", "supports_sos", "supports_home", "supports_in_workshop", "is_available"):
+                    if bcol in data:
+                        updates[bcol] = 1 if data[bcol] else 0
+                if "capabilities" in data and isinstance(data["capabilities"], list):
+                    valid_caps = [str(c) for c in data["capabilities"] if c in ALL_WORKSHOP_CAPABILITIES]
+                    updates["capabilities_json"] = json.dumps(valid_caps or ["general_repair"])
+                if "service_areas" in data and isinstance(data["service_areas"], list):
+                    valid_areas = [str(z).lower() for z in data["service_areas"] if str(z).lower() in VALID_ZONES]
+                    updates["service_areas_json"] = json.dumps(valid_areas or [shop["zone"]])
+                if "holidays" in data and isinstance(data["holidays"], list):
+                    clean_hols = [str(h).strip()[:40] for h in data["holidays"] if str(h).strip()][:30]
+                    updates["holidays_json"] = json.dumps(clean_hols)
+                if "mechanics" in data and isinstance(data["mechanics"], list):
+                    clean_mechs = []
+                    for m in data["mechanics"][:30]:
+                        if isinstance(m, dict) and str(m.get("name", "")).strip():
+                            clean_mechs.append({
+                                "name": str(m.get("name", "")).strip()[:80],
+                                "specialty": str(m.get("specialty", "General Mechanic")).strip()[:80],
+                                "phone": str(m.get("phone", "")).strip()[:20],
+                                "active": bool(m.get("active", True)),
+                            })
+                    updates["mechanics_json"] = json.dumps(clean_mechs)
+                if "custom_pricing" in data and isinstance(data["custom_pricing"], dict):
+                    clean_cp = {}
+                    for k, v in list(data["custom_pricing"].items())[:25]:
+                        if v not in (None, ""):
+                            try:
+                                clean_cp[str(k)[:50]] = parse_bdt_amount(v, f"Price ({k})", max_val=500_000)
+                            except ValueError as e:
+                                return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                    updates["custom_pricing_json"] = json.dumps(clean_cp)
+                if data.get("logo_data"):
+                    try:
+                        updates["logo_path"] = save_photo_data_url(data["logo_data"], f"ws_logo_{shop['id']}", tag="logo")
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if data.get("cover_data"):
+                    try:
+                        updates["cover_path"] = save_photo_data_url(data["cover_data"], f"ws_cover_{shop['id']}", tag="cover")
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                gallery = list(sh_clean.get("gallery") or [])
+                if data.get("add_gallery_data"):
+                    if len(gallery) >= 8:
+                        return self.send_json({"error": "Maximum 8 gallery photos allowed per workshop."}, HTTPStatus.BAD_REQUEST)
+                    try:
+                        gp = save_photo_data_url(data["add_gallery_data"], f"ws_gal_{shop['id']}", tag="gal")
+                        gallery.append(gp)
+                        updates["gallery_json"] = json.dumps(gallery)
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+                if data.get("remove_gallery_path"):
+                    rem = str(data["remove_gallery_path"]).strip()
+                    gallery = [g for g in gallery if g != rem]
+                    updates["gallery_json"] = json.dumps(gallery)
+
+                if not updates:
+                    return self.send_json({"error": "No valid workshop profile fields provided."}, HTTPStatus.BAD_REQUEST)
+                set_sql = ", ".join(f"{k} = ?" for k in updates.keys())
+                conn.execute(f"UPDATE partner_shops SET {set_sql} WHERE id = ?", list(updates.values()) + [shop["id"]])
+                log_audit(conn, s["user_id"], "workshop", s["username"], "WORKSHOP_PROFILE_UPDATED", "shop", shop["id"], ",".join(sorted(updates.keys())))
+                _hot_cache_clear()
+                return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop["id"],)).fetchone())})
 
         match_ws_prog = re.match(r"^/api/workshop/bookings/([^/]+)/status$", path)
         if match_ws_prog:
@@ -4955,6 +5925,32 @@ class AppHandler(SimpleHTTPRequestHandler):
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "WHATSAPP_NUMBER_UPDATED", "settings", "whatsapp_business_phone", wa_phone)
                 return self.send_json({"whatsapp_business_phone": wa_phone})
 
+        if path == "/api/admin/settings/commission":
+            with get_conn() as conn:
+                cfg = get_commission_config(conn)
+                if "default_rate_pct" in data and data["default_rate_pct"] not in (None, ""):
+                    try:
+                        rate_val = float(data["default_rate_pct"])
+                        if math.isnan(rate_val) or math.isinf(rate_val) or rate_val < 0 or rate_val > 50:
+                            raise ValueError()
+                        cfg["default_rate_pct"] = round(rate_val, 2)
+                    except Exception:
+                        return self.send_json({"error": "Commission percentage must be a number between 0 and 50."}, HTTPStatus.BAD_REQUEST)
+                if "calculation_base" in data:
+                    base_val = str(data["calculation_base"] or "").strip().lower()
+                    if base_val not in VALID_COMMISSION_BASES:
+                        return self.send_json({"error": f"Invalid calculation_base. Choose one of: {', '.join(sorted(VALID_COMMISSION_BASES))}."}, HTTPStatus.BAD_REQUEST)
+                    cfg["calculation_base"] = base_val
+                if "settlement_cycle" in data:
+                    cyc = str(data["settlement_cycle"] or "").strip().lower()
+                    if cyc not in ("weekly", "biweekly", "monthly"):
+                        return self.send_json({"error": "Settlement cycle must be weekly, biweekly, or monthly."}, HTTPStatus.BAD_REQUEST)
+                    cfg["settlement_cycle"] = cyc
+                cfg["configured"] = True
+                set_setting(conn, "commission_config", cfg)
+                log_audit(conn, s.get("user_id"), "admin", s["username"], "COMMISSION_CONFIG_UPDATED", "settings", "commission_config", json.dumps(cfg))
+                return self.send_json({"commission_config": cfg})
+
         match_ws_comm = re.match(r"^/api/admin/workshops/(\d+)/commission$", path)
         if match_ws_comm:
             shop_id = int(match_ws_comm.group(1))
@@ -4963,9 +5959,24 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if not sh:
                     return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
                 updates = {}
-                if "commission_rate_pct" in data:
+                if "commission_rate_override" in data:
+                    raw_ov = data["commission_rate_override"]
+                    if raw_ov in (None, ""):
+                        updates["commission_rate_override"] = None
+                    else:
+                        try:
+                            ov_val = float(raw_ov)
+                            if math.isnan(ov_val) or math.isinf(ov_val) or ov_val < 0 or ov_val > 50:
+                                raise ValueError()
+                            updates["commission_rate_override"] = round(ov_val, 2)
+                            updates["commission_rate_pct"] = int(round(ov_val))
+                        except Exception:
+                            return self.send_json({"error": "Commission override must be between 0 and 50% (or empty to use platform default)."}, HTTPStatus.BAD_REQUEST)
+                elif "commission_rate_pct" in data:
                     try:
-                        updates["commission_rate_pct"] = parse_bdt_amount(data["commission_rate_pct"], "Commission rate %", max_val=50)
+                        val = parse_bdt_amount(data["commission_rate_pct"], "Commission rate %", max_val=50)
+                        updates["commission_rate_pct"] = val
+                        updates["commission_rate_override"] = float(val)
                     except ValueError as e:
                         return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
                 if "commission_paused" in data:
@@ -4974,8 +5985,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "No commission updates provided."}, HTTPStatus.BAD_REQUEST)
                 set_sql = ", ".join(f"{k} = ?" for k in updates.keys())
                 conn.execute(f"UPDATE partner_shops SET {set_sql} WHERE id = ?", list(updates.values()) + [shop_id])
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "WORKSHOP_COMMISSION_UPDATED", "shop", shop_id, json.dumps(updates))
-                return self.send_json({"shop": dict(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone())})
+                return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone())})
 
         match_cat_upd = re.match(r"^/api/admin/catalog/([^/]+)$", path)
         if match_cat_upd:

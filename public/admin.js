@@ -232,27 +232,27 @@
         <div class="stat-card">
           <div class="stat-label">Total bookings</div>
           <div class="stat-value">${a.total_bookings || 0}</div>
-          <div class="stat-meta">${a.active_open || 0} currently open</div>
+          <div class="stat-meta">SOS: ${a.sos_bookings || 0} · Home: ${a.home_bookings || 0} · Shop: ${a.in_workshop_bookings || 0}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Completed orders</div>
-          <div class="stat-value">${a.completed || 0}</div>
-          <div class="stat-meta">OTP + payment verified</div>
+          <div class="stat-label">Workshops &amp; customers</div>
+          <div class="stat-value">${a.verified_workshops || 0}/${a.total_workshops || 0}</div>
+          <div class="stat-meta">${a.pending_workshops || 0} pending · ${a.total_customers || 0} customers</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Completed / active</div>
+          <div class="stat-value">${a.completed || 0} / ${a.active_open || 0}</div>
+          <div class="stat-meta">Cancelled/Rejected: ${a.cancelled || 0}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Verified revenue</div>
           <div class="stat-value">${bdt(a.verified_revenue || 0)}</div>
-          <div class="stat-meta">Paid customer bills</div>
+          <div class="stat-meta">Commission owed: ${bdt(a.total_commission_owed || 0)}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Pending payments</div>
-          <div class="stat-value">${a.pending_payments || 0}</div>
-          <div class="stat-meta">Awaiting verification</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Open disputes</div>
-          <div class="stat-value">${a.open_complaints || 0}</div>
-          <div class="stat-meta">Pending settlements: ${bdt(a.pending_settlements || 0)}</div>
+          <div class="stat-label">Support &amp; health</div>
+          <div class="stat-value">${a.open_complaints || 0} / ${a.open_warranty_claims || 0}</div>
+          <div class="stat-meta">DB: ${esc(a.db_engine || "sqlite")} · Media: ${a.media_files_count || 0}</div>
         </div>
       </div>
 
@@ -1204,10 +1204,46 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title">Workshop commission ledger &amp; settlements</h1>
-          <p class="portal-page-sub">Track MECH commission owed on direct workshop cash/bKash confirmations, record commission payments, or pause overdue workshops.</p>
+          <h1 class="portal-page-title">Workshop commission policy &amp; settlements</h1>
+          <p class="portal-page-sub">Configure MECH commission rate &amp; calculation base (snapshotted per booking so historical agreements never change). Active customer repairs are never blocked by commission balances.</p>
         </div>
       </div>
+
+      ${(() => {
+        const cfg = state.commissionConfig || { default_rate_pct: 0, calculation_base: "labor_and_parts", settlement_cycle: "weekly", configured: false };
+        return `
+          <form id="admCommPolicyForm" class="card" style="margin-bottom:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h3 class="card-title" style="margin:0;">Platform Commission Configuration</h3>
+              <span class="badge ${cfg.configured ? "badge-green" : "badge-amber"}">${cfg.configured ? "Configured" : "Not Yet Finalised (0% Default)"}</span>
+            </div>
+            <div class="form-grid-3">
+              <div class="field">
+                <label>Default Commission Rate (%)</label>
+                <input type="number" step="0.5" min="0" max="50" name="default_rate_pct" value="${cfg.default_rate_pct ?? 0}" required />
+              </div>
+              <div class="field">
+                <label>Calculation Base</label>
+                <select name="calculation_base">
+                  <option value="labor_only" ${cfg.calculation_base === "labor_only" ? "selected" : ""}>Labour Only</option>
+                  <option value="parts_only" ${cfg.calculation_base === "parts_only" ? "selected" : ""}>Parts Only</option>
+                  <option value="labor_and_parts" ${cfg.calculation_base === "labor_and_parts" ? "selected" : ""}>Labour + Parts</option>
+                  <option value="gross_total" ${cfg.calculation_base === "gross_total" ? "selected" : ""}>Gross Total</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Settlement Cycle</label>
+                <select name="settlement_cycle">
+                  <option value="weekly" ${cfg.settlement_cycle === "weekly" ? "selected" : ""}>Weekly</option>
+                  <option value="biweekly" ${cfg.settlement_cycle === "biweekly" ? "selected" : ""}>Bi-Weekly</option>
+                  <option value="monthly" ${cfg.settlement_cycle === "monthly" ? "selected" : ""}>Monthly</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save Commission Policy</button>
+          </form>
+        `;
+      })()}
 
       <h3 class="card-title" style="margin-bottom:10px;">Workshop Commission Ledger (${ledger.length} Workshops)</h3>
       <div class="table-wrap" style="margin-bottom:24px;">
@@ -1239,13 +1275,14 @@
                 </td>
                 <td class="num-col mono">${l.paid_jobs_count}</td>
                 <td class="num-col mono">${bdt(l.gross_paid)}</td>
-                <td class="num-col mono">${l.commission_rate_pct}%</td>
+                <td class="num-col mono">${l.commission_rate_pct}% <div style="font-size:11px;color:var(--muted);">${esc((l.commission_base || "labor_and_parts").replace(/_/g, " "))}</div></td>
                 <td class="num-col mono">${bdt(l.commission_owed)}</td>
                 <td class="num-col mono">${bdt(l.commission_paid)}</td>
                 <td class="num-col mono" style="font-weight:700;color:${l.balance_due > 0 ? "var(--danger)" : "var(--ink)"};">${bdt(l.balance_due)}</td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-primary btn-sm adm-rec-comm-btn" data-sid="${l.shop_id}" data-due="${l.balance_due}">Record Payment</button>
-                  <button type="button" class="btn btn-secondary btn-sm adm-toggle-pause-btn" data-sid="${l.shop_id}" data-paused="${l.commission_paused ? "1" : "0"}">${l.commission_paused ? "Resume Jobs" : "Pause Jobs"}</button>
+                  <button type="button" class="btn btn-outline btn-sm adm-set-rate-btn" data-sid="${l.shop_id}" data-rate="${l.commission_rate_override ?? ""}">Override %</button>
+                  <button type="button" class="btn btn-secondary btn-sm adm-toggle-pause-btn" data-sid="${l.shop_id}" data-paused="${l.commission_paused ? "1" : "0"}">${l.commission_paused ? "Resume New" : "Pause New"}</button>
                   ${waRem ? `<a href="${esc(waRem)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">Remind</a>` : ""}
                 </td>
               </tr>`;
@@ -1279,6 +1316,44 @@
         </table>
       </div>
     `;
+
+    document.getElementById("admCommPolicyForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api("/api/admin/settings/commission", {
+          method: "PATCH",
+          body: JSON.stringify({
+            default_rate_pct: Number(fd.get("default_rate_pct")),
+            calculation_base: fd.get("calculation_base"),
+            settlement_cycle: fd.get("settlement_cycle"),
+          }),
+        });
+        await loadAllAdminData();
+        showToast("Commission policy saved for new bookings.");
+        renderMain();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    main.querySelectorAll(".adm-set-rate-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const val = window.prompt("Custom commission % for this workshop (0-50, leave blank to inherit platform default):", btn.dataset.rate || "");
+        if (val === null) return;
+        try {
+          await api(`/api/admin/workshops/${btn.dataset.sid}/commission`, {
+            method: "PATCH",
+            body: JSON.stringify({ commission_rate_override: val.trim() === "" ? null : Number(val.trim()) }),
+          });
+          await loadAllAdminData();
+          showToast("Workshop commission rate updated.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
 
     main.querySelectorAll(".adm-rec-comm-btn").forEach((btn) => {
       btn.onclick = async () => {
@@ -1904,6 +1979,7 @@
 
     state.csrfToken = data.csrf_token || state.csrfToken;
     state.membershipPlans = data.membership_plans || {};
+    state.commissionConfig = data.commission_config || { default_rate_pct: 0, calculation_base: "labor_and_parts", settlement_cycle: "weekly", configured: false };
     state.analytics = data.analytics || {};
     state.bookings = data.bookings || [];
     state.shops = data.shops || [];

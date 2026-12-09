@@ -8,6 +8,7 @@
     { id: "vehicles", label: "My vehicles" },
     { id: "active", label: "Active bookings" },
     { id: "history", label: "Service history" },
+    { id: "notifications", label: "Notifications" },
     { id: "invoices", label: "Invoices" },
     { id: "warranty", label: "Warranty" },
     { id: "membership", label: "Membership" },
@@ -58,6 +59,10 @@
     wsFilterZone: "all",
     wsFilterVehicle: "all",
     wsFilterCap: "all",
+    wsSort: "recommended",
+    wsAvailableNow: false,
+    notifications: [],
+    unreadNotifs: 0,
 
     me: { authenticated: false, role: null, user: null, vehicles: [], history: [], active_booking: null, membership_status: null, csrf_token: "" },
     viewMode: "public", // 'public' | 'portal'
@@ -513,6 +518,8 @@
     if (state.wsFilterZone && state.wsFilterZone !== "all") params.set("zone", state.wsFilterZone);
     if (state.wsFilterVehicle && state.wsFilterVehicle !== "all") params.set("vehicle", state.wsFilterVehicle);
     if (state.wsFilterCap && state.wsFilterCap !== "all") params.set("capability", state.wsFilterCap);
+    if (state.wsSort) params.set("sort", state.wsSort);
+    if (state.wsAvailableNow) params.set("available_now", "1");
     const q = (document.getElementById("wsProblemSearch")?.value || "").trim();
     if (q) params.set("q", q);
     try {
@@ -571,10 +578,14 @@
     grid.innerHTML = list.map((w) => {
       const ratingStr = w.review_count > 0
         ? `★ ${isBn ? toBn(w.avg_rating) : w.avg_rating} (${isBn ? toBn(w.review_count) : w.review_count})`
-        : (isBn ? "নতুন" : "New");
+        : (isBn ? "নতুন ওয়ার্কশপ" : "New workshop");
       const jobsStr = isBn ? `${toBn(w.completed_jobs)} কাজ` : `${w.completed_jobs} jobs`;
-      const etaStr = isBn ? `~${toBn(w.avg_eta_mins)} মি.` : `~${w.avg_eta_mins}m`;
-      const statusHtml = w.is_online
+      const etaStr = w.approx_distance_km != null
+        ? (isBn ? `~${toBn(w.approx_distance_km)} কিমি` : `~${w.approx_distance_km} km`)
+        : (isBn ? `~${toBn(w.avg_eta_mins)} মি.` : `~${w.avg_eta_mins}m`);
+      const statusHtml = w.at_capacity
+        ? `<span class="badge badge-amber">${isBn ? "পূর্ণ বুকিং" : "Busy / Full"}</span>`
+        : w.is_online
         ? `<span class="badge badge-green" style="background:rgba(34,197,94,0.18);color:#86efac;border-color:rgba(74,222,128,0.4);"><span class="live-dot live-dot-pulse" style="width:6px;height:6px;"></span> ${isBn ? "এখন খোলা" : "Open Now"}</span>`
         : `<span class="badge" style="background:rgba(148,163,184,0.16);color:#cbd5e1;border-color:rgba(148,163,184,0.3);">${isBn ? "বর্তমানে বন্ধ" : "Offline"}</span>`;
       const vehBadges = [
@@ -587,35 +598,45 @@
         w.supports_in_workshop ? `<span class="ws-mode-tag bay">${isBn ? "ওয়ার্কশপ" : "In-Workshop"}</span>` : "",
       ].filter(Boolean).join("");
       const capHtml = (w.capabilities || []).slice(0, 4).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("");
+      const partialHtml = w.match_type === "partial"
+        ? `<div style="margin-top:6px;"><span class="partial-match-pill">Partial match · Missing: ${(w.missing_capabilities || []).map(capLabel).join(", ")}</span></div>`
+        : "";
+      const estStr = w.est_mode_price > 0 ? `Est. ${bdt(w.est_mode_price)}` : (w.est_inspection_price > 0 ? `Inspection ~${bdt(w.est_inspection_price)}` : "৳0 visit fee");
 
       return `
-        <article class="card ws-market-card ${w.is_online ? "" : "offline"}" data-tilt-3d>
-          <div class="tilt-glare" aria-hidden="true"></div>
-          <div class="ws-card-banner">
+        <article class="card ws-market-card ${w.is_online ? "" : "offline"}">
+          <div class="ws-card-banner" ${w.cover_path ? `style="background-image:linear-gradient(180deg,rgba(15,23,42,0.55),rgba(15,23,42,0.88)),url('${esc(w.cover_path)}');background-size:cover;background-position:center;"` : ""}>
             <div class="ws-card-banner-top">
-              <span class="badge badge-copper-glow" style="font-size:11px;">${isBn ? "স্বাধীন যাচাইকৃত ওয়ার্কশপ" : "Verified Independent"}</span>
+              <span class="badge badge-copper-glow" style="font-size:11px;">${w.verification_status === "VERIFIED" ? (isBn ? "যাচাইকৃত ওয়ার্কশপ" : "Verified Workshop") : (isBn ? "নিবন্ধিত ওয়ার্কশপ" : "Listed Workshop")}</span>
               ${statusHtml}
             </div>
-            <h3 class="ws-card-name">${esc(w.shop_name)}</h3>
-            <div class="ws-card-zone">
-              <svg class="icon" style="width:13px;height:13px;color:#ff8b5c;" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-              <span>${esc(w.zone_label)} · ${esc(vehBadges)}</span>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+              ${w.logo_path ? `<img src="${esc(w.logo_path)}" alt="${esc(w.shop_name)}" class="ws-logo-avatar" loading="lazy" />` : ""}
+              <div>
+                <h3 class="ws-card-name" style="margin:0;">${esc(w.shop_name)}</h3>
+                <div class="ws-card-zone">
+                  <svg class="icon" style="width:13px;height:13px;color:#ff8b5c;" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span>${esc(w.zone_label)} · ${esc(vehBadges)} · ${esc(w.operating_hours || "8 AM–11 PM")}</span>
+                </div>
+              </div>
             </div>
           </div>
           <div class="ws-card-body">
             <div>
               <div class="ws-mode-tags">${modeTagsHtml}</div>
+              ${partialHtml}
               <div class="ws-triad">
-                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং ও রিভিউ" : "Rating"}</div></div>
+                <div><div class="ws-triad-val">${ratingStr}</div><div class="ws-triad-lbl">${isBn ? "রেটিং" : "Rating"}</div></div>
                 <div><div class="ws-triad-val">${jobsStr}</div><div class="ws-triad-lbl">${isBn ? "সম্পন্ন" : "Completed"}</div></div>
-                <div><div class="ws-triad-val">${etaStr}</div><div class="ws-triad-lbl">${isBn ? "পৌঁছানো" : "Est. ETA"}</div></div>
+                <div><div class="ws-triad-val">${etaStr}</div><div class="ws-triad-lbl">${w.approx_distance_km != null ? (isBn ? "আনুমানিক দূরত্ব" : "Approx. dist.") : (isBn ? "পৌঁছানো" : "Est. ETA")}</div></div>
               </div>
+              <div style="font-size:12px;color:var(--ink-secondary);margin-bottom:8px;">${esc(estStr)} · Capacity: ${w.active_jobs_count || 0}/${w.max_active_jobs || 5}</div>
               <div class="ws-cap-pills">${capHtml}</div>
             </div>
             <div class="ws-card-actions">
-              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "রিভিউ ও তথ্য" : "Reviews & Info"}</button>
-              <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow ws-quick-book-btn" data-wid="${w.id}">
-                <span>${isBn ? "বুক করুন" : "Book Workshop"}</span>
+              <button type="button" class="btn btn-secondary btn-sm ws-view-store-btn" data-wid="${w.id}">${isBn ? "প্রোফাইল ও রিভিউ" : "Profile & Reviews"}</button>
+              <button type="button" class="btn btn-primary btn-3d btn-sm btn-with-arrow ws-quick-book-btn" data-wid="${w.id}" ${w.at_capacity ? "disabled" : ""}>
+                <span>${w.at_capacity ? (isBn ? "ব্যস্ত" : "At Capacity") : (isBn ? "বুক করুন" : "Book Workshop")}</span>
                 <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </button>
             </div>
@@ -638,46 +659,67 @@
     });
   }
 
-  function openWorkshopStorefront(w) {
+  async function openWorkshopStorefront(w) {
     const modal = document.getElementById("workshopStorefrontModal");
     if (!modal) return;
     const isBn = window.MECH_I18N && window.MECH_I18N.getLang() === "bn";
-    document.getElementById("wsStoreTitle").textContent = w.shop_name;
-    document.getElementById("wsStoreStatusBadge").textContent = w.is_online
+    let detail = w;
+    try {
+      const res = await api(`/api/workshops/${w.id}`);
+      if (res && res.workshop) detail = { ...w, ...res.workshop };
+    } catch (_) {}
+
+    document.getElementById("wsStoreTitle").textContent = detail.shop_name;
+    document.getElementById("wsStoreStatusBadge").textContent = detail.at_capacity
+      ? (isBn ? "বর্তমানে ব্যস্ত · পূর্ণ বুকিং" : "At Full Capacity")
+      : detail.is_online
       ? (isBn ? "এখন খোলা · স্বাধীন পার্টনার" : "Open Now · Verified Independent")
       : (isBn ? "বর্তমানে বন্ধ · স্বাধীন পার্টনার" : "Currently Offline · Verified Independent");
-    document.getElementById("wsStoreMeta").textContent = `${w.zone_label} · ${w.completed_jobs} ${isBn ? "কাজ সম্পন্ন" : "jobs completed"} · ~${w.avg_eta_mins} ${isBn ? "মিনিট" : "min ETA"}`;
+    document.getElementById("wsStoreMeta").textContent = `${detail.zone_label} · ${detail.operating_hours || "8:00 AM - 11:00 PM"} · ${detail.completed_jobs} ${isBn ? "কাজ সম্পন্ন" : "jobs completed"}`;
     const body = document.getElementById("wsStoreBody");
-    const reviewsHtml = (w.recent_reviews || []).length
-      ? w.recent_reviews.map((rv) => `
+    const revs = detail.reviews || detail.recent_reviews || [];
+    const reviewsHtml = revs.length
+      ? revs.map((rv) => `
           <div class="card-muted" style="padding:10px 12px;margin-bottom:8px;">
             <div style="display:flex;justify-content:space-between;font-size:13px;"><strong>${esc(rv.customer_name)}</strong><span class="mono" style="color:var(--mech-copper);font-weight:700;">★ ${rv.rating_score}/5</span></div>
-            <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">${esc(rv.rating_comment)}</div>
+            <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;" data-i18n-skip="1">${esc(rv.rating_comment)}</div>
+            ${rv.workshop_reply ? `<div style="font-size:12px;margin-top:6px;padding:6px 8px;border-left:3px solid var(--mech-steel);background:#fff;border-radius:6px;" data-i18n-skip="1"><strong>Workshop reply:</strong> ${esc(rv.workshop_reply)}</div>` : ""}
           </div>
         `).join("")
-      : `<p class="card-sub">${isBn ? "এই ওয়ার্কশপের প্রথম যাচাইকৃত রিভিউ দিন কাজ শেষে।" : "No public reviews yet — reviews unlock only after OTP-verified completed jobs."}</p>`;
+      : `<p class="card-sub">${isBn ? "এখনো কোনো রিভিউ নেই — যাচাইকৃত কাজ শেষে গ্রাহকেরা রিভিউ দিতে পারবেন।" : "No reviews yet — reviews unlock only after verified completed jobs."}</p>`;
+
+    const galleryHtml = (detail.gallery || []).length
+      ? `<div style="margin-bottom:14px;"><div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">Workshop Gallery</div><div class="ws-gallery-grid">${detail.gallery.map((g) => `<img src="${esc(g)}" alt="Workshop photo" loading="lazy" />`).join("")}</div></div>`
+      : "";
 
     body.innerHTML = `
-      <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);">${esc(w.bio)}</p>
+      ${detail.cover_path ? `<img src="${esc(detail.cover_path)}" alt="${esc(detail.shop_name)}" class="ws-cover-strip" />` : ""}
+      <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-secondary);" data-i18n-skip="1">${esc(detail.bio)}</p>
+      <div class="grid-2" style="margin-bottom:12px;gap:8px;font-size:12.5px;">
+        <div class="card-muted" style="padding:8px 10px;"><strong>Hours:</strong> ${esc(detail.operating_hours || "8:00 AM - 11:00 PM")}<br/><strong>Address:</strong> ${esc(detail.address || detail.zone_label)}</div>
+        <div class="card-muted" style="padding:8px 10px;"><strong>Rating:</strong> ${detail.review_count > 0 ? `★ ${detail.avg_rating} (${detail.review_count} reviews)` : "New workshop / No reviews yet"}<br/><strong>Capacity:</strong> ${detail.active_jobs_count || 0} / ${detail.max_active_jobs || 5} active jobs</div>
+      </div>
+      ${detail.maps_url ? `<div style="margin-bottom:12px;"><a href="${esc(detail.maps_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">View area on OpenStreetMap</a></div>` : ""}
+      ${galleryHtml}
       <div style="margin-bottom:14px;">
         <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">${isBn ? "দক্ষতা ও সেবাসমূহ" : "Declared Specialties"}</div>
-        <div class="ws-cap-pills">${(w.capabilities || []).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("")}</div>
+        <div class="ws-cap-pills">${(detail.capabilities || []).map((c) => `<span class="ws-cap-pill">${esc(capLabel(c))}</span>`).join("")}</div>
       </div>
       <div style="margin-bottom:16px;">
         <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">${isBn ? "যাচাইকৃত গ্রাহক রিভিউ" : "Verified Customer Reviews"}</div>
         ${reviewsHtml}
       </div>
       <div class="alert alert-amber" style="font-size:12px;margin-bottom:14px;">
-        ${isBn ? "নিরাপত্তার জন্য বুকিং নিশ্চিত হওয়ার পর ওয়ার্কশপের ফোন নম্বর দেখানো হবে।" : "For marketplace safety, the workshop's direct phone number is revealed once your booking is accepted."}
+        ${isBn ? "নিরাপত্তার জন্য বুকিং নিশ্চিত হওয়ার পর ওয়ার্কশপের ফোন নম্বর দেখানো হবে।" : "For marketplace safety, direct workshop contact is shared once your booking is accepted."}
       </div>
-      <button type="button" class="btn btn-primary btn-3d btn-lg btn-block btn-with-arrow" id="wsStoreBookBtn">
-        <span>${isBn ? "৩ ক্লিকে এই ওয়ার্কশপ বুক করুন" : "Book This Workshop in 3 Taps"}</span>
+      <button type="button" class="btn btn-primary btn-3d btn-lg btn-block btn-with-arrow" id="wsStoreBookBtn" ${detail.at_capacity ? "disabled" : ""}>
+        <span>${detail.at_capacity ? "Currently at Capacity" : (isBn ? "৩ ক্লিকে এই ওয়ার্কশপ বুক করুন" : "Book This Workshop")}</span>
         <svg class="icon btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </button>
     `;
     document.getElementById("wsStoreBookBtn").onclick = () => {
       modal.classList.remove("open");
-      openQuickBookModal(w);
+      openQuickBookModal(detail);
     };
     modal.classList.add("open");
   }
@@ -847,6 +889,7 @@
       vehicles: vehCnt || "",
       active: activeCnt || "",
       history: hist.length || "",
+      notifications: state.unreadNotifs || "",
       invoices: hist.length || "",
     };
 
@@ -904,6 +947,8 @@
         return renderActiveBookingsTab(main);
       case "history":
         return renderHistoryTab(main);
+      case "notifications":
+        return renderNotificationsTab(main);
       case "invoices":
         return renderInvoicesTab(main);
       case "warranty":
@@ -2049,6 +2094,74 @@
         </div>
       </div>
 
+      <!-- MECH 2.0: SOS Rejected / Timed Out -> Switch Eligible Workshop -->
+      ${(ab.status === "REJECTED" || ab.sos_timed_out) && !ab.assigned_shop ? `
+        <div class="card" style="margin-bottom:20px;border:2px solid #DC2626;background:#FEF2F2;">
+          <h3 class="card-title" style="color:#991B1B;margin-bottom:6px;">
+            ${ab.status === "REJECTED" ? "Selected workshop could not accept this request" : "SOS response window elapsed — no response yet"}
+          </h3>
+          <p class="card-sub" style="margin-bottom:12px;">
+            ${ab.rejection_reason ? `Reason: <strong data-i18n-skip="1">${esc(ab.rejection_reason)}</strong>. ` : ""}
+            Please choose another eligible workshop below without creating a new booking.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="switchWorkshopSel" style="flex:1;min-width:220px;">
+              ${(state.discoveredWorkshops || []).filter((w) => !w.at_capacity && !(ab.rejected_shop_ids || []).includes(w.id)).map((w) => `<option value="${w.id}">${esc(w.shop_name)} (${esc(w.zone_label)} · ${w.rating_label || "New"})</option>`).join("") || `<option value="">No other workshops available right now</option>`}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="switchWorkshopBtn">Send to Selected Workshop</button>
+          </div>
+          ${ab.service_mode === "roadside" ? `<div style="font-size:12px;color:#991B1B;margin-top:8px;">For immediate physical danger or injuries, call National Emergency Service <strong>999</strong>.</div>` : ""}
+        </div>
+      ` : ""}
+
+      <!-- MECH 2.0: Workshop Proposed Alternative Appointment (In-Home / In-Workshop) -->
+      ${(ab.status === "APPOINTMENT_PROPOSED" || ab.appointment_status === "PROPOSED") ? `
+        <div class="card" style="margin-bottom:20px;border:2px solid var(--mech-copper);background:#FFF7ED;">
+          <span class="badge badge-copper" style="margin-bottom:6px;">Alternative Appointment Proposed</span>
+          <h3 class="card-title" style="margin-bottom:6px;">${ab.assigned_shop ? esc(ab.assigned_shop.shop_name) : "Workshop"} proposed a new time</h3>
+          <p style="font-size:13.5px;margin:0 0 10px;">
+            <strong>Proposed slot:</strong> ${esc(ab.proposed_date || "")} ${esc(ab.proposed_slot || "")}
+            ${ab.proposal_note ? `<br/><span data-i18n-skip="1">Note: ${esc(ab.proposal_note)}</span>` : ""}
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="apptAcceptBtn">Accept Proposed Time</button>
+            <button type="button" class="btn btn-danger btn-sm" id="apptDeclineBtn">Decline &amp; Choose Another Workshop</button>
+          </div>
+        </div>
+      ` : ""}
+
+      <!-- MECH 2.0: In-Workshop Vehicle Handover & Return Condition Record -->
+      ${ab.vehicle_handover ? `
+        <div class="card" style="margin-bottom:20px;border-color:rgba(83,107,130,0.4);">
+          <div class="card-header">
+            <div>
+              <span class="badge badge-steel" style="margin-bottom:6px;">In-Workshop Vehicle Handover Record</span>
+              <h3 class="card-title">Intake &amp; Return Condition</h3>
+            </div>
+            ${ab.vehicle_handover.customer_acknowledged ? `<span class="badge badge-green">Customer Acknowledged</span>` : `<span class="badge badge-amber">Awaiting Acknowledgement</span>`}
+          </div>
+          <div class="grid-2" style="gap:10px;font-size:13px;margin-bottom:10px;">
+            <div class="card-muted" style="padding:10px;">
+              <strong>Odometer:</strong> ${ab.vehicle_handover.odometer_km != null ? esc(ab.vehicle_handover.odometer_km) + " km" : "Not recorded"}<br/>
+              <strong>Fuel Level:</strong> ${esc(ab.vehicle_handover.fuel_level || "Not recorded")}<br/>
+              <strong>Accessories / Keys:</strong> <span data-i18n-skip="1">${esc(ab.vehicle_handover.accessories_keys || "Standard key")}</span>
+            </div>
+            <div class="card-muted" style="padding:10px;">
+              <strong>Visible Condition:</strong> <span data-i18n-skip="1">${esc(ab.vehicle_handover.visible_condition || "Recorded at drop-off")}</span><br/>
+              <strong>Existing Damage:</strong> <span data-i18n-skip="1">${esc(ab.vehicle_handover.existing_damage || "None noted")}</span><br/>
+              ${ab.vehicle_handover.return_condition ? `<strong>Return Condition:</strong> <span data-i18n-skip="1">${esc(ab.vehicle_handover.return_condition)}</span>` : ""}
+            </div>
+          </div>
+          ${!ab.vehicle_handover.customer_acknowledged ? `
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;cursor:pointer;">
+              <input type="checkbox" id="hoTestDriveChk" ${ab.vehicle_handover.test_drive_authorized ? "checked" : ""} />
+              <span>I authorise a short workshop test-drive if required for inspection/repair verification.</span>
+            </label>
+            <button type="button" class="btn btn-primary btn-sm" id="ackHandoverBtn">Acknowledge Vehicle Handover Condition</button>
+          ` : ""}
+        </div>
+      ` : ""}
+
       <!-- Selected Issues Snapshot -->
       <div class="card" style="margin-bottom:20px;">
         <h3 class="card-title" style="margin-bottom:10px;">Booked vehicle issues (${(ab.issues || []).length})</h3>
@@ -2057,7 +2170,7 @@
             <div class="card-muted" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
               <div>
                 <strong>${esc(iss.problem_name_snapshot)}</strong>
-                ${iss.customer_description ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:2px;">Note: ${esc(iss.customer_description)}</div>` : ""}
+                ${iss.customer_description ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:2px;" data-i18n-skip="1">Note: ${esc(iss.customer_description)}</div>` : ""}
               </div>
               <span class="mono">${iss.estimated_price_snapshot > 0 ? bdt(iss.estimated_price_snapshot) : "Inspection quote"}</span>
             </div>
@@ -2075,9 +2188,9 @@
                 <span class="badge badge-steel">${esc(dr.outcome_type.replace(/_/g, " "))}</span>
                 <span class="mono" style="font-size:12.5px;color:var(--muted);">${esc(dr.created_at)}</span>
               </div>
-              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Findings:</strong> ${esc(dr.findings)}</div>
-              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Checks performed:</strong> ${esc(dr.checks_performed)}</div>
-              <div style="font-size:13.5px;margin-bottom:6px;"><strong>Recommended work:</strong> ${esc(dr.recommended_work)}</div>
+              <div style="font-size:13.5px;margin-bottom:6px;" data-i18n-skip="1"><strong>Findings:</strong> ${esc(dr.findings)}</div>
+              <div style="font-size:13.5px;margin-bottom:6px;" data-i18n-skip="1"><strong>Checks performed:</strong> ${esc(dr.checks_performed)}</div>
+              <div style="font-size:13.5px;margin-bottom:6px;" data-i18n-skip="1"><strong>Recommended work:</strong> ${esc(dr.recommended_work)}</div>
               ${dr.required_parts ? `<div style="font-size:13px;color:var(--ink-secondary);"><strong>Required parts:</strong> ${esc(dr.required_parts)}</div>` : ""}
               ${dr.required_equipment ? `<div style="font-size:13px;color:var(--ink-secondary);"><strong>Specialist equipment:</strong> ${esc(dr.required_equipment)}</div>` : ""}
               ${dr.next_diagnostic_step ? `<div style="font-size:13px;color:var(--amber);margin-top:4px;"><strong>Next diagnostic step:</strong> ${esc(dr.next_diagnostic_step)}</div>` : ""}
@@ -2210,6 +2323,7 @@
                 <select id="payMethodSel">
                   <option value="bKash_Manual">bKash (Send Money / Payment TX ID)</option>
                   <option value="Nagad_Manual">Nagad (Transaction ID)</option>
+                  <option value="Bank_Transfer">Bank Transfer (Reference ID)</option>
                   <option value="Cash">Cash paid directly to workshop</option>
                 </select>
               </div>
@@ -2272,6 +2386,79 @@
   }
 
   function bindActiveBookingEvents(main, ab) {
+    // Switch Workshop (SOS rejection / timeout)
+    const swBtn = document.getElementById("switchWorkshopBtn");
+    if (swBtn) {
+      swBtn.onclick = async () => {
+        const sid = document.getElementById("switchWorkshopSel")?.value;
+        if (!sid) return showToast("Select an eligible workshop first.");
+        try {
+          await api(`/api/bookings/${ab.booking_code}/switch-workshop`, {
+            method: "POST",
+            body: JSON.stringify({ shop_id: Number(sid) }),
+          });
+          await loadMe();
+          showToast("Request sent to your new chosen workshop!");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    // Respond to Proposed Appointment
+    const apptAcc = document.getElementById("apptAcceptBtn");
+    if (apptAcc) {
+      apptAcc.onclick = async () => {
+        try {
+          await api(`/api/bookings/${ab.booking_code}/respond-appointment`, {
+            method: "POST",
+            body: JSON.stringify({ decision: "accept" }),
+          });
+          await loadMe();
+          showToast("Proposed appointment confirmed!");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+    const apptDec = document.getElementById("apptDeclineBtn");
+    if (apptDec) {
+      apptDec.onclick = async () => {
+        try {
+          await api(`/api/bookings/${ab.booking_code}/respond-appointment`, {
+            method: "POST",
+            body: JSON.stringify({ decision: "decline" }),
+          });
+          await loadMe();
+          showToast("Proposed slot declined. You can now pick another workshop.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    // Acknowledge In-Workshop Vehicle Handover
+    const ackHo = document.getElementById("ackHandoverBtn");
+    if (ackHo) {
+      ackHo.onclick = async () => {
+        const td = !!document.getElementById("hoTestDriveChk")?.checked;
+        try {
+          await api(`/api/bookings/${ab.booking_code}/ack-handover`, {
+            method: "POST",
+            body: JSON.stringify({ test_drive_authorized: td }),
+          });
+          await loadMe();
+          showToast("Vehicle handover condition acknowledged.");
+          renderActiveBookingsTab(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
     // Second-visit actions
     const svApprove = document.getElementById("svApproveBtn");
     if (svApprove) {
@@ -2532,6 +2719,52 @@
           showToast(err.message);
         }
       };
+    });
+  }
+
+  async function loadNotifications() {
+    if (!state.me.authenticated) return;
+    try {
+      const res = await api("/api/notifications");
+      state.notifications = res.notifications || [];
+      state.unreadNotifs = Number(res.unread_count || 0);
+      renderCustomerSidebar();
+    } catch (_) {}
+  }
+
+  async function renderNotificationsTab(main) {
+    await loadNotifications();
+    const list = state.notifications || [];
+    main.innerHTML = `
+      <div class="portal-header">
+        <div>
+          <h1 class="portal-title">Notifications</h1>
+          <p class="portal-sub">Real-time updates for workshop acceptances, appointment proposals, quotation approvals, and completions.</p>
+        </div>
+        ${list.length ? `<button type="button" class="btn btn-secondary btn-sm" id="markAllNotifsReadBtn">Mark all read</button>` : ""}
+      </div>
+      ${list.length === 0
+        ? `<div class="card"><p class="card-sub">No notifications yet.</p></div>`
+        : list.map((n) => `
+            <div class="notif-item ${n.is_read ? "" : "unread"}">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>${esc(n.title)}</strong>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${esc((n.created_at || "").slice(0, 16).replace("T", " "))}</span>
+              </div>
+              <div style="font-size:13px;color:var(--ink-secondary);margin-top:4px;" data-i18n-skip="1">${esc(n.message)}</div>
+              ${n.booking_code ? `<div style="margin-top:6px;"><span class="badge badge-steel mono">${esc(n.booking_code)}</span></div>` : ""}
+            </div>
+          `).join("")
+      }
+    `;
+    document.getElementById("markAllNotifsReadBtn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ all: true }) });
+        await loadNotifications();
+        renderNotificationsTab(main);
+      } catch (err) {
+        showToast(err.message);
+      }
     });
   }
 
@@ -3066,6 +3299,14 @@
       state.wsFilterVehicle = e.target.value;
       loadWorkshopDiscovery();
     });
+    document.getElementById("wsSortFilter")?.addEventListener("change", (e) => {
+      state.wsSort = e.target.value;
+      loadWorkshopDiscovery();
+    });
+    document.getElementById("wsAvailableNowChk")?.addEventListener("change", (e) => {
+      state.wsAvailableNow = !!e.target.checked;
+      loadWorkshopDiscovery();
+    });
     document.getElementById("wsProblemSearch")?.addEventListener("input", () => {
       clearTimeout(wsSearchTimer);
       wsSearchTimer = setTimeout(loadWorkshopDiscovery, 160);
@@ -3326,31 +3567,14 @@
         revealEls.forEach((el) => el.classList.add("is-visible"));
       }
     }
-    // 3D Perspective Mouse-Tilt & Cursor Specular Glare (desktop pointers, reduced-motion safe)
-    if (window.matchMedia("(pointer: fine)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      document.querySelectorAll("[data-tilt-3d]").forEach((el) => {
-        const maxTilt = el.classList.contains("hero-stage-3d") ? 6 : 5;
-        el.addEventListener("mousemove", (e) => {
-          const rect = el.getBoundingClientRect();
-          const x = (e.clientX - rect.left) / rect.width;
-          const y = (e.clientY - rect.top) / rect.height;
-          const rotY = (x - 0.5) * (maxTilt * 2);
-          const rotX = (0.5 - y) * (maxTilt * 2);
-          el.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-4px)`;
-          el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
-          el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
-        });
-        el.addEventListener("mouseleave", () => {
-          el.style.transform = "";
-        });
-      });
-    }
+    // Restrained hover motion only (3D perspective tilt disabled for functional usability)
   }
 
   async function init() {
     bindGlobalEvents();
     initUiCraft();
     await Promise.all([loadCatalogAndAds(), loadWorkshopDiscovery(), loadPublicReviews(), loadMe()]);
+    if (state.me.authenticated) loadNotifications();
 
     // Restore wizard draft if returning from /login?next=/?resume_booking=1
     const params = new URLSearchParams(window.location.search);

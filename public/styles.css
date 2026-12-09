@@ -2123,34 +2123,104 @@ table.data-table {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 14px 28px -8px rgba(0, 0, 0, 0.45);
 }
 
-/* 3D Perspective Tilt Stage & Cursor-Following Glare */
+/* Restrained Hover Craft (No distracting 3D tilt/cursor glare on functional portals) */
 .hero-stage-3d {
-  perspective: 1200px;
+  perspective: none;
 }
 
 [data-tilt-3d] {
   position: relative;
-  transform-style: preserve-3d;
-  will-change: transform;
+  transform-style: flat;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .tilt-glare {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.16),
-    transparent 60%
-  );
-  transition: opacity 220ms var(--ease-out);
-  z-index: 1;
+  display: none !important;
 }
 
-[data-tilt-3d]:hover .tilt-glare {
-  opacity: 1;
+/* MECH 2.0 Workshop Profile, Attention Required & Notification Styles */
+.ws-cover-strip {
+  width: 100%;
+  height: 140px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.ws-logo-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid rgba(255,255,255,0.28);
+  background: #fff;
+  flex-shrink: 0;
+}
+.ws-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+.ws-gallery-grid img {
+  width: 100%;
+  height: 82px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.attention-banner {
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+  border-left: 5px solid var(--mech-copper);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.attention-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.attention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid #FED7AA;
+  color: #9A3412;
+}
+.attention-chip.danger {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+.notif-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  margin-bottom: 8px;
+}
+.notif-item.unread {
+  border-left: 4px solid var(--mech-copper);
+  background: #FFFBF7;
+}
+.partial-match-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
 }
 
 .hero-ads-panel {

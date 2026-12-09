@@ -137,9 +137,8 @@
         </div>
 
         <!-- 3D Interactive Perspective-Tilting Dispatch & Promotions Stage -->
-        <div class="hero-stage-3d" data-tilt-3d>
+        <div class="hero-stage-3d">
           <div class="hero-ads-panel" id="heroAdsPanel" aria-label="MECH promotions and announcements">
-            <div class="tilt-glare" aria-hidden="true"></div>
             <div class="hero-ads-accent-rail" aria-hidden="true"></div>
             <div>
               <div class="hero-ads-top">
@@ -228,7 +227,7 @@
           </button>
         </div>
 
-        <!-- Step 2: Location + Vehicle + Problem OR Workshop Name Search Bar -->
+        <!-- Step 2: Location + Vehicle + Sort + Problem OR Workshop Name Search Bar -->
         <div class="fp-discovery-bar">
           <div class="fp-field">
             <label for="wsZoneFilter">Dhaka Area</label>
@@ -248,12 +247,28 @@
               <option value="bike">Motorcycle Only</option>
             </select>
           </div>
+          <div class="fp-field">
+            <label for="wsSortFilter">Sort By</label>
+            <select id="wsSortFilter">
+              <option value="recommended">Recommended</option>
+              <option value="nearest">Nearest (Approx.)</option>
+              <option value="highest_rated">Highest Rated</option>
+              <option value="most_reviewed">Most Reviewed</option>
+              <option value="lowest_price">Lowest Est. Price</option>
+            </select>
+          </div>
           <div class="fp-field fp-field-grow">
             <label for="wsProblemSearch">Search problem (e.g. wiring) OR workshop name</label>
             <div class="service-search-wrap" style="max-width:none;min-width:0;width:100%;">
               <svg class="icon service-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
               <input type="search" id="wsProblemSearch" class="service-search-input" placeholder="Search problem (wiring, AC, battery) or workshop name..." autocomplete="off" />
             </div>
+          </div>
+          <div class="fp-field" style="justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:13px;font-weight:600;">
+              <input type="checkbox" id="wsAvailableNowChk" />
+              <span>Available Now</span>
+            </label>
           </div>
         </div>
 
@@ -278,7 +293,7 @@
 
         <div class="marketplace-notice-bar">
           <svg class="icon" viewBox="0 0 24 24" style="color:var(--mech-copper);flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span><strong>Independent Marketplace Notice:</strong> MECH connects vehicle owners with independent registered workshops. You choose your preferred workshop directly; repair workmanship, spare parts, and on-site conduct are the sole responsibility of your chosen independent workshop.</span>
+          <span><strong>Independent Marketplace Notice (8:00 AM – 11:00 PM):</strong> MECH connects vehicle owners with independent registered workshops. You choose your preferred workshop directly. For immediate physical danger, fire, or road injuries, please call National Emergency Service <strong>999</strong> immediately.</span>
         </div>
       </div>
     </section>
@@ -294,8 +309,7 @@
           </div>
         </div>
         <div class="grid-3">
-          <div class="card mode-card mode-card-sos reveal" data-tilt-3d>
-            <div class="tilt-glare" aria-hidden="true"></div>
+          <div class="card mode-card mode-card-sos reveal">
             <div class="mode-card-top">
               <div class="mode-icon mode-icon-red" aria-hidden="true">
                 <svg class="icon icon-20" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>

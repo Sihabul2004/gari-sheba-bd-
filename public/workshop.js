@@ -9,6 +9,19 @@
     { id: "quotations", label: "Quotations" },
     { id: "history", label: "Work history" },
     { id: "earnings", label: "Earnings" },
+    { id: "reviews", label: "Reviews" },
+    { id: "profile", label: "Workshop profile" },
+  ];
+
+  const ALL_CAPS = [
+    "general_repair",
+    "battery_electrical",
+    "tire_puncture",
+    "brake_clutch",
+    "ac_cooling",
+    "obd_diagnostics",
+    "engine_overhaul",
+    "towing_recovery",
   ];
 
   const state = {
@@ -19,9 +32,12 @@
     nearbyRequests: [],
     allAssignedJobs: [],
     settlements: [],
+    reviews: [],
+    notifications: [],
+    financialSummary: null,
     activeTab: "dashboard",
     selectedJobCode: "",
-    openPanelByJob: {}, // { [code]: 'diag' | 'quote' | 'second_visit' | 'complete' | '' }
+    openPanelByJob: {}, // { [code]: 'diag' | 'quote' | 'second_visit' | 'handover' | 'complete' | '' }
     quoteDrafts: {}, // { [code]: { parts: [{part_name, quantity, unit_price}], labors: [{description, charge}], transport: 0, inspection: 0, reason: '' } }
     lastDigest: "",
   };
@@ -411,6 +427,10 @@
         return renderWsHistory(main);
       case "earnings":
         return renderWsEarnings(main);
+      case "reviews":
+        return renderWsReviews(main);
+      case "profile":
+        return renderWsProfile(main);
       default:
         return renderWsDashboard(main);
     }
@@ -437,6 +457,28 @@
           আপনার ওয়ার্কশপ বর্তমানে <strong>অফলাইন (Offline)</strong> আছে। ২৫ কি.মি. এর মধ্যে নতুন কাজের রিকোয়েস্ট পেতে উপরের <strong>Online</strong> বাটনে চাপুন।
         </div>
       ` : ""}
+
+      <!-- MECH 2.0 Attention Required Section -->
+      ${(() => {
+        const alerts = [];
+        if (c.new_requests > 0) alerts.push({ lbl: `${c.new_requests} new booking request(s) awaiting response`, danger: true, tab: "requests" });
+        if (c.pending_appointments > 0) alerts.push({ lbl: `${c.pending_appointments} appointment proposal(s) awaiting customer`, danger: false, tab: "active" });
+        if (c.pending_quotations > 0) alerts.push({ lbl: `${c.pending_quotations} quotation(s) awaiting customer approval`, danger: false, tab: "quotations" });
+        if (c.waiting_for_parts > 0) alerts.push({ lbl: `${c.waiting_for_parts} job(s) waiting for parts`, danger: false, tab: "active" });
+        if (c.awaiting_completion > 0) alerts.push({ lbl: `${c.awaiting_completion} active repair(s) awaiting completion`, danger: false, tab: "active" });
+        if (c.payment_issues > 0) alerts.push({ lbl: `${c.payment_issues} payment(s) pending confirmation`, danger: true, tab: "active" });
+        if (c.open_complaints > 0) alerts.push({ lbl: `${c.open_complaints} open customer complaint(s)`, danger: true, tab: "active" });
+        if (c.open_warranty > 0) alerts.push({ lbl: `${c.open_warranty} warranty claim(s)`, danger: true, tab: "history" });
+        if (!alerts.length) return "";
+        return `
+          <div class="attention-banner">
+            <strong style="font-size:14px;color:#9A3412;">Attention Required · জরুরি পদক্ষেপ প্রয়োজন</strong>
+            <div class="attention-chips">
+              ${alerts.map((a) => `<button type="button" class="attention-chip ${a.danger ? "danger" : ""} ws-att-jump" data-tab="${a.tab}" style="cursor:pointer;">${esc(a.lbl)}</button>`).join("")}
+            </div>
+          </div>
+        `;
+      })()}
 
       <div class="stat-row-5">
         <div class="stat-card">
@@ -492,6 +534,13 @@
       renderSidebar();
       renderMain();
     };
+    main.querySelectorAll(".ws-att-jump").forEach((btn) => {
+      btn.onclick = () => {
+        state.activeTab = btn.dataset.tab || "active";
+        renderSidebar();
+        renderMain();
+      };
+    });
     document.getElementById("wsSyncGpsBtn").onclick = () => {
       if (!navigator.geolocation) return showToast("GPS not available in this browser.");
       navigator.geolocation.getCurrentPosition(
@@ -559,9 +608,10 @@
                 </div>
 
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                  <input type="text" class="accept-mech-input" data-code="${esc(r.booking_code)}" placeholder="Assigned mechanic name (internal note, optional)" style="max-width:280px;" />
+                  <input type="text" class="accept-mech-input" data-code="${esc(r.booking_code)}" placeholder="Assigned mechanic name (internal note, optional)" style="max-width:260px;" />
                   <button type="button" class="btn btn-primary btn-lg ws-accept-btn" data-code="${esc(r.booking_code)}">Accept job · কাজ গ্রহণ করুন</button>
-                  <button type="button" class="btn btn-secondary ws-decline-btn" data-code="${esc(r.booking_code)}">Decline</button>
+                  ${r.service_mode !== "roadside" ? `<button type="button" class="btn btn-secondary ws-propose-btn" data-code="${esc(r.booking_code)}">Propose another time</button>` : ""}
+                  <button type="button" class="btn btn-danger ws-decline-btn" data-code="${esc(r.booking_code)}">Reject with reason</button>
                   ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Map</a>` : ""}
                 </div>
               </div>
@@ -595,14 +645,39 @@
       };
     });
 
+    main.querySelectorAll(".ws-propose-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const pDate = window.prompt("Enter proposed date (YYYY-MM-DD, e.g. 2026-12-10):", new Date().toISOString().slice(0, 10));
+        if (!pDate) return;
+        const pSlot = window.prompt("Enter proposed time slot (e.g. 2:00 PM - 3:30 PM):", "2:00 PM - 3:30 PM");
+        if (!pSlot) return;
+        const pNote = window.prompt("Optional note for customer:", "Bay/mechanic available at this slot") || "";
+        try {
+          await api(`/api/workshop/bookings/${btn.dataset.code}/propose-time`, {
+            method: "POST",
+            body: JSON.stringify({ proposed_date: pDate.trim(), proposed_slot: pSlot.trim(), proposal_note: pNote.trim() }),
+          });
+          await loadWorkshopData();
+          showToast(`Proposed alternative appointment for ${btn.dataset.code}.`);
+          renderSidebar();
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
     main.querySelectorAll(".ws-decline-btn").forEach((btn) => {
       btn.onclick = async () => {
+        const reason = window.prompt("Reason for rejecting this request:", "Workshop bays are currently full");
+        if (reason === null) return;
         try {
           await api(`/api/workshop/bookings/${btn.dataset.code}/reject`, {
             method: "POST",
-            body: JSON.stringify({ reason: "Declined from nearby feed" }),
+            body: JSON.stringify({ reason: reason.trim() || "Workshop unavailable" }),
           });
           state.nearbyRequests = state.nearbyRequests.filter((x) => x.booking_code !== btn.dataset.code);
+          showToast(`Rejected ${btn.dataset.code}. Customer has been notified.`);
           renderMain();
         } catch (err) {
           showToast(err.message);
@@ -744,6 +819,11 @@
             <button type="button" class="btn ${openPanel === "second_visit" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="second_visit">
               Request 2nd Visit · দ্বিতীয় ভিজিট
             </button>
+            ${b.service_mode === "in_workshop" ? `
+              <button type="button" class="btn ${openPanel === "handover" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="handover">
+                Vehicle Handover · গাড়ি গ্রহণ/ফেরত
+              </button>
+            ` : ""}
             <button type="button" class="btn ${openPanel === "complete" ? "btn-success" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="complete" ${isLockedForQuote ? "disabled" : ""}>
               Verify OTP &amp; Complete · কাজ সম্পন্ন (OTP)
             </button>
@@ -766,6 +846,30 @@
             </button>
           ` : ""}
         `}
+
+        <!-- PANEL A0: In-Workshop Vehicle Handover & Return Record -->
+        ${openPanel === "handover" && b.service_mode === "in_workshop" ? `
+          <form class="card ws-handover-form" data-code="${esc(code)}" style="margin-top:12px;background:#f8fafc;">
+            <h4 class="card-title" style="margin-bottom:10px;">In-Workshop Vehicle Handover &amp; Return Condition</h4>
+            <div class="form-grid-2">
+              <div class="field"><label>Odometer (km)</label><input type="number" name="odometer_km" min="0" value="${b.vehicle_handover?.odometer_km ?? b.odometer_km ?? ""}" placeholder="e.g. 42500" /></div>
+              <div class="field"><label>Fuel Level</label><input type="text" name="fuel_level" value="${esc(b.vehicle_handover?.fuel_level || "")}" placeholder="e.g. Half / 50%" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field"><label>Visible Condition</label><input type="text" name="visible_condition" value="${esc(b.vehicle_handover?.visible_condition || "")}" placeholder="e.g. Clean exterior, dusty bumper" /></div>
+              <div class="field"><label>Existing Scratches / Damage</label><input type="text" name="existing_damage" value="${esc(b.vehicle_handover?.existing_damage || "")}" placeholder="e.g. Minor scratch on left fender" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field"><label>Accessories / Keys Received</label><input type="text" name="accessories_keys" value="${esc(b.vehicle_handover?.accessories_keys || "")}" placeholder="e.g. 1 remote key, spare wheel" /></div>
+              <div class="field"><label>Return Condition (when handing back)</label><input type="text" name="return_condition" value="${esc(b.vehicle_handover?.return_condition || "")}" placeholder="Optional — fill at vehicle return" /></div>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;">
+              <input type="checkbox" name="test_drive_authorized" ${b.vehicle_handover?.test_drive_authorized ? "checked" : ""} />
+              <span>Customer verbally consented to short test-drive (customer can also confirm in portal)</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Save Vehicle Handover Record</button>
+          </form>
+        ` : ""}
 
         <!-- PANEL A: Structured Diagnosis Report -->
         ${openPanel === "diag" && !isRepairDone ? `
@@ -993,6 +1097,32 @@
           await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-estimate`, { method: "POST", body: "{}" });
           await loadWorkshopData();
           showToast("Initial estimate confirmed.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".ws-handover-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = form.dataset.code;
+        const fd = new FormData(form);
+        const payload = {
+          odometer_km: fd.get("odometer_km") ? Number(fd.get("odometer_km")) : null,
+          fuel_level: fd.get("fuel_level"),
+          visible_condition: fd.get("visible_condition"),
+          existing_damage: fd.get("existing_damage"),
+          accessories_keys: fd.get("accessories_keys"),
+          return_condition: fd.get("return_condition"),
+          test_drive_authorized: !!form.querySelector("input[name='test_drive_authorized']")?.checked,
+        };
+        try {
+          await api(`/api/workshop/bookings/${code}/handover`, { method: "POST", body: JSON.stringify(payload) });
+          await loadWorkshopData();
+          state.openPanelByJob[code] = "";
+          showToast(`Vehicle handover saved for ${code}. Customer notified.`);
           renderMain();
         } catch (err) {
           showToast(err.message);
@@ -1326,35 +1456,28 @@
   // ── 6. Earnings & Settlements Tab ────────────────────────────────────────
   function renderWsEarnings(main) {
     const sets = state.settlements || [];
-    const totalGross = sets.reduce((acc, s) => acc + Number(s.gross_amount || 0), 0);
-    const totalComm = sets.reduce((acc, s) => acc + Number(s.platform_commission || 0), 0);
-    const totalNet = sets.reduce((acc, s) => acc + Number(s.net_shop_payout || 0), 0);
+    const fs = state.financialSummary || {};
+    const totalGross = fs.gross_completed ?? sets.reduce((acc, s) => acc + Number(s.gross_amount || 0), 0);
+    const totalComm = fs.commission_owed ?? sets.reduce((acc, s) => acc + Number(s.platform_commission || 0), 0);
+    const totalNet = fs.workshop_net ?? sets.reduce((acc, s) => acc + Number(s.net_shop_payout || 0), 0);
+    const commPaid = fs.commission_paid ?? 0;
+    const commOut = fs.commission_outstanding ?? Math.max(0, totalComm - commPaid);
+    const cfg = fs.commission_config || {};
 
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
           <h1 class="portal-page-title bn-text">Earnings &amp; settlements · আয় ও হিসাব</h1>
-          <p class="portal-page-sub">Payout account: <strong>${esc(state.shop.payout_account || "bKash / Bank")}</strong></p>
+          <p class="portal-page-sub">Payout account: <strong>${esc(state.shop.payout_account || "bKash / Bank")}</strong> · Settlement cycle: <strong>${esc(cfg.settlement_cycle || "weekly")}</strong></p>
         </div>
       </div>
 
-      <div class="stat-row">
-        <div class="stat-card">
-          <div class="stat-label">Verified gross bills</div>
-          <div class="stat-value">${bdt(totalGross)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Platform commission</div>
-          <div class="stat-value">${bdt(totalComm)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Net workshop earnings</div>
-          <div class="stat-value">${bdt(totalNet)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Settled records</div>
-          <div class="stat-value">${sets.filter((x) => x.status === "SETTLED").length} / ${sets.length}</div>
-        </div>
+      <div class="stat-row-5">
+        <div class="stat-card"><div class="stat-label">Gross completed revenue</div><div class="stat-value">${bdt(totalGross)}</div></div>
+        <div class="stat-card"><div class="stat-label">MECH commission</div><div class="stat-value">${bdt(totalComm)}</div></div>
+        <div class="stat-card"><div class="stat-label">Workshop net amount</div><div class="stat-value">${bdt(totalNet)}</div></div>
+        <div class="stat-card"><div class="stat-label">Commission paid</div><div class="stat-value">${bdt(commPaid)}</div></div>
+        <div class="stat-card"><div class="stat-label">Outstanding commission</div><div class="stat-value">${bdt(commOut)}</div></div>
       </div>
 
       <div class="table-wrap">
@@ -1384,6 +1507,222 @@
     `;
   }
 
+  // ── 7. Customer Reviews & Workshop Replies ───────────────────────────────
+  function renderWsReviews(main) {
+    const revs = state.reviews || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Customer Reviews (${revs.length})</h1>
+          <p class="portal-page-sub">Respond professionally to verified customer reviews from completed jobs.</p>
+        </div>
+      </div>
+      ${revs.length === 0
+        ? `<div class="card"><p class="card-sub">No customer reviews yet. Complete jobs to earn verified ratings.</p></div>`
+        : revs.map((rv) => `
+          <div class="card" style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div><strong class="mono">${esc(rv.booking_code)}</strong> · ${esc(rv.customer_name)} <span class="badge">${esc(rv.service_mode)}</span></div>
+              <strong class="mono" style="color:var(--mech-copper);">★ ${rv.rating_score}/5</strong>
+            </div>
+            <p style="margin:8px 0;font-size:13.5px;" data-i18n-skip="1">${esc(rv.rating_comment || "No written comment.")}</p>
+            ${rv.workshop_reply ? `<div class="alert alert-green" style="font-size:12.5px;margin-bottom:8px;" data-i18n-skip="1"><strong>Your reply:</strong> ${esc(rv.workshop_reply)}</div>` : ""}
+            <form class="ws-review-reply-form" data-code="${esc(rv.booking_code)}" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" name="reply" value="${esc(rv.workshop_reply || "")}" placeholder="Write a polite response to this review..." style="flex:1;min-width:220px;" required />
+              <button type="submit" class="btn btn-primary btn-sm">${rv.workshop_reply ? "Update Reply" : "Post Reply"}</button>
+            </form>
+          </div>
+        `).join("")
+      }
+    `;
+    main.querySelectorAll(".ws-review-reply-form").forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const reply = form.querySelector("input[name='reply']").value.trim();
+        try {
+          await api(`/api/workshop/reviews/${form.dataset.code}/reply`, {
+            method: "POST",
+            body: JSON.stringify({ reply }),
+          });
+          await loadWorkshopData();
+          showToast("Review reply saved!");
+          renderWsReviews(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
+  // ── 8. Workshop Profile, Gallery & Internal Mechanics (No Technician Portal!) ──
+  function renderWsProfile(main) {
+    const sh = state.shop;
+    const mechs = sh.mechanics || [];
+    const gal = sh.gallery || [];
+    main.innerHTML = `
+      <div class="portal-page-head">
+        <div>
+          <h1 class="portal-page-title">Workshop Profile &amp; Operations</h1>
+          <p class="portal-page-sub">Manage your public marketplace storefront, capacity, hours, gallery, and internal mechanics.</p>
+        </div>
+      </div>
+
+      <form id="wsProfileForm" class="card" style="margin-bottom:18px;">
+        <h3 class="card-title" style="margin-bottom:12px;">Public Profile &amp; Capacity</h3>
+        <div class="form-grid-2">
+          <div class="field"><label>Workshop Name</label><input type="text" name="shop_name" value="${esc(sh.shop_name)}" required /></div>
+          <div class="field"><label>Operating Hours</label><input type="text" name="operating_hours" value="${esc(sh.operating_hours || "8:00 AM - 11:00 PM")}" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label>Workshop Address</label><input type="text" name="address" value="${esc(sh.address)}" required /></div>
+          <div class="field"><label>Payout Account (bKash / Bank)</label><input type="text" name="payout_account" value="${esc(sh.payout_account || "")}" /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="field"><label>Max Active Jobs (Capacity)</label><input type="number" name="max_active_jobs" min="1" max="50" value="${sh.max_active_jobs || 5}" /></div>
+          <div class="field"><label>SOS Response Window (mins)</label><input type="number" name="response_window_mins" min="3" max="60" value="${sh.response_window_mins || 10}" /></div>
+          <div class="field"><label>Estimated Arrival ETA (mins)</label><input type="number" name="avg_eta_mins" min="10" max="180" value="${sh.avg_eta_mins || 35}" /></div>
+        </div>
+        <div class="field"><label>Workshop Description / Bio</label><textarea name="bio" rows="3" data-i18n-skip="1">${esc(sh.bio || "")}</textarea></div>
+
+        <div style="margin:12px 0;">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Supported Vehicles &amp; Service Modes</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;">
+            <label><input type="checkbox" name="supports_car" ${sh.supports_car ? "checked" : ""} /> Cars</label>
+            <label><input type="checkbox" name="supports_bike" ${sh.supports_bike ? "checked" : ""} /> Motorcycles</label>
+            <label><input type="checkbox" name="supports_sos" ${sh.supports_sos ? "checked" : ""} /> SOS Roadside</label>
+            <label><input type="checkbox" name="supports_home" ${sh.supports_home ? "checked" : ""} /> In-Home</label>
+            <label><input type="checkbox" name="supports_in_workshop" ${sh.supports_in_workshop ? "checked" : ""} /> In-Workshop</label>
+          </div>
+        </div>
+
+        <div style="margin:12px 0;">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Repair Capabilities</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">
+            ${ALL_CAPS.map((cap) => `<label style="padding:4px 8px;border:1px solid var(--border);border-radius:8px;"><input type="checkbox" name="cap" value="${cap}" ${(sh.capabilities || []).includes(cap) ? "checked" : ""} /> ${esc(cap.replace(/_/g, " "))}</label>`).join("")}
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="margin-top:12px;">
+          <div class="field"><label>Upload Logo (optional)</label><input type="file" id="wsLogoFile" accept="image/png,image/jpeg,image/webp" /></div>
+          <div class="field"><label>Upload Cover Photo (optional)</label><input type="file" id="wsCoverFile" accept="image/png,image/jpeg,image/webp" /></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Save Workshop Profile</button>
+      </form>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:8px;">Workshop Gallery (${gal.length}/8)</h3>
+          <div class="ws-gallery-grid" style="margin-bottom:10px;">
+            ${gal.map((g) => `<div style="position:relative;"><img src="${esc(g)}" alt="Gallery" /><button type="button" class="btn btn-danger btn-sm ws-del-gal-btn" data-path="${esc(g)}" style="position:absolute;top:4px;right:4px;padding:2px 6px;font-size:11px;">×</button></div>`).join("") || `<p class="card-sub">No gallery photos uploaded yet.</p>`}
+          </div>
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">+ Add Gallery Photo<input type="file" id="wsGalFile" accept="image/png,image/jpeg,image/webp" style="display:none;" /></label>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:8px;">Internal Mechanics Roster (${mechs.length})</h3>
+          <p class="card-sub" style="margin-bottom:10px;">Manage your workshop's own mechanics internally (no separate mechanic login needed).</p>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+            ${mechs.map((m, idx) => `<div class="card-muted" style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;"><div><strong>${esc(m.name)}</strong> · ${esc(m.specialty || "General")} ${m.phone ? "(" + esc(m.phone) + ")" : ""}</div><button type="button" class="btn btn-danger btn-sm ws-rem-mech-btn" data-idx="${idx}">Remove</button></div>`).join("") || `<p class="card-sub">No internal mechanics listed yet.</p>`}
+          </div>
+          <form id="wsAddMechForm" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <input type="text" name="m_name" placeholder="Mechanic name" required style="flex:1;min-width:120px;" />
+            <input type="text" name="m_spec" placeholder="Specialty (e.g. Electrical)" style="flex:1;min-width:120px;" />
+            <button type="submit" class="btn btn-secondary btn-sm">+ Add</button>
+          </form>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("wsProfileForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const caps = Array.from(e.target.querySelectorAll("input[name='cap']:checked")).map((c) => c.value);
+      const payload = {
+        shop_name: fd.get("shop_name"),
+        operating_hours: fd.get("operating_hours"),
+        address: fd.get("address"),
+        payout_account: fd.get("payout_account"),
+        max_active_jobs: Number(fd.get("max_active_jobs") || 5),
+        response_window_mins: Number(fd.get("response_window_mins") || 10),
+        avg_eta_mins: Number(fd.get("avg_eta_mins") || 35),
+        bio: fd.get("bio"),
+        supports_car: !!e.target.querySelector("input[name='supports_car']").checked,
+        supports_bike: !!e.target.querySelector("input[name='supports_bike']").checked,
+        supports_sos: !!e.target.querySelector("input[name='supports_sos']").checked,
+        supports_home: !!e.target.querySelector("input[name='supports_home']").checked,
+        supports_in_workshop: !!e.target.querySelector("input[name='supports_in_workshop']").checked,
+        capabilities: caps,
+      };
+      const logoF = document.getElementById("wsLogoFile")?.files?.[0];
+      const coverF = document.getElementById("wsCoverFile")?.files?.[0];
+      if (logoF) payload.logo_data = await readFileAsDataUrl(logoF);
+      if (coverF) payload.cover_data = await readFileAsDataUrl(coverF);
+      try {
+        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify(payload) });
+        await loadWorkshopData();
+        showToast("Workshop profile updated!");
+        renderWsProfile(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    document.getElementById("wsGalFile")?.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const b64 = await readFileAsDataUrl(f);
+        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ add_gallery_data: b64 }) });
+        await loadWorkshopData();
+        showToast("Gallery photo added!");
+        renderWsProfile(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    main.querySelectorAll(".ws-del-gal-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ remove_gallery_path: btn.dataset.path }) });
+          await loadWorkshopData();
+          renderWsProfile(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    document.getElementById("wsAddMechForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const updated = [...(state.shop.mechanics || []), { name: fd.get("m_name").trim(), specialty: fd.get("m_spec").trim() || "General", active: true }];
+      try {
+        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
+        await loadWorkshopData();
+        showToast("Internal mechanic added.");
+        renderWsProfile(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    main.querySelectorAll(".ws-rem-mech-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const idx = Number(btn.dataset.idx);
+        const updated = (state.shop.mechanics || []).filter((_, i) => i !== idx);
+        try {
+          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
+          await loadWorkshopData();
+          renderWsProfile(main);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+  }
+
   // ── Data Loading & Safe Polling ──────────────────────────────────────────
   async function loadWorkshopData() {
     const [meRes, wsRes] = await Promise.all([api("/api/me"), api("/api/workshop/requests")]);
@@ -1393,6 +1732,9 @@
     state.nearbyRequests = wsRes.nearby_requests || [];
     state.allAssignedJobs = wsRes.active_jobs || [];
     state.settlements = wsRes.settlements || [];
+    state.reviews = wsRes.reviews || [];
+    state.notifications = wsRes.notifications || [];
+    state.financialSummary = wsRes.financial_summary || null;
     state.lastDigest = JSON.stringify({
       online: state.shop?.is_online,
       counts: state.counts,
