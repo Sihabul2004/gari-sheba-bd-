@@ -52,6 +52,10 @@
     warrantyClaims: [],
     vouchers: [],
     ads: [],
+    blockedPhones: [],
+    sosWatchdog: [],
+    workshopScorecards: [],
+    quoteSpikeBookings: [],
     googleClientId: "",
   };
 
@@ -249,6 +253,26 @@
 
       ${a.ephemeral_storage ? `<div class="alert alert-amber">Running on Render free ephemeral filesystem — download periodic ZIP backups from the top bar.</div>` : ""}
 
+      ${(state.sosWatchdog || []).length > 0 ? `
+        <div class="alert alert-red">
+          <strong>SOS Watchdog Alert (${state.sosWatchdog.length} Emergency Request(s) Open &gt; 5 Mins):</strong>
+          ${state.sosWatchdog.map((s) => `<span class="mono" style="margin-right:8px;">${esc(s.booking_code)} (${esc(s.zone)})</span>`).join("")}
+        </div>
+      ` : ""}
+
+      ${(state.quoteSpikeBookings || []).length > 0 ? `
+        <div class="alert alert-amber">
+          <strong>Quote-Spike Review (&gt;3× Initial Estimate):</strong>
+          ${state.quoteSpikeBookings.map((q) => `<span class="mono" style="margin-right:8px;">${esc(q.booking_code)}: ${bdt(q.proposed_total || q.approved_total)}</span>`).join("")}
+        </div>
+      ` : ""}
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <a href="/api/admin/export/csv?type=bookings" class="btn btn-secondary btn-sm">Export Bookings CSV</a>
+        <a href="/api/admin/export/csv?type=payments" class="btn btn-secondary btn-sm">Export Payments CSV</a>
+        <a href="/api/admin/export/csv?type=settlements" class="btn btn-secondary btn-sm">Export Settlements CSV</a>
+      </div>
+
       <div class="saas-kpi-grid cols-4">
         <div class="stat-card"><div class="stat-label">Total customers</div><div class="stat-value">${a.total_customers || 0}</div><div class="stat-meta">Registered accounts</div></div>
         <div class="stat-card"><div class="stat-label">Workshops</div><div class="stat-value">${a.verified_workshops || 0} / ${a.total_workshops || 0}</div><div class="stat-meta">${a.pending_workshops || 0} pending verification</div></div>
@@ -275,6 +299,44 @@
         </div>
       ` : ""}
 
+      <div style="margin-top:20px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+        <h3 class="card-title">Workshop Reliability Scorecard</h3>
+        <span style="font-size:12px;color:var(--muted);">Live completion rate, rejects &amp; genuine ratings</span>
+      </div>
+      <div class="table-wrap" style="margin-bottom:20px;">
+        <table class="data-table">
+          <thead>
+            <tr><th>Workshop</th><th class="num-col">Assigned</th><th class="num-col">Completed</th><th class="num-col">Rejected</th><th class="num-col">Completion %</th><th>Rating</th></tr>
+          </thead>
+          <tbody>
+            ${(state.workshopScorecards || []).length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No workshops listed yet.</td></tr>` : (state.workshopScorecards || []).map((sc) => `
+              <tr>
+                <td><strong>${esc(sc.shop_name)}</strong></td>
+                <td class="num-col">${sc.assigned_count}</td>
+                <td class="num-col">${sc.completed_count}</td>
+                <td class="num-col">${sc.rejected_count}</td>
+                <td class="num-col">${sc.completion_rate_pct}%</td>
+                <td>${sc.review_count > 0 ? `${sc.avg_rating} ★ (${sc.review_count})` : "New workshop"}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <h3 class="card-title" style="margin-bottom:8px;">Anti-Prank &amp; Non-Payment Phone Blacklist (${(state.blockedPhones || []).length})</h3>
+        <form id="admBlockPhoneForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <input type="tel" name="phone" placeholder="017XXXXXXXX" required style="width:160px;" />
+          <input type="text" name="reason" placeholder="Reason (e.g. Repeated no-show / prank booking)" style="flex:1;min-width:200px;" />
+          <button type="submit" class="btn btn-danger btn-sm">Block Phone</button>
+        </form>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${(state.blockedPhones || []).map((bp) => `
+            <span class="badge badge-red">${esc(bp.phone)} · ${esc(bp.reason)} <button type="button" class="adm-unblock-phone" data-phone="${esc(bp.phone)}" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:700;margin-left:4px;">×</button></span>
+          `).join("") || `<span style="font-size:12px;color:var(--muted);">No blocked phone numbers.</span>`}
+        </div>
+      </div>
+
       <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
         <h3 class="card-title">Recent system audit trail</h3>
         <span style="font-size:12px;color:var(--muted);">Latest 15 security &amp; operational events</span>
@@ -300,6 +362,27 @@
         </table>
       </div>
     `;
+
+    document.getElementById("admBlockPhoneForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api("/api/admin/blocked-phones", { method: "POST", body: JSON.stringify({ phone: fd.get("phone"), reason: fd.get("reason") }) });
+        await loadAllAdminData();
+        showToast("Phone blocked.");
+        renderOverview(main);
+      } catch (err) { showToast(err.message); }
+    });
+    main.querySelectorAll(".adm-unblock-phone").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await api(`/api/admin/blocked-phones/${encodeURIComponent(btn.dataset.phone)}`, { method: "DELETE" });
+          await loadAllAdminData();
+          showToast("Phone unblocked.");
+          renderOverview(main);
+        } catch (err) { showToast(err.message); }
+      };
+    });
   }
 
   // ── 2. Live Dispatch ─────────────────────────────────────────────────────
@@ -709,7 +792,13 @@
                 </div>
               </div>
 
-              <button type="submit" class="btn btn-secondary btn-sm">Save workshop permissions &amp; capabilities</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+                <button type="submit" class="btn btn-secondary btn-sm">Save workshop permissions &amp; capabilities</button>
+                <button type="button" class="btn ${sh.allow_custom_pricing ? "btn-primary" : "btn-outline"} btn-sm adm-toggle-cp-btn" data-id="${sh.id}" data-cur="${sh.allow_custom_pricing ? "1" : "0"}">
+                  ${sh.allow_custom_pricing ? "✓ Custom Problem Pricing: ALLOWED (Click to Lock)" : "Allow Custom Problem Pricing"}
+                </button>
+                ${sh.license_photo_path ? `<a href="${esc(sh.license_photo_path)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">View License / NID</a>` : ""}
+              </div>
             </form>
           `;
         }).join("")}
@@ -766,6 +855,23 @@
           await loadAllAdminData();
           showToast("Workshop permissions & capabilities updated.");
           renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    });
+
+    main.querySelectorAll(".adm-toggle-cp-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        const nextVal = btn.dataset.cur !== "1";
+        try {
+          await api(`/api/admin/shops/${btn.dataset.id}/pricing-permission`, {
+            method: "PATCH",
+            body: JSON.stringify({ allow_custom_pricing: nextVal }),
+          });
+          await loadAllAdminData();
+          showToast(nextVal ? "Custom Problem Pricing granted to workshop." : "Custom Problem Pricing locked.");
+          renderWorkshops(main);
         } catch (err) {
           showToast(err.message);
         }
@@ -878,6 +984,16 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:14px;background:#fcfbf9;">
+        <h3 class="card-title" style="margin-bottom:8px;">Quick Add Issue + Base Cost (e.g. Wiring — ৳500)</h3>
+        <form id="admQuickIssueForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+          <div class="field" style="margin:0;"><label>Vehicle</label><select name="vehicle"><option value="car">Car</option><option value="bike">Bike</option></select></div>
+          <div class="field" style="margin:0;flex:1;min-width:180px;"><label>Problem / Issue Name</label><input type="text" name="title" placeholder="e.g. Wiring" required /></div>
+          <div class="field" style="margin:0;width:130px;"><label>Base Cost (৳)</label><input type="number" name="price" min="0" value="500" required /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Quick Add Issue</button>
+        </form>
+      </div>
+
       <div class="card" style="margin-bottom:20px;">
         <h3 class="card-title" style="margin-bottom:12px;">Add / upsert vehicle problem</h3>
         <form id="admAddCatalogForm">
@@ -951,6 +1067,20 @@
         </table>
       </div>
     `;
+
+    document.getElementById("admQuickIssueForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api("/api/admin/catalog", {
+          method: "POST",
+          body: JSON.stringify({ vehicle: fd.get("vehicle"), title: fd.get("title").trim(), price: Number(fd.get("price") || 0), description: `${fd.get("title").trim()} service`, is_active: true }),
+        });
+        await loadAllAdminData();
+        showToast("Quick issue added to catalogue!");
+        renderCatalog(main);
+      } catch (err) { showToast(err.message); }
+    });
 
     document.getElementById("admAddCatalogForm").onsubmit = async (e) => {
       e.preventDefault();
@@ -1649,8 +1779,8 @@
 
       <form id="admMemPlansForm" class="card">
         <h3 class="card-title" style="margin-bottom:14px;">Configure membership plan pricing &amp; benefits</h3>
-        <div class="grid-3">
-          ${["free", "silver", "gold"].map((pid) => {
+        <div class="grid-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
+          ${["free", "silver", "gold", "platinum"].map((pid) => {
             const p = plans[pid] || {};
             return `
               <div class="card-muted">
@@ -1686,7 +1816,7 @@
 
     document.getElementById("admMemPlansForm").onsubmit = async (e) => {
       e.preventDefault();
-      const payload = { free: {}, silver: {}, gold: {} };
+      const payload = { free: {}, silver: {}, gold: {}, platinum: {} };
       main.querySelectorAll("[data-mp]").forEach((el) => {
         const [p, k] = el.dataset.mp.split(".");
         payload[p][k] = Number(el.value || 0);
@@ -2081,6 +2211,10 @@
     state.warrantyClaims = data.warranty_claims || [];
     state.vouchers = data.vouchers || [];
     state.ads = data.ads || [];
+    state.blockedPhones = data.blocked_phones || [];
+    state.sosWatchdog = data.sos_watchdog || [];
+    state.workshopScorecards = data.workshop_scorecards || [];
+    state.quoteSpikeBookings = data.quote_spike_bookings || [];
   }
 
   async function init() {

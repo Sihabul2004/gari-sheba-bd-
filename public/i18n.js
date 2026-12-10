@@ -371,6 +371,36 @@
     "No notifications yet.": "এখনো কোনো নোটিফিকেশন নেই।",
     "Accept Proposed Time": "প্রস্তাবিত সময় গ্রহণ করুন",
     "Acknowledge Vehicle Handover Condition": "গাড়ি হস্তান্তরের অবস্থা নিশ্চিত করুন",
+
+    // MECH v3 Parallel Portal Phrases
+    "Workshop Marketplace": "ওয়ার্কশপ মার্কেটপ্লেস",
+    "Home & Book": "হোম ও বুকিং",
+    "Track / Ongoing": "ট্র্যাক / চলমান",
+    "My Vehicles": "আমার যানবাহন",
+    "Work History": "সার্ভিসের ইতিহাস",
+    "Memberships": "মেম্বারশিপ প্ল্যান",
+    "Classic View": "ক্লাসিক ভিউ",
+    "Sign in / Gmail": "সাইন ইন / জিমেইল",
+    "Workshop Login": "ওয়ার্কশপ লগইন",
+    "Apply as Partner Workshop": "পার্টনার ওয়ার্কশপ হিসেবে যোগ দিন",
+    "Choose Your Verified Dhaka Workshop Directly": "সরাসরি আপনার পছন্দের যাচাইকৃত ঢাকা ওয়ার্কশপ বেছে নিন",
+    "Book a Trusted Garage in 4 Simple Steps": "সহজ ৪টি ধাপে বিশ্বস্ত গ্যারেজ বুক করুন",
+    "SOS Emergency Rescue": "জরুরি এসওএস সহায়তা",
+    "In-Home / Parking Service": "বাসা / পার্কিংয়ে সার্ভিস",
+    "In-Workshop Bay Booking": "গ্যারেজে গিয়ে সার্ভিস বুকিং",
+    "Get Immediate Help (8 AM–11 PM)": "তাৎক্ষণিক সহায়তা নিন (সকাল ৮টা–রাত ১১টা)",
+    "Choose Home Workshop": "হোম সার্ভিস ওয়ার্কশপ বেছে নিন",
+    "Reserve Workshop Bay": "ওয়ার্কশপ বে রিজার্ভ করুন",
+    "Select from My Vehicles": "আমার সংরক্ষিত গাড়ি বেছে নিন",
+    "+ Book for Another Vehicle": "+ অন্য গাড়ির জন্য বুক করুন",
+    "I don't know what's wrong": "কী সমস্যা তা নিশ্চিত নই",
+    "I already have my own spare parts (Labour-only work)": "আমার কাছে যন্ত্রাংশ আছে (শুধু মজুরি)",
+    "Turn On GPS / Detect Location": "জিপিএস চালু করুন / অবস্থান খুঁজুন",
+    "Book Mechanic Now": "এখনই মেকানিক বুক করুন",
+    "Expand to All Dhaka Workshops": "সমগ্র ঢাকার ওয়ার্কশপ দেখুন",
+    "Details & Reviews": "বিস্তারিত ও রিভিউ",
+    "Choose Workshop": "ওয়ার্কশপ নির্বাচন করুন",
+    "Paid & Disbursed": "পরিশোধিত ও নিষ্পত্তিকৃত"
   };
 
   const origTextMap = new WeakMap();

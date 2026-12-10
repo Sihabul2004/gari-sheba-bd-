@@ -180,6 +180,21 @@ DEFAULT_MEMBERSHIP_PLANS = {
             "14-day extended workmanship warranty",
         ],
     },
+    "platinum": {
+        "id": "platinum",
+        "name": "MECH Platinum Shield",
+        "price": 1199,
+        "period": "month",
+        "discount_pct": 25,
+        "free_visits": 5,
+        "warranty_days": 21,
+        "perks": [
+            "25% off repair labour charges",
+            "5 free Home/SOS visit fees per month",
+            "21-day extended workmanship warranty",
+            "Priority SOS dispatch response",
+        ],
+    },
 }
 
 DEFAULT_SERVICE_CATALOG = [
@@ -351,6 +366,7 @@ _PG_NO_ID_TABLES = {
     "login_attempts",
     "service_catalog",
     "media_files",
+    "blocked_phones",
 }
 
 
@@ -1165,6 +1181,24 @@ def init_db():
                 is_read INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS blocked_phones (
+                phone TEXT PRIMARY KEY,
+                reason TEXT DEFAULT '',
+                blocked_by_admin_id INTEGER,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS booking_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                booking_id INTEGER NOT NULL,
+                sender_user_id INTEGER,
+                sender_role TEXT NOT NULL,
+                sender_name TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+            );
             """
         )
 
@@ -1181,9 +1215,18 @@ def init_db():
             ("membership_expires_at", "TEXT DEFAULT ''"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
             ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("saved_addresses_json", "TEXT DEFAULT '[]'"),
         ])
         ensure_columns(conn, "vehicle_profiles", [
             ("odometer_km", "INTEGER DEFAULT 0"),
+            ("photo_path", "TEXT DEFAULT ''"),
+            ("fuel_type", "TEXT DEFAULT ''"),
+            ("transmission", "TEXT DEFAULT ''"),
+            ("engine_cc", "TEXT DEFAULT ''"),
+            ("specs_json", "TEXT DEFAULT '{}'"),
+            ("next_oil_km", "INTEGER DEFAULT 0"),
+            ("tax_token_expiry", "TEXT DEFAULT ''"),
+            ("fitness_expiry", "TEXT DEFAULT ''"),
         ])
         ensure_columns(conn, "partner_shops", [
             ("username", "TEXT DEFAULT ''"),
@@ -1214,6 +1257,11 @@ def init_db():
             ("custom_pricing_json", "TEXT DEFAULT '{}'"),
             ("response_window_mins", "INTEGER NOT NULL DEFAULT 10"),
             ("commission_rate_override", "REAL"),
+            ("allow_custom_pricing", "INTEGER NOT NULL DEFAULT 0"),
+            ("snooze_until", "TEXT DEFAULT ''"),
+            ("license_photo_path", "TEXT DEFAULT ''"),
+            ("bkash_number", "TEXT DEFAULT ''"),
+            ("nagad_number", "TEXT DEFAULT ''"),
         ])
         ensure_columns(conn, "service_catalog", [
             ("image_path", "TEXT DEFAULT ''"),
@@ -1279,6 +1327,10 @@ def init_db():
             ("workshop_reply", "TEXT DEFAULT ''"),
             ("workshop_replied_at", "TEXT DEFAULT ''"),
             ("payment_receiver", "TEXT NOT NULL DEFAULT 'WORKSHOP'"),
+            ("parts_supplied_by", "TEXT NOT NULL DEFAULT 'WORKSHOP'"),
+            ("old_parts_returned", "INTEGER NOT NULL DEFAULT 0"),
+            ("transferred_to_workshop", "INTEGER NOT NULL DEFAULT 0"),
+            ("customer_issue_flag", "TEXT DEFAULT ''"),
         ])
         ensure_columns(conn, "quotation_versions", [
             ("diagnosis_fee", "INTEGER NOT NULL DEFAULT 0"),
@@ -1317,6 +1369,7 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_handover_booking ON vehicle_handovers(booking_id);
             CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read);
             CREATE INDEX IF NOT EXISTS idx_notif_shop ON notifications(shop_id, is_read);
+            CREATE INDEX IF NOT EXISTS idx_bmsg_booking ON booking_messages(booking_id);
             """
         )
 
@@ -1346,6 +1399,11 @@ def init_db():
             set_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
         if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'membership_plans'").fetchone():
             set_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+        else:
+            cur_plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+            if isinstance(cur_plans, dict) and "platinum" not in cur_plans:
+                cur_plans["platinum"] = dict(DEFAULT_MEMBERSHIP_PLANS["platinum"])
+                set_setting(conn, "membership_plans", cur_plans)
         if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'whatsapp_business_phone'").fetchone():
             set_setting(conn, "whatsapp_business_phone", DEFAULT_WHATSAPP_PHONE)
         if not conn.execute("SELECT 1 FROM platform_settings WHERE key = 'commission_config'").fetchone():
@@ -1635,6 +1693,7 @@ def build_backup_zip_bytes():
             "booking_status_history", "quotation_versions", "quotation_items", "work_photos",
             "payments", "refunds", "workshop_settlements", "workshop_commission_payments",
             "complaints", "warranty_claims", "vehicle_handovers", "notifications",
+            "blocked_phones", "booking_messages",
             "ads", "vouchers", "voucher_redemptions",
             "membership_subscriptions", "audit_logs",
         ]

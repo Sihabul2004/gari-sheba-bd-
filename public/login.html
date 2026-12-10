@@ -243,13 +243,21 @@
       </div>
       <div class="form-grid-2">
         <div class="field">
-          <label for="regEmail">Email / Gmail (optional)</label>
-          <input id="regEmail" type="email" placeholder="you@gmail.com" />
+          <label for="regEmail">Email / Gmail (required for OTP)</label>
+          <input id="regEmail" type="email" placeholder="you@gmail.com" required />
         </div>
         <div class="field">
           <label for="regUsername">Username (optional)</label>
           <input id="regUsername" type="text" placeholder="username" />
         </div>
+      </div>
+      <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle,#f8fafc);margin-bottom:14px;">
+        <label for="regOtpCode">Email Verification OTP (6 digits — prevents fake registrations)</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+          <input id="regOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1;min-width:0;" required />
+          <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button" style="white-space:nowrap;">Send OTP</button>
+        </div>
+        <div id="regOtpInfo" style="font-size:12px;color:var(--ink-secondary);margin-top:6px;">Enter your email above and click <strong>Send OTP</strong>, or use <strong>Continue with Google</strong> for 1-tap instant sign-up.</div>
       </div>
       <div class="field">
         <label for="regPassword">Password (minimum 8 characters)</label>

@@ -42,7 +42,29 @@
     openPanelByJob: {}, // { [code]: 'diag' | 'quote' | 'second_visit' | 'handover' | 'complete' | '' }
     quoteDrafts: {}, // { [code]: { parts: [{part_name, quantity, unit_price}], labors: [{description, charge}], transport: 0, inspection: 0, reason: '' } }
     lastDigest: "",
+    lastNewReqCount: 0,
+    catalog: [],
   };
+
+  function playIncomingChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      [523.25, 659.25].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.14);
+        osc.stop(ctx.currentTime + i * 0.14 + 0.26);
+      });
+    } catch (_) {}
+  }
 
   function esc(v) {
     return String(v ?? "")
@@ -467,8 +489,25 @@
           <p class="portal-page-sub bn-text">মালিক/ম্যানেজার: ${esc(sh.owner_name)} · মোবাইল: <span class="mono">${esc(sh.phone)}</span> · স্ট্যাটাস: ${esc(sh.verification_status)}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm ws-snooze-btn" data-mins="${sh.is_snoozed ? 0 : 60}">${sh.is_snoozed ? "Resume Active (Paused)" : "Busy 1 Hr (Pause SOS/Requests)"}</button>
+          <button type="button" class="btn btn-secondary btn-sm ws-snooze-btn" data-mins="90">Jummah / Lunch Break (90m)</button>
           <button type="button" class="btn btn-secondary btn-sm" id="wsSyncGpsBtn">Update Workshop GPS</button>
           <button type="button" class="btn btn-primary btn-sm" id="wsGoRequestsBtn">View new requests (${c.new_requests || 0})</button>
+        </div>
+      </div>
+
+      ${sh.is_snoozed ? `<div class="alert alert-amber">Workshop requests temporarily paused until <strong class="mono">${esc(sh.snooze_until)}</strong>. Click <strong>Resume Active</strong> above anytime.</div>` : ""}
+
+      <div class="card-muted" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div><strong>Today's Cash &amp; Digital Collection Box</strong><div style="font-size:12px;color:var(--muted);">Settled directly by customers today</div></div>
+        <div class="mono" style="font-size:15px;font-weight:700;">
+          ${(() => {
+            const today = new Date().toISOString().slice(0, 10);
+            const todayPaid = (state.allAssignedJobs || []).filter((j) => j.payment_status === "PAID" && String(j.updated_at || "").startsWith(today));
+            const cashSum = todayPaid.filter((j) => j.payment_method === "Cash").reduce((s, j) => s + Number(j.approved_total || 0), 0);
+            const digSum = todayPaid.filter((j) => j.payment_method !== "Cash").reduce((s, j) => s + Number(j.approved_total || 0), 0);
+            return `Cash: ${bdt(cashSum)} · bKash/Nagad/Bank: ${bdt(digSum)} (${todayPaid.length} jobs)`;
+          })()}
         </div>
       </div>
 
@@ -785,10 +824,26 @@
           </div>
         </div>
 
-        <!-- Customer Issues & Clarification Notices -->
+        <!-- Customer Issues, Vehicle Specs & Notices -->
         <div style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px;">
           ${(b.issues || []).map((iss) => `<span class="badge">${esc(iss.problem_name_snapshot)}${iss.customer_description ? ": " + esc(iss.customer_description) : ""}</span>`).join("")}
+          ${b.parts_supplied_by === "customer" ? `<span class="badge badge-amber">Customer Supplied Parts — Labour Only</span>` : ""}
+          ${b.transferred_to_workshop ? `<span class="badge badge-steel">Transferred to Workshop Bay</span>` : ""}
         </div>
+
+        ${b.vehicle_profile_details ? `
+          <div class="card-muted" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+            ${b.vehicle_profile_details.photo_path ? `<img src="${esc(b.vehicle_profile_details.photo_path)}" alt="Vehicle" style="width:68px;height:52px;object-fit:cover;border-radius:8px;" />` : ""}
+            <div style="font-size:12.5px;">
+              <strong>Vehicle Specs: ${esc(b.vehicle_profile_details.brand_model || b.vehicle_model || "")}</strong>
+              <div style="color:var(--muted);">
+                ${b.vehicle_profile_details.engine_cc ? esc(b.vehicle_profile_details.engine_cc) + " · " : ""}
+                ${b.vehicle_profile_details.fuel_type ? esc(b.vehicle_profile_details.fuel_type) + " · " : ""}
+                ${b.vehicle_profile_details.transmission || ""}
+              </div>
+            </div>
+          </div>
+        ` : ""}
 
         ${pq && pq.status === "CLARIFICATION_REQUESTED" && pq.customer_note ? `
           <div class="alert alert-amber">
@@ -810,10 +865,14 @@
               <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="ARRIVED">1. Confirm Arrival · পৌঁছেছি</button>
               <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="INSPECTION_IN_PROGRESS">2. Start Inspection · পরীক্ষা শুরু</button>
               ${b.quote_status === "ESTIMATE" && b.booking_type !== "diagnosis" ? `
-                <button type="button" class="btn btn-steel ws-confirm-est-btn" data-code="${esc(code)}">Confirm Initial Estimate (${bdt(b.approved_total)})</button>
+                <button type="button" class="btn btn-steel ws-confirm-est-btn" data-code="${esc(code)}">Bill is Fine — Start Work (${bdt(b.approved_total)})</button>
               ` : ""}
               <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="WAITING_FOR_PARTS" ${isLockedForQuote ? "disabled" : ""}>Waiting for Parts</button>
               <button type="button" class="btn btn-charcoal ws-prog-btn" data-code="${esc(code)}" data-st="REPAIR_IN_PROGRESS" ${isLockedForQuote ? "disabled" : ""}>Start / Resume Repair · মেরামত চলছে</button>
+              ${b.service_mode !== "in_workshop" && !b.transferred_to_workshop ? `
+                <button type="button" class="btn btn-outline ws-transfer-bay-btn" data-code="${esc(code)}">Transfer to Workshop Bay</button>
+              ` : ""}
+              <button type="button" class="btn btn-danger btn-sm ws-report-cust-btn" data-code="${esc(code)}">Flag No-Show / Issue</button>
             </div>
           </div>
 
@@ -956,6 +1015,11 @@
             </div>
 
             <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Spare Parts · পার্টসের তালিকা (Part Name | Qty | Unit Price BDT)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              <button type="button" class="btn btn-secondary btn-xs ws-quote-preset" data-code="${esc(code)}" data-pname="Engine Oil + Filter Pack (Standard)" data-pprice="1200" data-lprice="300">+ Oil &amp; Filter Preset</button>
+              <button type="button" class="btn btn-secondary btn-xs ws-quote-preset" data-code="${esc(code)}" data-pname="Front Brake Pad Set (OEM)" data-pprice="850" data-lprice="250">+ Brake Pad Preset</button>
+              <button type="button" class="btn btn-secondary btn-xs ws-quote-preset" data-code="${esc(code)}" data-pname="Spark Plug / Battery Check (Genuine)" data-pprice="400" data-lprice="200">+ Ignition Preset</button>
+            </div>
             <div class="quote-parts-rows" data-code="${esc(code)}">
               ${draft.parts.map((p, idx) => `
                 <div style="display:grid;grid-template-columns:2fr 90px 130px 40px;gap:8px;margin-bottom:8px;">
@@ -1074,6 +1138,17 @@
             <button type="submit" class="btn btn-success btn-lg ws-complete-submit-btn">Verify OTP &amp; mark repair completed</button>
           </form>
         ` : ""}
+
+        <div class="card-muted" style="margin-top:12px;">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Customer &harr; Workshop Chat (${(b.messages || []).length})</div>
+          <div style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:8px;">
+            ${(b.messages || []).map((m) => `<div style="font-size:12px;"><strong>${esc(m.sender_name)} (${esc(m.sender_role)}):</strong> ${esc(m.message)}</div>`).join("") || `<div style="font-size:12px;color:var(--muted);">No messages yet.</div>`}
+          </div>
+          <form class="ws-chat-form" data-code="${esc(code)}" style="display:flex;gap:6px;">
+            <input type="text" name="msg" placeholder="Reply to customer (ETA, gate, parts)..." style="flex:1;" />
+            <button type="submit" class="btn btn-secondary btn-sm">Send</button>
+          </form>
+        </div>
       </section>
     `;
   }
@@ -1387,9 +1462,9 @@
         btn.disabled = true;
         btn.textContent = "Confirming payment...";
         try {
-          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-payment`, { method: "POST", body: "{}" });
+          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-payment`, { method: "POST", body: JSON.stringify({ old_parts_returned: true }) });
           await loadWorkshopData();
-          showToast("Payment confirmed! Booking is now marked PAID and COMPLETED.");
+          showToast("Payment confirmed! Order PAID & Disbursed across all 3 portals.");
           renderSidebar();
           renderMain();
         } catch (err) {
@@ -1600,7 +1675,11 @@
         </div>
         <div class="form-grid-2">
           <div class="field"><label>Workshop Address</label><input type="text" name="address" value="${esc(sh.address)}" required /></div>
-          <div class="field"><label>Payout Account (bKash / Bank)</label><input type="text" name="payout_account" value="${esc(sh.payout_account || "")}" /></div>
+          <div class="field"><label>Payout Account (Bank / Primary)</label><input type="text" name="payout_account" value="${esc(sh.payout_account || "")}" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field"><label>Workshop bKash Number (Shown to Customers)</label><input type="tel" name="bkash_number" value="${esc(sh.bkash_number || "")}" placeholder="017XXXXXXXX" /></div>
+          <div class="field"><label>Workshop Nagad Number (Shown to Customers)</label><input type="tel" name="nagad_number" value="${esc(sh.nagad_number || "")}" placeholder="017XXXXXXXX" /></div>
         </div>
         <div class="form-grid-3">
           <div class="field"><label>Max Active Jobs (Capacity)</label><input type="number" name="max_active_jobs" min="1" max="50" value="${sh.max_active_jobs || 5}" /></div>
@@ -1627,12 +1706,22 @@
           </div>
         </div>
 
-        <div class="form-grid-2" style="margin-top:12px;">
+        <div class="form-grid-3" style="margin-top:12px;">
           <div class="field"><label>Upload Logo (optional)</label><input type="file" id="wsLogoFile" accept="image/png,image/jpeg,image/webp" /></div>
           <div class="field"><label>Upload Cover Photo (optional)</label><input type="file" id="wsCoverFile" accept="image/png,image/jpeg,image/webp" /></div>
+          <div class="field"><label>Trade License / NID Photo</label><input type="file" id="wsLicenseFile" accept="image/png,image/jpeg,image/webp" /></div>
         </div>
 
         <button type="submit" class="btn btn-primary">Save Workshop Profile</button>
+      </form>
+
+      <form id="wsPasswordForm" class="card" style="margin-bottom:18px;">
+        <h3 class="card-title" style="margin-bottom:10px;">Change Workshop Password</h3>
+        <div class="form-grid-3" style="align-items:end;">
+          <div class="field"><label>Current Password</label><input type="password" name="current_password" required /></div>
+          <div class="field"><label>New Password (8+ chars)</label><input type="password" name="new_password" minlength="8" required /></div>
+          <div class="field"><button type="submit" class="btn btn-secondary">Update Password</button></div>
+        </div>
       </form>
 
       <div class="grid-2">
@@ -1668,6 +1757,8 @@
         operating_hours: fd.get("operating_hours"),
         address: fd.get("address"),
         payout_account: fd.get("payout_account"),
+        bkash_number: fd.get("bkash_number"),
+        nagad_number: fd.get("nagad_number"),
         max_active_jobs: Number(fd.get("max_active_jobs") || 5),
         response_window_mins: Number(fd.get("response_window_mins") || 10),
         avg_eta_mins: Number(fd.get("avg_eta_mins") || 35),
@@ -1681,8 +1772,10 @@
       };
       const logoF = document.getElementById("wsLogoFile")?.files?.[0];
       const coverF = document.getElementById("wsCoverFile")?.files?.[0];
+      const licF = document.getElementById("wsLicenseFile")?.files?.[0];
       if (logoF) payload.logo_data = await readFileAsDataUrl(logoF);
       if (coverF) payload.cover_data = await readFileAsDataUrl(coverF);
+      if (licF) payload.license_photo_data = await readFileAsDataUrl(licF);
       try {
         await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify(payload) });
         await loadWorkshopData();
@@ -1778,7 +1871,47 @@
         </div>
         <button type="submit" class="btn btn-primary">Save Service Capabilities</button>
       </form>
+
+      <div class="card" style="margin-top:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">Custom Per-Problem Pricing</h3>
+            <p class="card-sub">${sh.allow_custom_pricing ? "Admin enabled Custom Problem Pricing for your workshop. Set your own BDT rates per vehicle issue below." : "Managed by MECH Admin standard rates. Ask Admin to enable Custom Problem Pricing if needed."}</p>
+          </div>
+          <span class="badge ${sh.allow_custom_pricing ? "badge-green" : ""}">${sh.allow_custom_pricing ? "Unlocked by Admin" : "Admin-Locked"}</span>
+        </div>
+        ${sh.allow_custom_pricing ? `
+          <form id="wsCustomProblemPriceForm">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px;">
+              ${(state.catalog || []).map((svc) => `
+                <div class="card-muted" style="padding:10px;">
+                  <div style="font-size:12.5px;font-weight:600;">${esc(svc.title)} (${esc(svc.vehicle.toUpperCase())})</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">Default: ${bdt(svc.price)}</div>
+                  <input type="number" min="0" class="ws-pp-input" data-pid="${esc(svc.id)}" value="${sh.problem_prices && sh.problem_prices[svc.id] != null ? sh.problem_prices[svc.id] : ""}" placeholder="Custom ৳ (blank = default)" />
+                </div>
+              `).join("")}
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save Custom Problem Prices</button>
+          </form>
+        ` : ""}
+      </div>
     `;
+
+    document.getElementById("wsCustomProblemPriceForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const problem_prices = {};
+      e.target.querySelectorAll(".ws-pp-input").forEach((inp) => {
+        if (inp.value !== "") problem_prices[inp.dataset.pid] = Number(inp.value);
+      });
+      try {
+        await api("/api/workshop/problem-prices", { method: "POST", body: JSON.stringify({ problem_prices }) });
+        await loadWorkshopData();
+        showToast("Custom per-problem pricing saved!");
+        renderWsServices(main);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
     document.getElementById("wsServicesForm").onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1876,9 +2009,10 @@
 
   // ── Data Loading & Safe Polling ──────────────────────────────────────────
   async function loadWorkshopData() {
-    const [meRes, wsRes] = await Promise.all([api("/api/me"), api("/api/workshop/requests")]);
+    const [meRes, wsRes, catRes] = await Promise.all([api("/api/me"), api("/api/workshop/requests"), api("/api/catalog").catch(() => ({ services: [] }))]);
     state.csrfToken = meRes.csrf_token || state.csrfToken;
     state.shop = wsRes.shop;
+    state.catalog = catRes.services || [];
     state.counts = wsRes.counts || state.counts;
     state.nearbyRequests = wsRes.nearby_requests || [];
     state.allAssignedJobs = wsRes.active_jobs || [];
@@ -1886,6 +2020,7 @@
     state.reviews = wsRes.reviews || [];
     state.notifications = wsRes.notifications || [];
     state.financialSummary = wsRes.financial_summary || null;
+    state.lastNewReqCount = Number(state.counts.new_requests || 0);
     state.lastDigest = JSON.stringify({
       online: state.shop?.is_online,
       counts: state.counts,
@@ -1902,6 +2037,12 @@
 
     try {
       const wsRes = await api("/api/workshop/requests");
+      const nextCount = Number((wsRes.counts && wsRes.counts.new_requests) || 0);
+      if (nextCount > state.lastNewReqCount) {
+        playIncomingChime();
+        showToast(`New incoming request! (${nextCount} waiting)`);
+      }
+      state.lastNewReqCount = nextCount;
       const newDigest = JSON.stringify({
         online: wsRes.shop?.is_online,
         counts: wsRes.counts,
@@ -1920,6 +2061,73 @@
       }
     } catch (_) {}
   }
+
+  document.addEventListener("click", async (e) => {
+    const snoozeBtn = e.target.closest(".ws-snooze-btn");
+    if (snoozeBtn) {
+      try {
+        await api("/api/workshop/snooze", { method: "POST", body: JSON.stringify({ minutes: Number(snoozeBtn.dataset.mins || 0) }) });
+        await loadWorkshopData();
+        renderMain();
+      } catch (err) { showToast(err.message); }
+    }
+    const presetBtn = e.target.closest(".ws-quote-preset");
+    if (presetBtn) {
+      const code = presetBtn.dataset.code;
+      const b = state.allAssignedJobs.find((x) => x.booking_code === code);
+      if (b) {
+        const d = ensureQuoteDraft(b);
+        d.parts.push({ part_name: presetBtn.dataset.pname, quantity: 1, unit_price: Number(presetBtn.dataset.pprice) });
+        d.labors.push({ description: presetBtn.dataset.pname + " installation", charge: Number(presetBtn.dataset.lprice) });
+        renderMain();
+      }
+    }
+    const bayBtn = e.target.closest(".ws-transfer-bay-btn");
+    if (bayBtn) {
+      try {
+        await api(`/api/workshop/bookings/${bayBtn.dataset.code}/transfer-to-bay`, { method: "POST", body: JSON.stringify({ reason: "Heavy garage bay / hydraulic lift required" }) });
+        await loadWorkshopData();
+        showToast("Transferred to Workshop Bay.");
+        renderMain();
+      } catch (err) { showToast(err.message); }
+    }
+    const repBtn = e.target.closest(".ws-report-cust-btn");
+    if (repBtn) {
+      const note = window.prompt("Report customer issue (No-Show / Refused Payment):", "Customer unreachable on arrival");
+      if (note) {
+        try {
+          await api(`/api/workshop/bookings/${repBtn.dataset.code}/report-customer`, { method: "POST", body: JSON.stringify({ issue_type: "NO_SHOW", note }) });
+          showToast("Customer flagged for MECH Admin review.");
+        } catch (err) { showToast(err.message); }
+      }
+    }
+  });
+
+  document.addEventListener("submit", async (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains("ws-chat-form")) {
+      e.preventDefault();
+      const code = e.target.dataset.code;
+      const msg = e.target.elements.msg.value.trim();
+      if (!msg) return;
+      try {
+        await api(`/api/bookings/${code}/messages`, { method: "POST", body: JSON.stringify({ message: msg }) });
+        await loadWorkshopData();
+        renderMain();
+      } catch (err) { showToast(err.message); }
+    }
+    if (e.target && e.target.id === "wsPasswordForm") {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api("/api/workshop/password", {
+          method: "POST",
+          body: JSON.stringify({ current_password: fd.get("current_password"), new_password: fd.get("new_password") }),
+        });
+        e.target.reset();
+        showToast("Workshop password updated cleanly!");
+      } catch (err) { showToast(err.message); }
+    }
+  });
 
   async function init() {
     document.getElementById("wsMenuBtn")?.addEventListener("click", () => {

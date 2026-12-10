@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MECH v3 — Vehicle Repair &amp; Workshop Marketplace</title>
+  <meta name="description" content="Find open Dhaka car &amp; motorcycle workshops within 20 km for SOS Roadside Rescue, In-Home Mechanic Visits, and In-Workshop Service." />
+  <meta name="theme-color" content="#232B32" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/logo.jpg" type="image/jpeg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/v3.css" />
+</head>
+<body class="v3-body">
+
+  <!-- Operations Strip -->
+  <div class="ops-strip v3-ops-strip">
+    <div class="container v3-ops-inner">
+      <div class="v3-ops-left">
+        <span class="live-dot"></span>
+        <span>Open daily 8:00 AM – 11:00 PM · Bashundhara R/A · 300ft · 100ft · Dhanmondi</span>
+      </div>
+      <div class="v3-ops-right">
+        <a href="/login?role=workshop" class="v3-strip-link">Workshop Login</a>
+        <span>·</span>
+        <button type="button" class="v3-strip-btn" id="openPartnerApplyBtn">Apply as Partner Workshop</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navbar -->
+  <header class="v3-navbar">
+    <div class="container v3-nav-inner">
+      <a href="/v3" class="brand" id="v3BrandLink">
+        <img src="/logo.jpg" alt="MECH" class="brand-logo" />
+        <div>
+          <span>MECH</span>
+          <span class="brand-sub">Workshop Marketplace</span>
+        </div>
+      </a>
+
+      <nav class="v3-nav-tabs desktop-only" id="v3DesktopNav" aria-label="Primary navigation">
+        <button type="button" class="v3-nav-tab active" data-v3-view="home">Home &amp; Book</button>
+        <button type="button" class="v3-nav-tab" data-v3-view="track">Track / Ongoing</button>
+        <button type="button" class="v3-nav-tab" data-v3-view="vehicles">My Vehicles</button>
+        <button type="button" class="v3-nav-tab" data-v3-view="history">Work History</button>
+        <button type="button" class="v3-nav-tab" data-v3-view="membership">Memberships</button>
+      </nav>
+
+      <div class="v3-nav-actions" id="v3NavActions">
+        <button type="button" class="btn btn-secondary btn-sm" id="v3LangToggleBtn">বাংলা</button>
+        <button type="button" class="btn btn-secondary btn-sm v3-notif-btn" id="v3NotifBtn" style="display:none;" aria-label="Notifications">
+          <span id="v3NotifIcon"></span>
+          <span class="v3-notif-badge" id="v3NotifBadge" style="display:none;">0</span>
+        </button>
+        <a href="/" class="btn btn-secondary btn-sm desktop-only">Classic View</a>
+        <a href="/login" class="btn btn-primary btn-sm" id="v3AuthActionBtn">Sign in / Gmail</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Active Recovery Banner -->
+  <div id="v3RecoveryBanner" class="container" style="display:none;"></div>
+
+  <!-- Main Content -->
+  <main class="container v3-main" id="v3MainRoot">
+    <!-- Dynamically rendered by v3-app.js -->
+    <div class="v3-skeleton-wrap">
+      <div class="v3-skel v3-skel-hero"></div>
+      <div class="v3-skel-grid">
+        <div class="v3-skel v3-skel-card"></div>
+        <div class="v3-skel v3-skel-card"></div>
+        <div class="v3-skel v3-skel-card"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Notification Drawer -->
+  <div class="v3-drawer" id="v3NotifDrawer" style="display:none;">
+    <div class="v3-drawer-head">
+      <strong>Notifications</strong>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-secondary btn-xs" id="v3MarkReadBtn">Mark all read</button>
+        <button type="button" class="btn btn-secondary btn-xs" id="v3CloseNotifBtn">Close</button>
+      </div>
+    </div>
+    <div class="v3-drawer-body" id="v3NotifList"></div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div class="v3-modal-backdrop" id="v3ModalBackdrop" style="display:none;">
+    <div class="v3-modal" role="dialog" aria-modal="true" id="v3ModalBox">
+      <div class="v3-modal-head">
+        <h3 id="v3ModalTitle" style="margin:0;font-size:17px;">Details</h3>
+        <button type="button" class="btn btn-secondary btn-xs" id="v3ModalCloseBtn">Close</button>
+      </div>
+      <div class="v3-modal-body" id="v3ModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="v3-bottom-nav mobile-only" id="v3BottomNav" aria-label="Mobile navigation">
+    <button type="button" class="v3-bottom-item active" data-v3-view="home">
+      <span class="v3-bnav-icon" data-icon="home"></span>
+      <span>Book</span>
+    </button>
+    <button type="button" class="v3-bottom-item" data-v3-view="track">
+      <span class="v3-bnav-icon" data-icon="compass"></span>
+      <span>Track</span>
+    </button>
+    <button type="button" class="v3-bottom-item" data-v3-view="vehicles">
+      <span class="v3-bnav-icon" data-icon="car"></span>
+      <span>Vehicles</span>
+    </button>
+    <button type="button" class="v3-bottom-item" data-v3-view="profile">
+      <span class="v3-bnav-icon" data-icon="user"></span>
+      <span>Account</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="v3Toast"></div>
+
+  <script src="/i18n.js"></script>
+  <script src="/ui-components.js"></script>
+  <script src="/v3-app.js"></script>
+</body>
+</html>

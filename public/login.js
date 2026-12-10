@@ -166,6 +166,42 @@
     }
   });
 
+  const sendRegOtpBtn = document.getElementById("sendRegOtpBtn");
+  const regOtpInfo = document.getElementById("regOtpInfo");
+  if (sendRegOtpBtn) {
+    sendRegOtpBtn.addEventListener("click", async () => {
+      clearErr();
+      const email = document.getElementById("regEmail").value.trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showErr("Please enter a valid Email / Gmail first so we can send your 6-digit OTP.");
+        return;
+      }
+      sendRegOtpBtn.disabled = true;
+      sendRegOtpBtn.textContent = "Sending...";
+      try {
+        const res = await fetch("/api/auth/email-otp/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, purpose: "register" }),
+          credentials: "same-origin",
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showErr(data.error || "Could not send registration OTP.");
+        } else if (regOtpInfo) {
+          regOtpInfo.innerHTML = data.dev_otp
+            ? `<strong style="color:#15803d;">Local Dev OTP:</strong> <span class="mono" style="font-weight:700;">${data.dev_otp}</span> (auto-ready for local testing)`
+            : `<span style="color:#15803d;">${data.message || "6-digit OTP sent to your email. Check inbox/spam."}</span>`;
+        }
+      } catch {
+        showErr("Network error while sending OTP.");
+      } finally {
+        sendRegOtpBtn.disabled = false;
+        sendRegOtpBtn.textContent = "Resend OTP";
+      }
+    });
+  }
+
   registerForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearErr();
@@ -175,6 +211,7 @@
     const default_zone = document.getElementById("regZone").value;
     const email = document.getElementById("regEmail").value.trim();
     const username = document.getElementById("regUsername").value.trim();
+    const otp_code = (document.getElementById("regOtpCode")?.value || "").replace(/\s+/g, "");
     const password = document.getElementById("regPassword").value;
 
     if (name.length < 2) {
@@ -185,8 +222,12 @@
       showErr("Please enter a valid Bangladesh mobile number (013–019, 11 digits) / অনুগ্রহ করে সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (01XXXXXXXXX)।");
       return;
     }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      showErr("Please enter a valid email address.");
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      showErr("Please enter a valid Email / Gmail address for OTP verification.");
+      return;
+    }
+    if (!/^\d{6}$/.test(otp_code)) {
+      showErr("Please click 'Send OTP' and enter the 6-digit verification code sent to your email.");
       return;
     }
     if (password.length < 8) {
@@ -201,7 +242,7 @@
       const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone: normPhone, default_zone, email, username, password }),
+        body: JSON.stringify({ name, phone: normPhone, default_zone, email, username, otp_code, require_otp: true, password }),
         credentials: "same-origin",
       });
       const data = await res.json();
