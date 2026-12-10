@@ -356,14 +356,18 @@ def build_whatsapp_url(phone, text):
     return f"https://wa.me/{wa_num}?text={urllib.parse.quote(str(text or ''), safe='')}"
 
 
-# ── Zero-Cost Async Email Engine (Resend Free 3k/mo OR Gmail SMTP 500/day) ──
+# ── Zero-Cost Async Email Engine (Brevo / Resend / Apps Script HTTPS OR SMTP) ──
 
 def get_email_provider_status():
+    if os.environ.get("BREVO_API_KEY", "").strip():
+        return {"configured": True, "provider": "Brevo HTTPS API (Free 300/day)"}
+    if os.environ.get("EMAIL_WEBHOOK_URL", "").strip():
+        return {"configured": True, "provider": "Gmail Apps Script HTTPS Webhook (Free)"}
     if os.environ.get("RESEND_API_KEY", "").strip():
         return {"configured": True, "provider": "Resend API (Free Tier)"}
     if os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASS", "").strip():
         return {"configured": True, "provider": f"SMTP ({os.environ.get('SMTP_HOST', 'smtp.gmail.com')})"}
-    return {"configured": False, "provider": "Not configured (set RESEND_API_KEY or SMTP_USER + SMTP_PASS)"}
+    return {"configured": False, "provider": "Not configured (set BREVO_API_KEY, RESEND_API_KEY, or EMAIL_WEBHOOK_URL)"}
 
 
 def _send_email_sync(to_email, subject, text_body, html_body=""):
@@ -371,8 +375,59 @@ def _send_email_sync(to_email, subject, text_body, html_body=""):
     if not to_addr or "@" not in to_addr:
         return False, "Missing recipient email"
 
+    brevo_key = os.environ.get("BREVO_API_KEY", "").strip()
+    webhook_url = os.environ.get("EMAIL_WEBHOOK_URL", "").strip()
     resend_key = os.environ.get("RESEND_API_KEY", "").strip()
     from_addr = os.environ.get("EMAIL_FROM", "").strip()
+
+    if brevo_key:
+        sender_email = os.environ.get("BREVO_SENDER_EMAIL", "").strip() or (from_addr if "@" in from_addr and "<" not in from_addr else "") or os.environ.get("SMTP_USER", "").strip()
+        if not sender_email:
+            return False, "BREVO_SENDER_EMAIL not set"
+        payload = {
+            "sender": {"name": "MECH Bangladesh", "email": sender_email},
+            "to": [{"email": to_addr}],
+            "subject": subject,
+            "textContent": text_body,
+        }
+        if html_body:
+            payload["htmlContent"] = html_body
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "api-key": brevo_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "MECH-BD/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return 200 <= resp.status < 300, f"Brevo HTTP {resp.status}"
+        except Exception as e:
+            return False, f"Brevo error: {e}"
+
+    if webhook_url:
+        payload = {
+            "to": to_addr,
+            "subject": subject,
+            "text": text_body,
+            "html": html_body or text_body,
+            "secret": os.environ.get("EMAIL_WEBHOOK_SECRET", "").strip(),
+        }
+        req = urllib.request.Request(
+            webhook_url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "MECH-BD/1.0"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return 200 <= resp.status < 300, f"Webhook HTTP {resp.status}"
+        except Exception as e:
+            return False, f"Webhook error: {e}"
 
     if resend_key:
         sender = from_addr or "MECH Bangladesh <onboarding@resend.dev>"
@@ -2988,7 +3043,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 purpose = "verify"
             email_cfg = get_email_provider_status()["configured"]
             if not email_cfg and IS_EPHEMERAL_ENV:
-                return self.send_json({"error": "Email OTP service is not configured on this server. Please use Continue with Google or configure SMTP_USER/SMTP_PASS."}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return self.send_json({"error": "Email OTP service is not configured on this server yet (set BREVO_API_KEY + BREVO_SENDER_EMAIL, or EMAIL_WEBHOOK_URL, or RESEND_API_KEY). Use Continue with Gmail for 1-tap sign-up."}, HTTPStatus.SERVICE_UNAVAILABLE)
 
             with get_conn() as conn:
                 u = conn.execute("SELECT id, name, email FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
