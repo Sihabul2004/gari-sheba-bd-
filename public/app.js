@@ -662,9 +662,10 @@
           <input id="v3ShopQueryInput" type="search" placeholder="Search workshop name or street..." value="${esc(w.shop_query)}" style="flex:1;min-width:170px;" />
           <select id="v3ShopSortSelect" style="min-width:155px;">
             <option value="nearest" ${w.shop_sort === "nearest" ? "selected" : ""}>Sort: Nearest</option>
+            <option value="recommended" ${w.shop_sort === "recommended" ? "selected" : ""}>Sort: Recommended</option>
             <option value="highest_rated" ${w.shop_sort === "highest_rated" ? "selected" : ""}>Sort: Highest Rated</option>
             <option value="most_reviewed" ${w.shop_sort === "most_reviewed" ? "selected" : ""}>Sort: Most Reviewed</option>
-            <option value="verified_first" ${w.shop_sort === "verified_first" ? "selected" : ""}>Sort: Verified First</option>
+            <option value="lowest_price" ${w.shop_sort === "lowest_price" ? "selected" : ""}>Sort: Lowest Est. Price</option>
           </select>
           <button type="button" class="btn btn-xs ${w.favorites_only ? "btn-primary" : "btn-secondary"}" id="v3FavOnlyBtn">
             ${icon("heart", 13)} Saved (${state.favoriteShopIds.length})

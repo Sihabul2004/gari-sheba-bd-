@@ -5,6 +5,7 @@ from core.db import (
     DEFAULT_MEMBERSHIP_PLANS,
     DEFAULT_VISIT_FEES,
     VALID_COMMISSION_BASES,
+    dhaka_now,
     get_setting,
     log_audit,
     normalize_phone,
@@ -217,7 +218,7 @@ def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booki
         return None, 0, "Invalid or inactive voucher code."
 
     if v["expires_at"]:
-        today_str = datetime.now().strftime("%Y-%m-%d")
+        today_str = dhaka_now().strftime("%Y-%m-%d")
         if v["expires_at"][:10] < today_str:
             return None, 0, "This voucher has expired."
 
@@ -266,7 +267,7 @@ def compute_membership_labor_discount(conn, user_id, labor_and_service_cost, fal
     if not u:
         return max(0, int(fallback_discount or 0))
     plan_id = u["membership_plan"] or "free"
-    if u["membership_expires_at"] and u["membership_expires_at"][:10] < datetime.now().strftime("%Y-%m-%d"):
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
         plan_id = "free"
     plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
     plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
@@ -284,13 +285,13 @@ def get_membership_benefits(conn, user_id, base_visit_fee, labor_and_service_cos
         return {"plan_id": "free", "visit_fee": base_visit_fee, "free_visit_used": 0, "membership_discount": 0, "warranty_days": 3}
 
     plan_id = u["membership_plan"] or "free"
-    if u["membership_expires_at"] and u["membership_expires_at"][:10] < datetime.now().strftime("%Y-%m-%d"):
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
         plan_id = "free"
 
     plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
     plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
 
-    month_prefix = datetime.now().strftime("%Y-%m")
+    month_prefix = dhaka_now().strftime("%Y-%m")
     used_visits_month = conn.execute(
         """
         SELECT COUNT(*) FROM bookings
@@ -341,12 +342,12 @@ def get_user_membership_summary(conn, user_id):
     u = conn.execute("SELECT membership_plan, membership_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
     raw_plan = (u["membership_plan"] if u else "free") or "free"
     exp = (u["membership_expires_at"] if u else "") or ""
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    today_str = dhaka_now().strftime("%Y-%m-%d")
     is_expired = bool(raw_plan != "free" and exp and exp[:10] < today_str)
     eff_plan = "free" if is_expired else raw_plan
     cfg = plans.get(eff_plan, free_cfg)
 
-    month_prefix = datetime.now().strftime("%Y-%m")
+    month_prefix = dhaka_now().strftime("%Y-%m")
     used_month = conn.execute(
         """
         SELECT COUNT(*) FROM bookings

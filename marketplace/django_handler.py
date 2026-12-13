@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import timedelta
 from http import HTTPStatus
 from django.http import HttpResponse, JsonResponse
 
@@ -50,6 +50,7 @@ from core.db import (
     ZONE_LABELS,
     build_backup_zip_bytes,
     create_notification,
+    dhaka_now,
     get_conn,
     get_setting,
     hash_password,
@@ -911,14 +912,12 @@ class DjangoMechHandler:
                             except Exception:
                                 vd["specs"] = {}
                             vehicles.append(vd)
-                        norm = normalize_phone(u["phone"])
-                        rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
+                        rows = conn.execute("SELECT * FROM bookings WHERE user_id = ? ORDER BY id DESC LIMIT 120", (u["id"],)).fetchall()
                         for r in rows:
-                            if r["user_id"] == u["id"] or (norm and normalize_phone(r["customer_phone"]) == norm):
-                                sb = serialize_booking(conn, r, viewer_role=sess["role"], viewer_uid=u["id"])
-                                history.append(sb)
-                                if not active_booking and not is_booking_fully_settled(r):
-                                    active_booking = sb
+                            sb = serialize_booking(conn, r, viewer_role=sess["role"], viewer_uid=u["id"])
+                            history.append(sb)
+                            if not active_booking and not is_booking_fully_settled(r):
+                                active_booking = sb
 
                 return self.send_json({
                     "authenticated": True,
@@ -1303,7 +1302,7 @@ class DjangoMechHandler:
                 blocked_phones = [dict(bp) for bp in conn.execute("SELECT * FROM blocked_phones ORDER BY created_at DESC").fetchall()]
 
                 # SOS Watchdog: roadside bookings open > 5 mins without workshop acceptance
-                five_mins_ago = (datetime.now() - timedelta(minutes=5)).isoformat(timespec="seconds")
+                five_mins_ago = (dhaka_now() - timedelta(minutes=5)).isoformat(timespec="seconds")
                 sos_watchdog = [
                     {
                         "booking_code": b["booking_code"],
@@ -1479,7 +1478,7 @@ class DjangoMechHandler:
             csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/csv; charset=utf-8")
-            self.send_header("Content-Disposition", f'attachment; filename="mech_{exp_type}_{datetime.now().strftime("%Y%m%d")}.csv"')
+            self.send_header("Content-Disposition", f'attachment; filename="mech_{exp_type}_{dhaka_now().strftime("%Y%m%d")}.csv"')
             self.send_header("Content-Length", str(len(csv_bytes)))
             self.end_headers()
             self.wfile.write(csv_bytes)
@@ -1573,7 +1572,7 @@ class DjangoMechHandler:
 
         if path == "/api/admin/backup":
             zip_bytes = build_backup_zip_bytes()
-            fname = f"mech_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+            fname = f"mech_backup_{dhaka_now().strftime('%Y%m%d_%H%M%S')}.zip"
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/zip")
             self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
@@ -1759,7 +1758,7 @@ class DjangoMechHandler:
 
                     prev_cnt = att["attempts"] if att else 0
                     new_cnt = prev_cnt + 1
-                    locked = (datetime.now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
+                    locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
                     conn.execute(
                         "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
                         "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
@@ -1856,7 +1855,7 @@ class DjangoMechHandler:
                     return self.send_json({"ok": True, "message": "If an account exists for this email, a 6-digit code has been sent."})
                 code_6 = f"{secrets.randbelow(900000) + 100000}"
                 t = now_iso()
-                exp = (datetime.now() + timedelta(minutes=10)).isoformat(timespec="seconds")
+                exp = (dhaka_now() + timedelta(minutes=10)).isoformat(timespec="seconds")
                 conn.execute("UPDATE email_otp_codes SET used = 1 WHERE LOWER(email) = ? AND purpose = ? AND used = 0", (email_addr, purpose))
                 conn.execute(
                     "INSERT INTO email_otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
@@ -2067,7 +2066,7 @@ class DjangoMechHandler:
                 sched_slot = str(data.get("scheduled_slot", "")).strip()[:40] or default_slot
                 t = now_iso()
                 resp_mins = max(3, int((chosen_shop["response_window_mins"] if chosen_shop and chosen_shop["response_window_mins"] else 10)))
-                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
+                sos_deadline = (dhaka_now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
                 snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=pref_shop_id)
                 pay_receiver = str(data.get("payment_receiver", "WORKSHOP")).strip().upper()
                 if pay_receiver not in ("WORKSHOP", "MECH"):
@@ -2858,7 +2857,7 @@ class DjangoMechHandler:
                 t = now_iso()
 
                 resp_mins = max(3, int(chosen_shop["response_window_mins"] if (chosen_shop and chosen_shop["response_window_mins"]) else 10))
-                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
+                sos_deadline = (dhaka_now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if service_mode == "roadside" else ""
                 snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=pref_shop_id)
                 pay_receiver = str(data.get("payment_receiver", "WORKSHOP")).strip().upper()
                 if pay_receiver not in ("WORKSHOP", "MECH"):
@@ -3486,7 +3485,7 @@ class DjangoMechHandler:
 
                 t = now_iso()
                 w_days = int(b["warranty_days"] or 3)
-                w_exp = (datetime.now() + timedelta(days=w_days)).strftime("%Y-%m-%d")
+                w_exp = (dhaka_now() + timedelta(days=w_days)).strftime("%Y-%m-%d")
                 w_terms = f"{w_days}-day MECH Workmanship Warranty on approved repair items; excludes physical damage or unrelated wear."
                 final_notes = completion_notes or b["completion_notes"]
                 next_overall = "COMPLETED" if b["payment_status"] == "PAID" else "REPAIR_COMPLETED"
@@ -3550,7 +3549,7 @@ class DjangoMechHandler:
                     return self.send_json({"error": f"{shop['shop_name']} is currently at full booking capacity."}, HTTPStatus.CONFLICT)
                 t = now_iso()
                 resp_mins = sh_clean["response_window_mins"]
-                sos_deadline = (datetime.now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if b["service_mode"] == "roadside" else ""
+                sos_deadline = (dhaka_now() + timedelta(minutes=resp_mins)).isoformat(timespec="seconds") if b["service_mode"] == "roadside" else ""
                 snap_rate, snap_base = resolve_shop_commission_rule(conn, shop_id=new_shop_id)
                 conn.execute(
                     """
@@ -3692,6 +3691,13 @@ class DjangoMechHandler:
 
                 # If Cash and Workshop ALREADY recorded cash received -> immediately mark PAID + COMPLETED!
                 if method == "Cash" and b["workshop_cash_received"]:
+                    final_st = "CLOSED_WITHOUT_REPAIR" if b["repair_status"] == "CLOSED_WITHOUT_REPAIR" else "COMPLETED"
+                    pay_cur = conn.execute(
+                        "UPDATE bookings SET payment_method = 'Cash', payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ? AND payment_status != 'PAID'",
+                        (final_st, t, b["id"]),
+                    )
+                    if pay_cur.rowcount != 1:
+                        return self.send_json({"error": "This booking is already marked PAID."}, HTTPStatus.BAD_REQUEST)
                     existing_cash_p = conn.execute(
                         "SELECT * FROM payments WHERE booking_id = ? AND status = 'PAYMENT_VERIFICATION_PENDING' ORDER BY id DESC LIMIT 1",
                         (b["id"],),
@@ -3709,27 +3715,24 @@ class DjangoMechHandler:
                             """,
                             (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", totals["total"], sess.get("user_id") if sess else b["user_id"], t, t),
                         )
-                    final_st = "CLOSED_WITHOUT_REPAIR" if b["repair_status"] == "CLOSED_WITHOUT_REPAIR" else "COMPLETED"
-                    conn.execute(
-                        "UPDATE bookings SET payment_method = 'Cash', payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ?",
-                        (final_st, t, b["id"]),
-                    )
                     upsert_workshop_settlement(conn, b, totals["total"])
                     notify_payment_disbursed(conn, b, totals["total"], "Cash")
                     record_status_change(conn, b["id"], b["status"], final_st, sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Cash payment ৳{totals['total']} confirmed by both parties")
                 else:
                     if b["payment_status"] == "PAYMENT_VERIFICATION_PENDING":
                         return self.send_json({"error": "Payment is already awaiting verification."}, HTTPStatus.BAD_REQUEST)
+                    pay_cur = conn.execute(
+                        "UPDATE bookings SET payment_method = ?, payment_status = 'PAYMENT_VERIFICATION_PENDING', updated_at = ? WHERE id = ? AND payment_status = 'PAYMENT_PENDING'",
+                        (method, t, b["id"]),
+                    )
+                    if pay_cur.rowcount != 1:
+                        return self.send_json({"error": "Payment is already submitted or settled."}, HTTPStatus.BAD_REQUEST)
                     conn.execute(
                         """
                         INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, created_at)
                         VALUES (?, ?, ?, ?, ?, 'PAYMENT_VERIFICATION_PENDING', ?, ?)
                         """,
                         (b["id"], b["invoice_number"] or f"INV-{b['booking_code']}", method, tx_ref or "CASH_AT_WORKSHOP", totals["total"], sess.get("user_id") if sess else b["user_id"], t),
-                    )
-                    conn.execute(
-                        "UPDATE bookings SET payment_method = ?, payment_status = 'PAYMENT_VERIFICATION_PENDING', updated_at = ? WHERE id = ?",
-                        (method, t, b["id"]),
                     )
                     record_status_change(conn, b["id"], b["status"], b["status"], sess.get("user_id") if sess else b["user_id"], "customer", b["customer_name"], f"Payment submitted via {method} (৳{totals['total']})")
 
@@ -4445,10 +4448,13 @@ class DjangoMechHandler:
                     )
 
                 final_st = "CLOSED_WITHOUT_REPAIR" if b["repair_status"] == "CLOSED_WITHOUT_REPAIR" else "COMPLETED"
-                conn.execute(
-                    "UPDATE bookings SET workshop_cash_received = 1, payment_method = ?, payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ?",
+                upd_cur = conn.execute(
+                    "UPDATE bookings SET workshop_cash_received = 1, payment_method = ?, payment_status = 'PAID', status = ?, updated_at = ? WHERE id = ? AND payment_status != 'PAID'",
                     (eff_method, final_st, t, b["id"]),
                 )
+                if upd_cur.rowcount != 1:
+                    row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                    return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
                 upsert_workshop_settlement(conn, b, totals["total"])
                 notify_payment_disbursed(conn, b, totals["total"], eff_method)
                 if "old_parts_returned" in data:
@@ -4556,18 +4562,21 @@ class DjangoMechHandler:
                 totals = compute_booking_approved_totals(b)
                 t = now_iso()
                 w_days = int(b["warranty_days"] or 3)
-                w_exp = (datetime.now() + timedelta(days=w_days)).strftime("%Y-%m-%d")
-                conn.execute(
+                w_exp = (dhaka_now() + timedelta(days=w_days)).strftime("%Y-%m-%d")
+                qf_cur = conn.execute(
                     """
                     UPDATE bookings
-                    SET otp_verified = 1, otp_used = 1, after_photo_path = ?, completion_notes = ?,
+                    SET otp_verified = 1, otp_used = 1, completion_code = '', after_photo_path = ?, completion_notes = ?,
                         completed_repair_at = ?, repair_status = 'REPAIR_COMPLETED',
                         workshop_cash_received = 1, payment_method = ?, payment_status = 'PAID',
                         status = 'COMPLETED', warranty_expires_at = ?, updated_at = ?
-                    WHERE id = ?
+                    WHERE id = ? AND NOT (status = 'COMPLETED' AND payment_status = 'PAID')
                     """,
                     (after_path, notes, t, pm, w_exp, t, b["id"]),
                 )
+                if qf_cur.rowcount != 1:
+                    row = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                    return self.send_json({"booking": serialize_booking(conn, row, viewer_role="workshop")})
                 conn.execute(
                     """
                     INSERT INTO payments (booking_id, invoice_number, payment_method, transaction_ref, amount, status, submitted_by_user_id, verification_note, verified_at, created_at)
@@ -4635,7 +4644,7 @@ class DjangoMechHandler:
                     _hot_cache_clear()
                     return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone())})
                 mins = min(480, mins)
-                su = (datetime.now() + timedelta(minutes=mins)).isoformat(timespec="seconds")
+                su = (dhaka_now() + timedelta(minutes=mins)).isoformat(timespec="seconds")
                 conn.execute("UPDATE partner_shops SET snooze_until = ? WHERE id = ?", (su, s["shop_id"]))
                 _hot_cache_clear()
                 return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (s["shop_id"],)).fetchone())})
@@ -4653,6 +4662,8 @@ class DjangoMechHandler:
                 if not u or not verify_password(cur_pw, u["password_hash"]):
                     return self.send_json({"error": "Current password is incorrect."}, HTTPStatus.BAD_REQUEST)
                 conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_pw), u["id"]))
+                conn.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?", (u["id"], s.get("token", "")))
+                _cache_session_del(user_id=u["id"])
                 log_audit(conn, u["id"], "workshop", u["username"], "WORKSHOP_PASSWORD_CHANGED", "user", u["id"], "Self-service password update")
                 return self.send_json({"ok": True})
 
@@ -5151,7 +5162,7 @@ class DjangoMechHandler:
                         return self.send_json({"error": "This user does not have a valid Bangladesh mobile number on file."}, HTTPStatus.BAD_REQUEST)
                     code_6 = f"{secrets.randbelow(900000) + 100000}"
                     t = now_iso()
-                    exp = (datetime.now() + timedelta(minutes=15)).isoformat(timespec="seconds")
+                    exp = (dhaka_now() + timedelta(minutes=15)).isoformat(timespec="seconds")
                     conn.execute("UPDATE password_reset_codes SET used = 1 WHERE user_id = ? AND used = 0", (uid,))
                     conn.execute(
                         "INSERT INTO password_reset_codes (user_id, phone, code_hash, expires_at, used, issued_by_admin_id, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)",
@@ -5694,7 +5705,7 @@ class DjangoMechHandler:
                     (new_st, note, s.get("user_id"), t, ms_id),
                 )
                 if new_st == "VERIFIED":
-                    exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
+                    exp = (dhaka_now() + timedelta(days=30)).isoformat(timespec="seconds")
                     conn.execute(
                         "UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?",
                         (ms["plan_id"], t, exp, ms["user_id"]),
@@ -5740,12 +5751,14 @@ class DjangoMechHandler:
                     shop_id_val = cur.lastrowid
                 conn.execute("UPDATE users SET role = ?, shop_id = ? WHERE id = ?", (eff_role, shop_id_val, uid))
                 conn.execute("UPDATE sessions SET role = ?, shop_id = ? WHERE user_id = ?", (eff_role, shop_id_val, uid))
+                _cache_session_del(user_id=uid)
                 if is_susp is not None:
                     conn.execute("UPDATE users SET is_suspended = ? WHERE id = ?", (1 if is_susp else 0, uid))
                     if is_susp:
                         conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
+                        _cache_session_del(user_id=uid)
                 if mem_plan in ("free", "silver", "gold", "platinum") and mem_plan != (u["membership_plan"] or "free"):
-                    exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds") if mem_plan != "free" else ""
+                    exp = (dhaka_now() + timedelta(days=30)).isoformat(timespec="seconds") if mem_plan != "free" else ""
                     conn.execute("UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?", (mem_plan, now_iso(), exp, uid))
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "USER_UPDATED", "user", uid, f"{u['username']} -> role={eff_role}")
                 return self.send_json({"user": sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())})

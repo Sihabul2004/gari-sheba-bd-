@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from http import HTTPStatus
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 
-from core.db import get_conn, now_iso
+from core.db import dhaka_now, get_conn, now_iso
 from core.middleware import is_https_request
 from core.services import (
     RATE_LIMITER,
@@ -84,7 +84,7 @@ def get_session(request):
 def create_session(role, user_id=None, shop_id=None, username="", conn=None):
     token = secrets.token_hex(32)
     csrf_token = secrets.token_hex(24)
-    exp = (datetime.now() + timedelta(days=7)).isoformat(timespec="seconds")
+    exp = (dhaka_now() + timedelta(days=7)).isoformat(timespec="seconds")
     created_at = now_iso()
     sql = """
         INSERT INTO sessions (token, user_id, role, shop_id, technician_id, username, csrf_token, expires_at, created_at)

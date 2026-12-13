@@ -12,7 +12,12 @@ import sqlite3
 import tempfile
 import time
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+try:
+    from zoneinfo import ZoneInfo
+    _DHAKA_TZ = ZoneInfo("Asia/Dhaka")
+except Exception:  # shortcut: fixed UTC+6 fallback if host lacks tzdata; BD has no DST
+    _DHAKA_TZ = None
 
 try:
     import psycopg
@@ -248,8 +253,13 @@ LEGACY_PAYMENT_MAP = {
 }
 
 
+def dhaka_now():
+    tz = _DHAKA_TZ or timezone(timedelta(hours=6))
+    return datetime.now(tz).replace(tzinfo=None)
+
+
 def now_iso():
-    return datetime.now().isoformat(timespec="seconds")
+    return dhaka_now().isoformat(timespec="seconds")
 
 
 def hash_password(password):
@@ -1503,7 +1513,7 @@ def init_db():
         # Seed demo customer ONLY in local dev (or explicit SEED_DEMO=1)
         if allow_demo_seed and not conn.execute("SELECT id FROM users WHERE role = 'customer' AND is_suspended = 0").fetchone():
             t = now_iso()
-            exp = (datetime.now() + timedelta(days=30)).isoformat(timespec="seconds")
+            exp = (dhaka_now() + timedelta(days=30)).isoformat(timespec="seconds")
             conn.execute(
                 """
                 INSERT INTO users (name, phone, email, default_zone, default_address, default_landmark, username, password_hash, role, shop_id, membership_plan, membership_since, membership_expires_at, created_at)
@@ -1524,7 +1534,7 @@ def init_db():
         # Seed vouchers
         if conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0] == 0:
             t = now_iso()
-            exp = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
+            exp = (dhaka_now() + timedelta(days=90)).strftime("%Y-%m-%d")
             conn.executemany(
                 "INSERT INTO vouchers (code, discount_type, discount_value, max_discount, usage_limit, per_user_limit, used_count, min_bill, expires_at, description, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?)",
                 [
