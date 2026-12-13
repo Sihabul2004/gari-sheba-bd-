@@ -11,50 +11,178 @@
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
-    .auth-layout {
-      position: relative;
+    .auth-split {
       min-height: 100vh;
+      display: grid;
+      grid-template-columns: 44% 56%;
+      background: #F8F7F4;
+    }
+    .auth-hero-panel {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(155deg, #232B32 0%, #171D22 100%);
+      background-image:
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+        linear-gradient(155deg, #232B32 0%, #171D22 100%);
+      background-size: 24px 24px, 100% 100%;
+      color: #F8F7F4;
+      padding: 36px 44px;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 32px 16px 56px;
-      background: #232B32;
-    }
-    .auth-topbar {
-      width: 100%;
-      max-width: 468px;
-      display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 20px;
+      gap: 28px;
+    }
+    .auth-hero-panel::after {
+      content: "";
+      position: absolute;
+      width: 340px;
+      height: 340px;
+      top: -110px;
+      right: -110px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(184, 66, 24, 0.22) 0%, rgba(184, 66, 24, 0) 70%);
+      pointer-events: none;
     }
     .auth-brand {
       display: inline-flex;
       align-items: center;
       gap: 12px;
       color: #ffffff;
+      position: relative;
+      z-index: 1;
+      width: fit-content;
     }
     .auth-brand img {
-      width: 44px;
-      height: 44px;
-      border-radius: var(--radius-sm);
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: #fff;
       padding: 2px;
       object-fit: contain;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+    .auth-hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 430px;
+    }
+    .auth-hero-title {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 2.7vw, 31px);
+      line-height: 1.22;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .auth-hero-sub {
+      margin: 0 0 24px;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #CBD5E1;
+    }
+    .auth-feature-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .auth-feature-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13.5px;
+      color: #E2E8F0;
+    }
+    .auth-feature-ico {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #FDBA74;
+      flex-shrink: 0;
+    }
+    .auth-charter-card {
+      position: relative;
+      z-index: 1;
+      max-width: 430px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #E2E8F0;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .auth-charter-quote {
+      font-size: 14px;
+      font-weight: 600;
+      color: #FFFFFF;
+      margin: 6px 0 4px;
+    }
+    .auth-form-panel {
+      background: #F8F7F4;
+      padding: 24px 32px 48px;
+      display: flex;
+      flex-direction: column;
+    }
+    .auth-topbar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .auth-back-link {
+      font-size: 13px;
+      font-weight: 500;
+      color: #536B82;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .auth-back-link:hover {
+      color: #232B32;
+    }
+    .auth-center-wrap {
+      margin: auto;
+      width: 100%;
+      max-width: 430px;
+    }
+    .auth-head-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #FDF2ED;
+      border: 1px solid #F7D3C4;
+      color: #B84218;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .auth-page-h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 700;
+      color: #232B32;
+    }
+    .auth-page-sub {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      color: #536B82;
     }
     .auth-card {
       position: relative;
       overflow: hidden;
       width: 100%;
-      max-width: 468px;
       background: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: var(--radius-lg);
-      padding: 30px 26px 26px;
-      box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.55);
+      border: 1px solid #E2E5E9;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 16px 38px -14px rgba(24, 30, 36, 0.12);
     }
     .auth-card::before {
       content: "";
@@ -63,7 +191,7 @@
       left: 0;
       right: 0;
       height: 3px;
-      background: linear-gradient(90deg, #e05a2b 0%, #f59e0b 65%, transparent 100%);
+      background: linear-gradient(90deg, #B84218 0%, #D97706 70%, transparent 100%);
     }
     .auth-tabs {
       display: grid;
@@ -73,7 +201,7 @@
       background: var(--surface-muted);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .auth-tab {
       min-height: 36px;
@@ -87,6 +215,7 @@
     .auth-tab.active {
       background: var(--surface);
       color: var(--ink);
+      font-weight: 600;
       box-shadow: var(--shadow-sm);
     }
     .google-btn {
@@ -110,7 +239,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      margin: 16px 0;
+      margin: 14px 0;
       font-size: 12px;
       color: var(--muted);
     }
@@ -121,17 +250,72 @@
       height: 1px;
       background: var(--border);
     }
+    .auth-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .auth-label-row label {
+      margin-bottom: 0;
+    }
+    .auth-inline-link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: #B84218;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .auth-pass-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .auth-pass-wrap input {
+      padding-right: 40px;
+      width: 100%;
+    }
+    .auth-eye-btn {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: #536B82;
+      cursor: pointer;
+      padding: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .portal-note {
       margin-top: 16px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: var(--radius-sm);
       background: var(--surface-muted);
       border: 1px solid var(--border);
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--ink-secondary);
-      line-height: 1.65;
+      line-height: 1.6;
     }
-    @media (max-width: 440px) {
+    @media (max-width: 900px) {
+      .auth-split {
+        grid-template-columns: 1fr;
+      }
+      .auth-hero-panel {
+        padding: 22px 20px;
+        gap: 16px;
+      }
+      .auth-charter-card,
+      .auth-feature-list {
+        display: none;
+      }
+      .auth-form-panel {
+        padding: 20px 16px 40px;
+      }
       .auth-card {
         padding: 20px 16px;
       }
@@ -139,135 +323,187 @@
   </style>
 </head>
 <body>
-<main class="auth-layout">
-  <div class="auth-topbar">
+<main class="auth-split">
+  <!-- Left Brand & Feature Panel -->
+  <section class="auth-hero-panel">
     <a href="/" class="auth-brand">
       <img src="/logo.jpg" alt="MECH" />
       <div>
-        <div style="font-family:var(--font-display);font-size:20px;font-weight:700;color:#ffffff;">MECH</div>
-        <div style="font-size:12px;color:#94a3b8;">Account sign in</div>
+        <div style="font-family:var(--font-display);font-size:18px;font-weight:700;color:#ffffff;">MECH Bangladesh</div>
+        <div style="font-size:11.5px;color:#94A3B8;">Workshop Marketplace</div>
       </div>
     </a>
-    <div id="authLangSlot"></div>
-  </div>
 
-  <section class="auth-card">
-    <div id="googleLoginSlot"></div>
-    <button type="button" class="google-btn" id="googleAssistBtn">
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/>
-      </svg>
-      <span>Continue with Gmail / Google</span>
-    </button>
+    <div class="auth-hero-content">
+      <h2 class="auth-hero-title">Vehicles, workshops, and repairs in one marketplace</h2>
+      <p class="auth-hero-sub">Sign in to manage bookings, saved vehicles, workshop quotes, and verified repairs across Dhaka.</p>
 
-    <div class="divider">or sign in with mobile, email, or username</div>
-
-    <div class="auth-tabs">
-      <button type="button" class="auth-tab active" id="tabLoginBtn">Sign in</button>
-      <button type="button" class="auth-tab" id="tabRegisterBtn">Create account</button>
+      <div class="auth-feature-list">
+        <div class="auth-feature-item">
+          <span class="auth-feature-ico">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </span>
+          <span>SOS rescue, In-Home &amp; In-Workshop bay booking</span>
+        </div>
+        <div class="auth-feature-item">
+          <span class="auth-feature-ico">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
+          </span>
+          <span>Digital garage with auto specs &amp; oil reminders</span>
+        </div>
+        <div class="auth-feature-item">
+          <span class="auth-feature-ico">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          <span>Approved itemized quotes &amp; 4-digit OTP closure</span>
+        </div>
+      </div>
     </div>
 
-    <div id="authErr" class="alert alert-red" style="display:none;"></div>
-
-    <form id="loginForm" novalidate>
-      <h2 style="margin:0 0 4px;font-size:18px;font-weight:600;">Sign in to MECH</h2>
-      <p style="margin:0 0 16px;font-size:13px;color:var(--ink-secondary);">Enter your Bangladesh mobile number, Gmail, or username. You will be routed to your account workspace automatically.</p>
-
-      <div class="field">
-        <label for="loginUsername">Mobile, Gmail, or username</label>
-        <input id="loginUsername" type="text" autocomplete="username" placeholder="017XXXXXXXX or you@gmail.com" required />
+    <div class="auth-charter-card">
+      <div style="opacity:0.65;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
       </div>
-      <div class="field">
-        <label for="loginPassword">Password</label>
-        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
-      </div>
-      <button class="btn btn-primary btn-3d btn-block" id="loginBtn" type="submit">Sign in</button>
+      <div class="auth-charter-quote">Every repair quote is reviewed and approved by you before any repair work begins.</div>
+      <div style="font-size:12px;color:#94A3B8;">— MECH Honest Garage Charter · 8:00 AM – 11:00 PM</div>
+    </div>
+  </section>
 
-      <div style="margin-top:10px;text-align:center;">
-        <button type="button" class="btn btn-secondary btn-sm" id="toggleResetBtn" style="font-size:12.5px;">Forgot password? Reset with 6-digit code</button>
-      </div>
+  <!-- Right Auth Workspace Panel -->
+  <section class="auth-form-panel">
+    <div class="auth-topbar">
+      <a href="/" class="auth-back-link">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        <span>Back to Marketplace</span>
+      </a>
+      <div id="authLangSlot"></div>
+    </div>
 
-      <div id="resetPasswordBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-muted);">
-        <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Reset Password (1-Time Code)</div>
-        <p style="margin:0 0 10px;font-size:12.5px;color:var(--ink-secondary);">Enter your Gmail/email to receive a free 6-digit code automatically, or request a 15-minute code via WhatsApp using your mobile number.</p>
-        <div id="resetMsg" class="alert" style="display:none;margin-bottom:10px;"></div>
-        <div class="field">
-          <label for="resetPhone">Registered Gmail / Email OR Bangladesh mobile</label>
-          <input id="resetPhone" type="text" placeholder="you@gmail.com or 017XXXXXXXX" />
+    <div class="auth-center-wrap">
+      <div class="auth-head-badge" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      </div>
+      <h1 class="auth-page-h1" id="authPageHeading">Sign in</h1>
+      <p class="auth-page-sub" id="authPageSub">Enter your mobile, Gmail, or username to continue.</p>
+
+      <section class="auth-card">
+        <div id="googleLoginSlot"></div>
+        <button type="button" class="google-btn" id="googleAssistBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/>
+          </svg>
+          <span>Continue with Gmail / Google</span>
+        </button>
+
+        <div class="divider">or continue with credentials</div>
+
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" id="tabLoginBtn">Sign in</button>
+          <button type="button" class="auth-tab" id="tabRegisterBtn">Create account</button>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="sendEmailOtpBtn">Send 6-Digit Email Code</button>
-          <a id="waSupportResetLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="display:none;">Request Code on WhatsApp</a>
-        </div>
-        <div class="form-grid-2">
+
+        <div id="authErr" class="alert alert-red" style="display:none;"></div>
+
+        <form id="loginForm" novalidate>
           <div class="field">
-            <label for="resetCode">6-Digit Reset Code</label>
-            <input id="resetCode" type="text" maxlength="6" placeholder="123456" class="mono" />
+            <label for="loginUsername">Mobile, Gmail, or username <span style="color:#DC2626;">*</span></label>
+            <input id="loginUsername" type="text" autocomplete="username" placeholder="017XXXXXXXX or you@gmail.com" required />
           </div>
           <div class="field">
-            <label for="resetNewPass">New Password</label>
-            <input id="resetNewPass" type="password" placeholder="Min 6 characters" />
+            <div class="auth-label-row">
+              <label for="loginPassword">Password <span style="color:#DC2626;">*</span></label>
+              <button type="button" class="auth-inline-link" id="toggleResetBtn">Forgot password?</button>
+            </div>
+            <div class="auth-pass-wrap">
+              <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
+              <button type="button" class="auth-eye-btn" id="toggleLoginPassBtn" aria-label="Show password">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
-        </div>
-        <button type="button" class="btn btn-primary btn-3d btn-sm btn-block" id="submitResetBtn">Update Password</button>
-      </div>
+          <button class="btn btn-primary btn-3d btn-block" id="loginBtn" type="submit">Sign in</button>
 
-      <div class="portal-note">
-        <div><strong>Customer Portal:</strong> Saved vehicles, bookings, quotes &amp; invoices</div>
-        <div><strong>Partner Workshop Portal:</strong> Nearby requests, itemized quotes &amp; repairs</div>
-      </div>
-    </form>
+          <div id="resetPasswordBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-muted);">
+            <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Reset Password (1-Time Code)</div>
+            <p style="margin:0 0 10px;font-size:12.5px;color:var(--ink-secondary);">Enter your Gmail/email to receive a free 6-digit code automatically, or request a 15-minute code via WhatsApp using your mobile number.</p>
+            <div id="resetMsg" class="alert" style="display:none;margin-bottom:10px;"></div>
+            <div class="field">
+              <label for="resetPhone">Registered Gmail / Email OR Bangladesh mobile</label>
+              <input id="resetPhone" type="text" placeholder="you@gmail.com or 017XXXXXXXX" />
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="sendEmailOtpBtn">Send 6-Digit Email Code</button>
+              <a id="waSupportResetLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="display:none;">Request Code on WhatsApp</a>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="resetCode">6-Digit Reset Code</label>
+                <input id="resetCode" type="text" maxlength="6" placeholder="123456" class="mono" />
+              </div>
+              <div class="field">
+                <label for="resetNewPass">New Password</label>
+                <input id="resetNewPass" type="password" placeholder="Min 6 characters" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-3d btn-sm btn-block" id="submitResetBtn">Update Password</button>
+          </div>
 
-    <form id="registerForm" style="display:none;" novalidate>
-      <h2 style="margin:0 0 4px;font-size:18px;font-weight:600;">Create customer account</h2>
-      <p style="margin:0 0 16px;font-size:13px;color:var(--ink-secondary);">Register with a valid Bangladesh mobile number (<span class="mono">013–019</span>) to book inspections and repairs.</p>
+          <div class="portal-note">
+            <div><strong>Customer:</strong> Saved vehicles, bookings, quotes &amp; invoices</div>
+            <div><strong>Workshop:</strong> Nearby requests, itemized quotes &amp; repairs</div>
+          </div>
+        </form>
 
-      <div class="field">
-        <label for="regName">Full name</label>
-        <input id="regName" type="text" placeholder="Full name" required />
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="regPhone">Bangladesh mobile</label>
-          <input id="regPhone" type="tel" placeholder="017XXXXXXXX or +88017..." required />
-        </div>
-        <div class="field">
-          <label for="regZone">Default Dhaka area</label>
-          <select id="regZone">
-            <option value="bashundhara">Bashundhara R/A</option>
-            <option value="300ft">300 Feet Corridor</option>
-            <option value="100ft">100 Feet Corridor</option>
-            <option value="dhanmondi">Dhanmondi</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="regEmail">Email / Gmail (required for OTP)</label>
-          <input id="regEmail" type="email" placeholder="you@gmail.com" required />
-        </div>
-        <div class="field">
-          <label for="regUsername">Username (optional)</label>
-          <input id="regUsername" type="text" placeholder="username" />
-        </div>
-      </div>
-      <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle,#f8fafc);margin-bottom:14px;">
-        <label for="regOtpCode">Email Verification OTP (6 digits — prevents fake registrations)</label>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
-          <input id="regOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1;min-width:0;" required />
-          <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button" style="white-space:nowrap;">Send OTP</button>
-        </div>
-        <div id="regOtpInfo" style="font-size:12px;color:var(--ink-secondary);margin-top:6px;">Enter your email above and click <strong>Send OTP</strong>, or use <strong>Continue with Google</strong> for 1-tap instant sign-up.</div>
-      </div>
-      <div class="field">
-        <label for="regPassword">Password (minimum 8 characters)</label>
-        <input id="regPassword" type="password" placeholder="At least 8 characters" required />
-      </div>
-      <button class="btn btn-primary btn-3d btn-block" id="registerBtn" type="submit">Create customer account</button>
-    </form>
-
-    <div style="margin-top:16px;text-align:center;">
-      <a href="/" class="btn btn-secondary btn-block">Back to MECH homepage</a>
+        <form id="registerForm" style="display:none;" novalidate>
+          <div class="field">
+            <label for="regName">Full name <span style="color:#DC2626;">*</span></label>
+            <input id="regName" type="text" placeholder="Full name" required />
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="regPhone">Bangladesh mobile <span style="color:#DC2626;">*</span></label>
+              <input id="regPhone" type="tel" placeholder="017XXXXXXXX" required />
+            </div>
+            <div class="field">
+              <label for="regZone">Default Dhaka area</label>
+              <select id="regZone">
+                <option value="bashundhara">Bashundhara R/A</option>
+                <option value="300ft">300 Feet Corridor</option>
+                <option value="100ft">100 Feet Corridor</option>
+                <option value="dhanmondi">Dhanmondi</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="regEmail">Email / Gmail (OTP) <span style="color:#DC2626;">*</span></label>
+              <input id="regEmail" type="email" placeholder="you@gmail.com" required />
+            </div>
+            <div class="field">
+              <label for="regUsername">Username (optional)</label>
+              <input id="regUsername" type="text" placeholder="username" />
+            </div>
+          </div>
+          <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle,#f8fafc);margin-bottom:14px;">
+            <label for="regOtpCode">Email Verification OTP (6 digits)</label>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+              <input id="regOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1;min-width:0;" required />
+              <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button" style="white-space:nowrap;">Send OTP</button>
+            </div>
+            <div id="regOtpInfo" style="font-size:12px;color:var(--ink-secondary);margin-top:6px;">Enter your email above and click <strong>Send OTP</strong>, or use <strong>Continue with Google</strong> for 1-tap instant sign-up.</div>
+          </div>
+          <div class="field">
+            <label for="regPassword">Password (minimum 8 characters) <span style="color:#DC2626;">*</span></label>
+            <div class="auth-pass-wrap">
+              <input id="regPassword" type="password" placeholder="At least 8 characters" required />
+              <button type="button" class="auth-eye-btn" id="toggleRegPassBtn" aria-label="Show password">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-3d btn-block" id="registerBtn" type="submit">Create customer account</button>
+        </form>
+      </section>
     </div>
   </section>
 </main>

@@ -71,13 +71,66 @@
     </div>
   </main>
 
-  <footer class="container v3-footer v3-no-print">
-    <div>
-      <strong>MECH Bangladesh</strong> — Customer-Selected Vehicle Repair &amp; Workshop Marketplace (8:00 AM – 11:00 PM)
-    </div>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;">
-      <a href="/login?next=/" style="color:inherit;">Customer Sign In</a>
-      <a href="/workshop" style="color:inherit;">Workshop Portal</a>
+  <footer class="v3-footer-dark v3-no-print">
+    <div class="container">
+      <div class="v3-footer-grid">
+        <div class="v3-footer-brand">
+          <a href="/" class="v3-footer-logo-wrap">
+            <img src="/logo.jpg" alt="MECH" class="v3-footer-logo" />
+          </a>
+          <div class="v3-footer-bname">MECH Bangladesh</div>
+          <p class="v3-footer-bdesc">Verified Dhaka car &amp; motorcycle workshops for SOS rescue, In-Home doorstep mechanics, and In-Workshop service.</p>
+          <div class="v3-footer-socials">
+            <button type="button" class="v3-social-circle" data-footer-view="home" aria-label="MECH Home">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            </button>
+            <button type="button" class="v3-social-circle" id="v3FooterWaIconBtn" aria-label="Chat on WhatsApp">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="v3-footer-col">
+          <div class="v3-footer-heading">SERVICES</div>
+          <button type="button" class="v3-footer-link" data-footer-mode="roadside">SOS Roadside Rescue</button>
+          <button type="button" class="v3-footer-link" data-footer-mode="home">In-Home Mechanic Visit</button>
+          <button type="button" class="v3-footer-link" data-footer-mode="in_workshop">In-Workshop Bay Booking</button>
+          <button type="button" class="v3-footer-link" data-footer-view="vehicles">My Vehicles Garage</button>
+          <button type="button" class="v3-footer-link" data-footer-view="membership">MECH Care Plans</button>
+        </div>
+
+        <div class="v3-footer-col">
+          <div class="v3-footer-heading">SUPPORT</div>
+          <button type="button" class="v3-footer-link" data-footer-view="track">Track Live Order</button>
+          <button type="button" class="v3-footer-link" data-footer-view="history">Work History &amp; Invoices</button>
+          <a href="/workshop" class="v3-footer-link">Partner Workshop Portal</a>
+          <button type="button" class="v3-footer-link" id="v3FooterPartnerBtn">Apply as Partner Garage</button>
+        </div>
+
+        <div class="v3-footer-col">
+          <div class="v3-footer-heading">CONTACT</div>
+          <a href="tel:01700000000" class="v3-footer-contact-row" id="v3FooterPhoneLink" data-i18n-skip="1">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span id="v3FooterPhoneText">01700-000000</span>
+          </a>
+          <button type="button" class="v3-footer-contact-row" id="v3FooterWaBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Book / Chat on WhatsApp</span>
+          </button>
+
+          <div class="v3-footer-heading" style="margin-top:16px;">PAYMENT OPTIONS</div>
+          <p class="v3-footer-pay">Cash on completion · bKash · Nagad · Bank transfer</p>
+        </div>
+      </div>
+
+      <div class="v3-footer-bottom">
+        <div class="v3-footer-legal">
+          <span>&copy; 2026 MECH Bangladesh</span>
+          <button type="button" class="v3-footer-legal-link" id="v3FooterTermsBtn">Inspection &amp; Billing Terms</button>
+          <button type="button" class="v3-footer-legal-link" id="v3FooterWarrantyBtn">Warranty Policy</button>
+        </div>
+        <div class="v3-footer-areas">Bashundhara R/A · 300ft · 100ft · Dhanmondi &nbsp;|&nbsp; 8:00 AM – 11:00 PM</div>
+      </div>
     </div>
   </footer>
 

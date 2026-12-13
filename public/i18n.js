@@ -417,7 +417,26 @@
     "Approve Second Visit": "দ্বিতীয় ভিজিট অনুমোদন করুন",
     "Acknowledge Vehicle Condition": "গাড়ির অবস্থা নিশ্চিত করুন",
     "Report Issue / Billing Dispute": "অভিযোগ / বিল সংক্রান্ত আপত্তি জানান",
-    "Submit Warranty Claim": "ওয়ারেন্টি দাবি জমা দিন"
+    "Submit Warranty Claim": "ওয়ারেন্টি দাবি জমা দিন",
+    "Back to Marketplace": "মার্কেটপ্লেসে ফিরে যান",
+    "Vehicles, workshops, and repairs in one marketplace": "গাড়ি, ওয়ার্কশপ ও মেরামত সেবা একই প্ল্যাটফর্মে",
+    "Sign in to manage bookings, saved vehicles, workshop quotes, and verified repairs across Dhaka.": "ঢাকায় আপনার বুকিং, সংরক্ষিত গাড়ি, কোটেশন ও মেরামতের ইতিহাস পরিচালনা করতে সাইন ইন করুন।",
+    "SERVICES": "সেবাসমূহ",
+    "SUPPORT": "সহায়তা",
+    "CONTACT": "যোগাযোগ",
+    "PAYMENT OPTIONS": "পেমেন্ট পদ্ধতি",
+    "SOS Roadside Rescue": "জরুরি এসওএস সহায়তা",
+    "In-Home Mechanic Visit": "বাসায় মেকানিক ভিজিট",
+    "In-Workshop Bay Booking": "ওয়ার্কশপ বে বুকিং",
+    "My Vehicles Garage": "আমার যানবাহন গ্যারেজ",
+    "MECH Care Plans": "মেক কেয়ার প্ল্যান",
+    "Track Live Order": "লাইভ অর্ডার ট্র্যাক করুন",
+    "Work History & Invoices": "কাজের ইতিহাস ও ইনভয়েস",
+    "Partner Workshop Portal": "পার্টনার ওয়ার্কশপ পোর্টাল",
+    "Apply as Partner Garage": "পার্টনার গ্যারেজ হিসেবে যুক্ত হন",
+    "Book / Chat on WhatsApp": "হোয়াটসঅ্যাপে বুক বা চ্যাট করুন",
+    "Inspection & Billing Terms": "পরীক্ষা ও বিলিং নীতিমালা",
+    "Warranty Policy": "ওয়ারেন্টি নীতিমালা"
   };
 
   const origTextMap = new WeakMap();

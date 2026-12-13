@@ -3803,14 +3803,14 @@ body.saas-portal .portal-main {
   background: #F8F7F4;
   color: #232B32;
   min-height: 100vh;
-  padding-bottom: 76px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
   overflow-x: clip;
 }
 
-@media (min-width: 768px) {
-  .v3-body {
-    padding-bottom: 40px;
-  }
+.v3-main {
+  flex: 1 0 auto;
 }
 
 .v3-ops-inner {
@@ -4139,17 +4139,179 @@ body.saas-portal .portal-main {
   padding: 14px 16px;
 }
 
-.v3-footer {
+/* Dark 4-Column Marketplace Footer */
+.v3-footer-dark {
+  background: #14181D;
+  color: #CBD5E1;
+  border-top: 1px solid #232B32;
+  margin-top: 36px;
+  padding: 40px 0 22px;
+}
+
+.v3-footer-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+}
+
+@media (min-width: 700px) {
+  .v3-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1000px) {
+  .v3-footer-grid {
+    grid-template-columns: 1.25fr 1fr 1fr 1.2fr;
+    gap: 32px;
+  }
+}
+
+.v3-footer-logo-wrap {
+  display: inline-flex;
+  background: #FFFFFF;
+  padding: 4px;
+  border-radius: 10px;
+  width: fit-content;
+  margin-bottom: 10px;
+}
+
+.v3-footer-logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.v3-footer-bname {
+  font-size: 15px;
+  font-weight: 700;
+  color: #F8F7F4;
+  margin-bottom: 4px;
+}
+
+.v3-footer-bdesc {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #94A3B8;
+  max-width: 260px;
+}
+
+.v3-footer-socials {
+  display: flex;
+  gap: 10px;
+}
+
+.v3-social-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #E2E8F0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.v3-social-circle:hover {
+  border-color: #B84218;
+  background: rgba(184, 66, 24, 0.18);
+  color: #FFFFFF;
+}
+
+.v3-footer-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.v3-footer-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  margin-bottom: 2px;
+}
+
+.v3-footer-link,
+.v3-footer-contact-row {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #CBD5E1;
+  font-size: 13px;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+  transition: color 0.15s ease;
+}
+
+.v3-footer-link:hover,
+.v3-footer-contact-row:hover {
+  color: #FDBA74;
+}
+
+.v3-footer-pay {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #94A3B8;
+}
+
+.v3-footer-bottom {
   margin-top: 28px;
-  padding: 20px 0 12px;
-  border-top: 1px solid #E2E5E9;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  font-size: 12.5px;
-  color: #536B82;
+  font-size: 12px;
+  color: #94A3B8;
+}
+
+@media (max-width: 767px) {
+  .v3-footer-dark {
+    padding-bottom: 84px;
+  }
+}
+
+.v3-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.v3-footer-legal-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #94A3B8;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.v3-footer-legal-link:hover {
+  color: #FFFFFF;
+  text-decoration: underline;
+}
+
+.v3-footer-areas {
+  font-size: 12px;
+  color: #64748B;
 }
 
 /* Stepper Wizard */

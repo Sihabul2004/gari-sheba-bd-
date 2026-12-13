@@ -2338,16 +2338,23 @@
   }
 
   async function bootstrapData(skipInitialNav = false) {
-    const [meRes, catRes, adsRes, revRes] = await Promise.all([
+    const [meRes, catRes, adsRes, revRes, cfgRes] = await Promise.all([
       api("/api/me").catch(() => null),
       api("/api/catalog").catch(() => null),
       api("/api/ads").catch(() => null),
       api("/api/reviews").catch(() => null),
+      api("/api/auth/config").catch(() => null),
     ]);
     state.me = meRes;
     state.catalog = catRes;
     state.ads = adsRes?.ads || [];
     state.reviewsData = revRes || null;
+    state.authConfig = cfgRes || null;
+    const bizPhone = String(state.authConfig?.whatsapp_business_phone || "01700000000").trim();
+    const fPhoneTxt = $("v3FooterPhoneText");
+    const fPhoneLink = $("v3FooterPhoneLink");
+    if (fPhoneTxt) fPhoneTxt.textContent = bizPhone;
+    if (fPhoneLink) fPhoneLink.href = `tel:${bizPhone.replace(/\s+/g, "")}`;
     if (meRes && meRes.authenticated) {
       if (meRes.active_booking) state.trackedBooking = meRes.active_booking;
       await refreshNotifications();
@@ -2396,6 +2403,38 @@
       };
     }
     if ($("openPartnerApplyBtn")) $("openPartnerApplyBtn").onclick = openPartnerApplyModal;
+    if ($("v3FooterPartnerBtn")) $("v3FooterPartnerBtn").onclick = openPartnerApplyModal;
+    if ($("v3FooterWaBtn")) $("v3FooterWaBtn").onclick = openWhatsAppBookingModal;
+    if ($("v3FooterWaIconBtn")) $("v3FooterWaIconBtn").onclick = openWhatsAppBookingModal;
+    document.querySelectorAll("[data-footer-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        state.wizard.service_mode = btn.getAttribute("data-footer-mode");
+        state.wizard.step = 1;
+        state.wizard.selected_shop = null;
+        setActiveNav("wizard");
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    });
+    document.querySelectorAll("[data-footer-view]").forEach((btn) => {
+      btn.onclick = () => {
+        setActiveNav(btn.getAttribute("data-footer-view"));
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    });
+    if ($("v3FooterTermsBtn")) {
+      $("v3FooterTermsBtn").onclick = () => openModal("Inspection & Transparent Billing Terms", `
+        <p style="margin:0 0 8px;font-size:13.5px;">Customers choose their preferred independent workshop directly on MECH. Initial estimates cover disclosed visit fees and selected repair issues.</p>
+        <p style="margin:0;font-size:13.5px;">Any revised spare parts, additional labour, or second-visit transportation must be itemized by the workshop and explicitly approved by you before work begins.</p>
+      `);
+    }
+    if ($("v3FooterWarrantyBtn")) {
+      $("v3FooterWarrantyBtn").onclick = () => openModal("MECH Service Warranty Policy", `
+        <p style="margin:0 0 8px;font-size:13.5px;">Completed repairs carry workmanship warranty based on your membership plan (Basic: 3 days, Silver/Gold/Platinum: extended protection).</p>
+        <p style="margin:0;font-size:13.5px;">Submit warranty claims directly from Track Job / Work History inside your warranty window for Admin &amp; Workshop review.</p>
+      `);
+    }
     if ($("v3ModalCloseBtn")) $("v3ModalCloseBtn").onclick = closeModal;
     if ($("v3NotifBtn")) {
       $("v3NotifBtn").onclick = () => {

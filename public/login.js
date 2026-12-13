@@ -52,6 +52,10 @@
     tabRegisterBtn.classList.remove("active");
     loginForm.style.display = "block";
     registerForm.style.display = "none";
+    const h1 = document.getElementById("authPageHeading");
+    const sub = document.getElementById("authPageSub");
+    if (h1) h1.textContent = "Sign in";
+    if (sub) sub.textContent = "Enter your mobile, Gmail, or username to continue.";
   };
 
   tabRegisterBtn.onclick = () => {
@@ -60,7 +64,24 @@
     tabLoginBtn.classList.remove("active");
     loginForm.style.display = "none";
     registerForm.style.display = "block";
+    const h1 = document.getElementById("authPageHeading");
+    const sub = document.getElementById("authPageSub");
+    if (h1) h1.textContent = "Create customer account";
+    if (sub) sub.textContent = "Register with Bangladesh mobile and Email OTP to save vehicles & book faster.";
   };
+
+  [
+    ["toggleLoginPassBtn", "loginPassword"],
+    ["toggleRegPassBtn", "regPassword"],
+  ].forEach(([btnId, inpId]) => {
+    const b = document.getElementById(btnId);
+    const inp = document.getElementById(inpId);
+    if (b && inp) {
+      b.onclick = () => {
+        inp.type = inp.type === "password" ? "text" : "password";
+      };
+    }
+  });
 
   if (params.get("mode") === "register") {
     tabRegisterBtn.click();
