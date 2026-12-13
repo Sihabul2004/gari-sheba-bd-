@@ -42,6 +42,7 @@ from core.db import (
     DEFAULT_DIAGNOSIS_CONFIG,
     DEFAULT_MEMBERSHIP_PLANS,
     DEFAULT_VISIT_FEES,
+    DEFAULT_WHATSAPP_PHONE,
     DIAGNOSIS_SYMPTOM_OPTIONS,
     UPLOADS_DIR,
     USE_POSTGRES,
@@ -51,6 +52,7 @@ from core.db import (
     build_backup_zip_bytes,
     create_notification,
     dhaka_now,
+    get_all_settings,
     get_conn,
     get_setting,
     hash_password,
@@ -90,10 +92,12 @@ from core.services import (
     booking_required_capabilities,
     build_whatsapp_url,
     compute_workshop_score,
+    DEFAULT_GOOGLE_CLIENT_ID,
     derive_unique_username,
     find_active_unpaid_booking,
     find_or_create_whatsapp_customer,
     generate_booking_code,
+    get_catalog_capabilities_map,
     get_email_provider_status,
     get_google_client_id,
     get_shop_active_jobs_count,
@@ -114,6 +118,7 @@ from core.services import (
     send_mech_email_async,
     send_payment_receipt_email,
     serialize_booking,
+    serialize_bookings_batch,
     shop_meets_booking_capabilities,
     shop_supports_service_mode,
     upsert_workshop_settlement,
@@ -880,9 +885,10 @@ class DjangoMechHandler:
                 })
 
         if path == "/api/me":
-            with get_conn() as conn:
-                plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
-                g_cid = get_google_client_id(conn)
+            with get_conn(readonly=(not sess or sess.get("role") != "customer")) as conn:
+                all_cfg = get_all_settings(conn)
+                plans = all_cfg.get("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+                g_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip() or str(all_cfg.get("google_client_id", "") or "").strip() or DEFAULT_GOOGLE_CLIENT_ID
                 if not sess:
                     return self.send_json({
                         "authenticated": False,
@@ -900,24 +906,22 @@ class DjangoMechHandler:
                 if sess.get("user_id"):
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (sess["user_id"],)).fetchone()
                     if u:
+                        user_data = sanitize_user(u)
                         if sess["role"] == "customer":
                             link_customer_bookings_by_phone(conn, u["id"], u["phone"])
-                        user_data = sanitize_user(u)
-                        mem_status = get_user_membership_summary(conn, u["id"])
-                        vehicles = []
-                        for v_row in conn.execute("SELECT * FROM vehicle_profiles WHERE user_id = ? ORDER BY id DESC", (u["id"],)).fetchall():
-                            vd = dict(v_row)
-                            try:
-                                vd["specs"] = json.loads(vd.get("specs_json") or "{}")
-                            except Exception:
-                                vd["specs"] = {}
-                            vehicles.append(vd)
-                        rows = conn.execute("SELECT * FROM bookings WHERE user_id = ? ORDER BY id DESC LIMIT 120", (u["id"],)).fetchall()
-                        for r in rows:
-                            sb = serialize_booking(conn, r, viewer_role=sess["role"], viewer_uid=u["id"])
-                            history.append(sb)
-                            if not active_booking and not is_booking_fully_settled(r):
-                                active_booking = sb
+                            mem_status = get_user_membership_summary(conn, u["id"])
+                            for v_row in conn.execute("SELECT * FROM vehicle_profiles WHERE user_id = ? ORDER BY id DESC", (u["id"],)).fetchall():
+                                vd = dict(v_row)
+                                try:
+                                    vd["specs"] = json.loads(vd.get("specs_json") or "{}")
+                                except Exception:
+                                    vd["specs"] = {}
+                                vehicles.append(vd)
+                            rows = conn.execute("SELECT * FROM bookings WHERE user_id = ? ORDER BY id DESC LIMIT 120", (u["id"],)).fetchall()
+                            history = serialize_bookings_batch(conn, rows, viewer_role=sess["role"], viewer_uid=u["id"])
+                            for r, sb in zip(rows, history):
+                                if not active_booking and not is_booking_fully_settled(r):
+                                    active_booking = sb
 
                 return self.send_json({
                     "authenticated": True,
@@ -1056,45 +1060,81 @@ class DjangoMechHandler:
         # ── Workshop GET endpoints ───────────────────────────────────────────
         if path == "/api/workshop/requests":
             shop_id = sess["shop_id"]
-            with get_conn() as conn:
+            with get_conn(readonly=True) as conn:
                 shop = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (shop_id,)).fetchone()
                 if not shop:
                     return self.send_json({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
-                s_lat = shop["lat"] if shop["lat"] is not None else ZONE_COORDS.get(shop["zone"], (23.8191, 90.4368))[0]
-                s_lng = shop["lng"] if shop["lng"] is not None else ZONE_COORDS.get(shop["zone"], (23.8191, 90.4368))[1]
+                shop_clean = sanitize_shop(shop)
+                preloaded_shops = {int(shop["id"]): shop_clean}
+                s_lat = float(shop["lat"] if shop["lat"] is not None else ZONE_COORDS.get(shop["zone"], (23.8191, 90.4368))[0])
+                s_lng = float(shop["lng"] if shop["lng"] is not None else ZONE_COORDS.get(shop["zone"], (23.8191, 90.4368))[1])
 
-                nearby = []
+                assigned_rows = conn.execute("SELECT * FROM bookings WHERE assigned_shop_id = ? ORDER BY id DESC", (shop_id,)).fetchall()
+                active_cnt = sum(
+                    1 for r in assigned_rows
+                    if r["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
+                )
+
+                nearby_candidates = []
                 if shop["is_online"] and not shop["is_suspended"] and not shop["commission_paused"]:
                     open_rows = conn.execute(
                         "SELECT * FROM bookings WHERE assigned_shop_id IS NULL AND status IN ('REQUESTED', 'SEARCHING_WORKSHOP') ORDER BY id DESC"
                     ).fetchall()
+                    cat_caps_map = get_catalog_capabilities_map(conn) if open_rows else {}
+                    open_issues_by_b = {}
+                    if open_rows:
+                        open_ids = tuple(int(r["id"]) for r in open_rows)
+                        ph_o = ",".join("?" for _ in open_ids)
+                        for ir in conn.execute(f"SELECT booking_id, problem_id FROM booking_issues WHERE booking_id IN ({ph_o})", open_ids).fetchall():
+                            open_issues_by_b.setdefault(int(ir["booking_id"]), []).append(ir["problem_id"])
+
                     for r in open_rows:
+                        try:
+                            if int(shop_id) in json.loads(r["rejected_shop_ids_json"] or "[]"):
+                                continue
+                        except Exception:
+                            pass
                         pref_id = r["preferred_shop_id"]
-                        # If customer explicitly chose a specific workshop, route strictly to that workshop!
                         if pref_id is not None and int(pref_id) != int(shop_id):
                             continue
                         is_direct = pref_id is not None and int(pref_id) == int(shop_id)
                         if not is_direct:
-                            ok_cap, _ = shop_meets_booking_capabilities(conn, shop, r)
+                            ok_cap, _ = shop_meets_booking_capabilities(
+                                conn, shop, r, catalog_caps_map=cat_caps_map, issue_pids=open_issues_by_b.get(int(r["id"]), []),
+                            )
                             if not ok_cap:
                                 continue
-                        b_lat = r["lat"] if r["lat"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[0]
-                        b_lng = r["lng"] if r["lng"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[1]
-                        dist = haversine_km(float(s_lat), float(s_lng), float(b_lat), float(b_lng))
+                        b_lat = float(r["lat"] if r["lat"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[0])
+                        b_lng = float(r["lng"] if r["lng"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[1])
+                        dist = haversine_km(s_lat, s_lng, b_lat, b_lng)
                         if is_direct or dist <= 25.0:
-                            sb = serialize_booking(conn, r, viewer_role="workshop", distance_km=dist)
-                            sb["direct_request"] = is_direct
-                            priority = (0 if is_direct else 1, compute_workshop_score(conn, shop, dist))
-                            nearby.append((priority, sb))
-                    nearby.sort(key=lambda x: x[0])
-                    nearby = [item for _, item in nearby]
+                            priority = (0 if is_direct else 1, compute_workshop_score(conn, shop, dist, active_cnt=active_cnt))
+                            nearby_candidates.append((priority, is_direct, dist, r))
+                    nearby_candidates.sort(key=lambda x: x[0])
 
-                assigned_all = []
-                for r in conn.execute("SELECT * FROM bookings WHERE assigned_shop_id = ? ORDER BY id DESC", (shop_id,)).fetchall():
-                    b_lat = r["lat"] if r["lat"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[0]
-                    b_lng = r["lng"] if r["lng"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[1]
-                    dist = haversine_km(float(s_lat), float(s_lng), float(b_lat), float(b_lng))
-                    assigned_all.append(serialize_booking(conn, r, viewer_role="workshop", distance_km=dist))
+                dist_map = {}
+                for _, _, dist, r in nearby_candidates:
+                    dist_map[int(r["id"])] = dist
+                for r in assigned_rows:
+                    b_lat = float(r["lat"] if r["lat"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[0])
+                    b_lng = float(r["lng"] if r["lng"] is not None else ZONE_COORDS.get(r["zone"], (23.8191, 90.4368))[1])
+                    dist_map[int(r["id"])] = haversine_km(s_lat, s_lng, b_lat, b_lng)
+
+                nearby_rows = [item[3] for item in nearby_candidates]
+                combined_serialized = serialize_bookings_batch(
+                    conn,
+                    nearby_rows + assigned_rows,
+                    viewer_role="workshop",
+                    distance_map=dist_map,
+                    include_details=True,
+                    preloaded_shops=preloaded_shops,
+                )
+                n_cnt = len(nearby_rows)
+                nearby = []
+                for idx, sb in enumerate(combined_serialized[:n_cnt]):
+                    sb["direct_request"] = nearby_candidates[idx][1]
+                    nearby.append(sb)
+                assigned_all = combined_serialized[n_cnt:]
 
                 settlements = [
                     dict(st)
@@ -1115,17 +1155,9 @@ class DjangoMechHandler:
                         "service_mode": rv["service_mode"] or "",
                         "rated_at": (rv["rated_at"] or "")[:10],
                     }
-                    for rv in conn.execute(
-                        """
-                        SELECT booking_code, customer_name, rating_score, rating_comment,
-                               workshop_reply, workshop_replied_at, issue_category, service_mode, rated_at
-                        FROM bookings
-                        WHERE assigned_shop_id = ? AND rating_score IS NOT NULL
-                        ORDER BY id DESC LIMIT 30
-                        """,
-                        (shop_id,),
-                    ).fetchall()
-                ]
+                    for rv in assigned_rows
+                    if rv["rating_score"] is not None
+                ][:30]
                 comm_paid = int(
                     conn.execute(
                         "SELECT COALESCE(SUM(amount), 0) FROM workshop_commission_payments WHERE shop_id = ?",
@@ -1141,8 +1173,6 @@ class DjangoMechHandler:
                         (shop_id, sess.get("user_id")),
                     ).fetchall()
                 ]
-                active_cnt = get_shop_active_jobs_count(conn, shop_id)
-                shop_clean = sanitize_shop(shop)
                 counts = {
                     "new_requests": len(nearby),
                     "pending_appointments": sum(1 for j in assigned_all if j["status"] == "APPOINTMENT_PROPOSED"),
@@ -1161,6 +1191,7 @@ class DjangoMechHandler:
                     "unread_notifications": sum(1 for n in ws_notifs if not n["is_read"]),
                 }
                 return self.send_json({
+                    "csrf_token": sess["csrf_token"],
                     "shop": shop_clean,
                     "radius_km": 25,
                     "counts": counts,
@@ -1182,12 +1213,12 @@ class DjangoMechHandler:
         # ── Admin GET endpoints ──────────────────────────────────────────────
         if path == "/api/bookings":
             zone = (qs.get("zone", [""])[0]).strip().lower()
-            with get_conn() as conn:
+            with get_conn(readonly=True) as conn:
                 rows = conn.execute(
                     "SELECT * FROM bookings WHERE zone = ? ORDER BY id DESC" if zone in VALID_ZONES else "SELECT * FROM bookings ORDER BY id DESC",
                     ((zone,) if zone in VALID_ZONES else ()),
                 ).fetchall()
-                return self.send_json({"bookings": [serialize_booking(conn, r, viewer_role="admin") for r in rows]})
+                return self.send_json({"bookings": serialize_bookings_batch(conn, rows, viewer_role="admin")})
 
         if path == "/api/shops":
             with get_conn() as conn:
@@ -1277,17 +1308,43 @@ class DjangoMechHandler:
                 })
 
         if path == "/api/admin/bootstrap":
-            with get_conn() as conn:
-                plans = get_setting(conn, "membership_plans", DEFAULT_MEMBERSHIP_PLANS)
-                visit_fees = get_setting(conn, "visit_fees", DEFAULT_VISIT_FEES)
-                diag_config = get_setting(conn, "diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
-                g_cid = get_google_client_id(conn)
-                wa_biz = get_whatsapp_business_phone(conn)
+            with get_conn(readonly=True) as conn:
+                all_cfg = get_all_settings(conn, {
+                    "membership_plans": DEFAULT_MEMBERSHIP_PLANS,
+                    "visit_fees": DEFAULT_VISIT_FEES,
+                    "diagnosis_config": DEFAULT_DIAGNOSIS_CONFIG,
+                    "commission_config": DEFAULT_COMMISSION_CONFIG,
+                })
+                plans = all_cfg.get("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+                visit_fees = all_cfg.get("visit_fees", DEFAULT_VISIT_FEES)
+                diag_config = all_cfg.get("diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
+                g_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip() or str(all_cfg.get("google_client_id", "") or "").strip() or DEFAULT_GOOGLE_CLIENT_ID
+                wa_biz = os.environ.get("WHATSAPP_BUSINESS_PHONE", "").strip() or str(all_cfg.get("whatsapp_business_phone", "") or "").strip() or DEFAULT_WHATSAPP_PHONE
+
+                raw_cc = all_cfg.get("commission_config")
+                if not isinstance(raw_cc, dict):
+                    raw_cc = dict(DEFAULT_COMMISSION_CONFIG)
+                try:
+                    c_rate = max(0.0, min(50.0, round(float(raw_cc.get("default_rate_pct", 0.0) or 0.0), 2)))
+                except (TypeError, ValueError):
+                    c_rate = 0.0
+                c_base = str(raw_cc.get("calculation_base") or "labor_and_parts").strip().lower()
+                if c_base not in VALID_COMMISSION_BASES:
+                    c_base = "labor_and_parts"
+                c_cycle = str(raw_cc.get("settlement_cycle") or "weekly").strip().lower()
+                if c_cycle not in ("weekly", "biweekly", "monthly"):
+                    c_cycle = "weekly"
+                comm_cfg = {
+                    "default_rate_pct": c_rate,
+                    "calculation_base": c_base,
+                    "settlement_cycle": c_cycle,
+                    "configured": bool(raw_cc.get("configured", False)),
+                }
 
                 booking_rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
-                bookings_list = [serialize_booking(conn, r, viewer_role="admin", include_details=True) for r in booking_rows]
                 shops_rows = conn.execute("SELECT * FROM partner_shops ORDER BY id ASC").fetchall()
                 shops_list = [sanitize_shop(r) for r in shops_rows]
+                preloaded_shops = {int(s["id"]): s for s in shops_list}
                 users_list = [sanitize_user(u) for u in conn.execute("SELECT * FROM users ORDER BY id DESC").fetchall()]
                 services_list = [dict(r) for r in conn.execute("SELECT * FROM service_catalog ORDER BY display_order ASC, id ASC").fetchall()]
                 pays = [dict(r) for r in conn.execute("SELECT p.*, b.booking_code, b.customer_name FROM payments p JOIN bookings b ON b.id = p.booking_id ORDER BY p.id DESC").fetchall()]
@@ -1300,46 +1357,108 @@ class DjangoMechHandler:
                 ads = [dict(r) for r in conn.execute("SELECT * FROM ads ORDER BY id DESC").fetchall()]
                 audits = [dict(a) for a in conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50").fetchall()]
                 blocked_phones = [dict(bp) for bp in conn.execute("SELECT * FROM blocked_phones ORDER BY created_at DESC").fetchall()]
+                comm_paid_by_shop = {
+                    row["shop_id"]: int(row["total_paid"] or 0)
+                    for row in conn.execute("SELECT shop_id, COALESCE(SUM(amount), 0) AS total_paid FROM workshop_commission_payments GROUP BY shop_id").fetchall()
+                }
+                recent_comm_payments = [dict(r) for r in conn.execute("SELECT wcp.*, ps.shop_name FROM workshop_commission_payments wcp JOIN partner_shops ps ON ps.id = wcp.shop_id ORDER BY wcp.id DESC LIMIT 40").fetchall()]
+                media_count = int(conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0])
 
-                # SOS Watchdog: roadside bookings open > 5 mins without workshop acceptance
+                bookings_list = serialize_bookings_batch(
+                    conn,
+                    booking_rows,
+                    viewer_role="admin",
+                    include_details="summary",
+                    preloaded_shops=preloaded_shops,
+                    preloaded_payments=pays,
+                    preloaded_complaints=complaints,
+                    preloaded_wclaims=warranty_claims,
+                )
+
                 five_mins_ago = (dhaka_now() - timedelta(minutes=5)).isoformat(timespec="seconds")
-                sos_watchdog = [
-                    {
-                        "booking_code": b["booking_code"],
-                        "customer_name": b["customer_name"],
-                        "zone": b["zone"],
-                        "created_at": b["created_at"],
-                        "preferred_shop_id": b["preferred_shop_id"],
-                    }
-                    for b in booking_rows
-                    if b["service_mode"] == "roadside"
-                    and not b["assigned_shop_id"]
-                    and b["status"] in ("REQUESTED", "SEARCHING_WORKSHOP")
-                    and (b["created_at"] or "") < five_mins_ago
-                ]
+                sos_watchdog = []
+                jobs_by_shop = {}
+                rej_counts_by_shop = {}
+                paid_by_shop = {}
+                for b in booking_rows:
+                    if b["service_mode"] == "roadside" and not b["assigned_shop_id"] and b["status"] in ("REQUESTED", "SEARCHING_WORKSHOP") and (b["created_at"] or "") < five_mins_ago:
+                        sos_watchdog.append({
+                            "booking_code": b["booking_code"],
+                            "customer_name": b["customer_name"],
+                            "zone": b["zone"],
+                            "created_at": b["created_at"],
+                            "preferred_shop_id": b["preferred_shop_id"],
+                        })
+                    ash = b["assigned_shop_id"]
+                    if ash:
+                        jobs_by_shop.setdefault(ash, []).append(b)
+                        if b["payment_status"] == "PAID":
+                            paid_by_shop.setdefault(ash, []).append(b)
+                    try:
+                        for rsid in json.loads(b["rejected_shop_ids_json"] or "[]"):
+                            rej_counts_by_shop[rsid] = rej_counts_by_shop.get(rsid, 0) + 1
+                    except Exception:
+                        pass
 
-                # Workshop Reliability Scorecard
                 workshop_scorecards = []
+                ledger = []
                 for sh in shops_rows:
-                    sh_jobs = [b for b in booking_rows if b["assigned_shop_id"] == sh["id"]]
+                    sid = sh["id"]
+                    sh_jobs = jobs_by_shop.get(sid, [])
                     sh_comp = sum(1 for b in sh_jobs if b["status"] == "COMPLETED")
-                    sh_rej = 0
-                    for b in booking_rows:
-                        try:
-                            if sh["id"] in json.loads(b["rejected_shop_ids_json"] or "[]"):
-                                sh_rej += 1
-                        except Exception:
-                            pass
                     sh_ratings = [int(b["rating_score"]) for b in sh_jobs if b["rating_score"] is not None]
                     workshop_scorecards.append({
-                        "shop_id": sh["id"],
+                        "shop_id": sid,
                         "shop_name": sh["shop_name"],
                         "assigned_count": len(sh_jobs),
                         "completed_count": sh_comp,
-                        "rejected_count": sh_rej,
+                        "rejected_count": rej_counts_by_shop.get(sid, 0),
                         "avg_rating": round(sum(sh_ratings) / len(sh_ratings), 1) if sh_ratings else 0.0,
                         "review_count": len(sh_ratings),
                         "completion_rate_pct": round((sh_comp / len(sh_jobs)) * 100) if sh_jobs else 100,
+                    })
+
+                    eff_rate = c_rate
+                    if sh["commission_rate_override"] is not None:
+                        try:
+                            eff_rate = max(0.0, min(50.0, round(float(sh["commission_rate_override"]), 2)))
+                        except (TypeError, ValueError):
+                            pass
+                    s_paid = paid_by_shop.get(sid, [])
+                    gross_paid = 0
+                    comm_owed = 0
+                    for pb in s_paid:
+                        b_tots = compute_booking_approved_totals(pb)
+                        gross_paid += b_tots["total"]
+                        c_val = int(pb["platform_commission"] or 0)
+                        if c_val <= 0 and b_tots["total"] > 0 and eff_rate > 0:
+                            if c_base == "labor_only":
+                                elig = int(b_tots["labor_cost"] or 0)
+                            elif c_base == "parts_only":
+                                elig = int(b_tots["parts_cost"] or 0)
+                            elif c_base == "labor_and_parts":
+                                elig = int(b_tots["labor_cost"] or 0) + int(b_tots["parts_cost"] or 0)
+                            else:
+                                elig = int(b_tots["total"] or 0)
+                            c_val = min(int(b_tots["total"] or 0), max(0, int(round(elig * (eff_rate / 100.0)))))
+                        comm_owed += c_val
+                    comm_paid = comm_paid_by_shop.get(sid, 0)
+                    ledger.append({
+                        "shop_id": sid,
+                        "shop_name": sh["shop_name"],
+                        "owner_name": sh["owner_name"],
+                        "phone": sh["phone"],
+                        "zone": sh["zone"],
+                        "commission_rate_pct": eff_rate,
+                        "commission_rate_override": sh["commission_rate_override"],
+                        "commission_base": c_base,
+                        "commission_paused": bool(sh["commission_paused"]),
+                        "is_suspended": bool(sh["is_suspended"]),
+                        "paid_jobs_count": len(s_paid),
+                        "gross_paid": gross_paid,
+                        "commission_owed": comm_owed,
+                        "commission_paid": comm_paid,
+                        "balance_due": max(0, comm_owed - comm_paid),
                     })
 
                 quote_spike_bookings = [
@@ -1353,49 +1472,6 @@ class DjangoMechHandler:
                     for jb in bookings_list
                     if jb.get("quote_spike_flag")
                 ]
-
-                # Bulk commission ledger using configurable/snapshotted commission rules (zero hardcoded 10%)
-                comm_cfg = get_commission_config(conn)
-                comm_paid_by_shop = {}
-                for row in conn.execute("SELECT shop_id, COALESCE(SUM(amount), 0) AS total_paid FROM workshop_commission_payments GROUP BY shop_id").fetchall():
-                    comm_paid_by_shop[row["shop_id"]] = int(row["total_paid"] or 0)
-                paid_by_shop = {}
-                for pb in booking_rows:
-                    if pb["payment_status"] == "PAID" and pb["assigned_shop_id"]:
-                        paid_by_shop.setdefault(pb["assigned_shop_id"], []).append(pb)
-                ledger = []
-                for sh in shops_rows:
-                    eff_rate, eff_base = resolve_shop_commission_rule(conn, shop_id=sh["id"])
-                    s_paid = paid_by_shop.get(sh["id"], [])
-                    gross_paid = 0
-                    comm_owed = 0
-                    for pb in s_paid:
-                        b_tots = compute_booking_approved_totals(pb)
-                        gross_paid += b_tots["total"]
-                        c_val = int(pb["platform_commission"] or 0)
-                        if c_val <= 0 and b_tots["total"] > 0:
-                            c_val, _, _ = compute_booking_commission(conn, pb, totals=b_tots)
-                        comm_owed += c_val
-                    comm_paid = comm_paid_by_shop.get(sh["id"], 0)
-                    ledger.append({
-                        "shop_id": sh["id"],
-                        "shop_name": sh["shop_name"],
-                        "owner_name": sh["owner_name"],
-                        "phone": sh["phone"],
-                        "zone": sh["zone"],
-                        "commission_rate_pct": eff_rate,
-                        "commission_rate_override": sh["commission_rate_override"],
-                        "commission_base": eff_base,
-                        "commission_paused": bool(sh["commission_paused"]),
-                        "is_suspended": bool(sh["is_suspended"]),
-                        "paid_jobs_count": len(s_paid),
-                        "gross_paid": gross_paid,
-                        "commission_owed": comm_owed,
-                        "commission_paid": comm_paid,
-                        "balance_due": max(0, comm_owed - comm_paid),
-                    })
-                recent_comm_payments = [dict(r) for r in conn.execute("SELECT wcp.*, ps.shop_name FROM workshop_commission_payments wcp JOIN partner_shops ps ON ps.id = wcp.shop_id ORDER BY wcp.id DESC LIMIT 40").fetchall()]
-                media_count = int(conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0])
 
                 analytics = {
                     "total_customers": sum(1 for u in users_list if u.get("role") == "customer"),
@@ -1724,14 +1800,13 @@ class DjangoMechHandler:
                 if att and att["locked_until"] and att["locked_until"] > now_iso():
                     return self.send_json({"error": "Too many failed login attempts. Try again in 5 minutes."}, HTTPStatus.TOO_MANY_REQUESTS)
 
-            if ADMIN_PASS and identifier == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
-                with get_conn() as conn:
-                    conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
-                token, csrf = self._create_session("admin", username=identifier)
-                return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": ADMIN_PATH}, token, csrf)
+                if ADMIN_PASS and identifier == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
+                    if att:
+                        conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
+                    token, csrf = self._create_session("admin", username=identifier, conn=conn)
+                    return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": ADMIN_PATH}, token, csrf)
 
-            if identifier and password:
-                with get_conn() as conn:
+                if identifier and password:
                     ident_low = identifier.lower()
                     norm_ph, ph_err = validate_bd_phone(identifier)
                     u = conn.execute(
@@ -1739,13 +1814,19 @@ class DjangoMechHandler:
                         (ident_low, ident_low),
                     ).fetchone()
                     if not u and not ph_err and norm_ph:
-                        for cand_u in conn.execute("SELECT * FROM users WHERE phone != '' ORDER BY id ASC").fetchall():
-                            if normalize_phone(cand_u["phone"]) == norm_ph:
-                                u = cand_u
-                                break
+                        u = conn.execute(
+                            "SELECT * FROM users WHERE phone IN (?, ?, ?) LIMIT 1",
+                            (norm_ph, f"+88{norm_ph}", f"88{norm_ph}"),
+                        ).fetchone()
+                        if not u:
+                            for cand_u in conn.execute("SELECT * FROM users WHERE phone != '' ORDER BY id ASC").fetchall():
+                                if normalize_phone(cand_u["phone"]) == norm_ph:
+                                    u = cand_u
+                                    break
 
                     if u and not u["is_suspended"] and u["role"] in VALID_ROLES and verify_password(password, u["password_hash"]):
-                        conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
+                        if att:
+                            conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
                         if u["role"] == "customer":
                             link_customer_bookings_by_phone(conn, u["id"], u["phone"])
                         redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
@@ -1756,14 +1837,14 @@ class DjangoMechHandler:
                             csrf,
                         )
 
-                    prev_cnt = att["attempts"] if att else 0
-                    new_cnt = prev_cnt + 1
-                    locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
-                    conn.execute(
-                        "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
-                        "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
-                        (ip_key, new_cnt, locked, now_iso(), new_cnt, locked, now_iso()),
-                    )
+                prev_cnt = att["attempts"] if att else 0
+                new_cnt = prev_cnt + 1
+                locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
+                conn.execute(
+                    "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
+                    (ip_key, new_cnt, locked, now_iso(), new_cnt, locked, now_iso()),
+                )
 
             return self.send_json({"error": "Invalid email, mobile number, username, or password."}, HTTPStatus.UNAUTHORIZED)
 
@@ -4485,8 +4566,18 @@ class DjangoMechHandler:
                 b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
                 if not b or b["assigned_shop_id"] is not None:
                     return self.send_json({"error": "Booking is no longer open to decline."}, HTTPStatus.BAD_REQUEST)
+                try:
+                    rej_ids = json.loads(b["rejected_shop_ids_json"] or "[]")
+                except Exception:
+                    rej_ids = []
+                if int(s["shop_id"]) not in rej_ids:
+                    rej_ids.append(int(s["shop_id"]))
                 t = now_iso()
-                conn.execute("UPDATE bookings SET preferred_shop_id = NULL, updated_at = ? WHERE id = ?", (t, b["id"]))
+                pref_next = None if b["preferred_shop_id"] == s["shop_id"] else b["preferred_shop_id"]
+                conn.execute(
+                    "UPDATE bookings SET preferred_shop_id = ?, rejected_shop_ids_json = ?, updated_at = ? WHERE id = ?",
+                    (pref_next, json.dumps(rej_ids), t, b["id"]),
+                )
                 record_status_change(conn, b["id"], b["status"], b["status"], s["user_id"], "workshop", s["username"], "Chosen workshop was busy and released request to marketplace")
                 return self.send_json({"ok": True, "booking_code": code})
 
@@ -4915,6 +5006,7 @@ class DjangoMechHandler:
                         ),
                     )
                     log_audit(conn, s.get("user_id"), "admin", s["username"], "CATALOG_UPSERT", "service", raw_sid, f"price=৳{price}, cap={req_cap}")
+                    _hot_cache_clear()
                     return self.send_json({"service": dict(conn.execute("SELECT * FROM service_catalog WHERE id = ?", (raw_sid,)).fetchone())})
 
             match_adm_corr = re.match(r"^/api/admin/bookings/([^/]+)/bill-correction$", path)
@@ -5516,6 +5608,7 @@ class DjangoMechHandler:
                 except ValueError as e:
                     return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
                 set_setting(conn, "visit_fees", fees)
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "VISIT_FEES_UPDATED", "settings", "visit_fees", json.dumps(fees))
                 return self.send_json({"visit_fees": fees})
 
@@ -5546,6 +5639,7 @@ class DjangoMechHandler:
                 except ValueError as e:
                     return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
                 set_setting(conn, "diagnosis_config", cfg)
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "DIAGNOSIS_PRICING_UPDATED", "settings", "diagnosis_config", "Updated diagnosis fees & scopes")
                 return self.send_json({"diagnosis_config": cfg})
 
@@ -5562,6 +5656,7 @@ class DjangoMechHandler:
                 except ValueError as e:
                     return self.send_json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
                 set_setting(conn, "membership_plans", plans)
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "MEMBERSHIP_UPDATED", "settings", "membership_plans", json.dumps(plans))
                 return self.send_json({"membership_plans": plans})
 
@@ -5569,6 +5664,7 @@ class DjangoMechHandler:
             g_cid = str(data.get("google_client_id", "")).strip()[:200]
             with get_conn() as conn:
                 set_setting(conn, "google_client_id", g_cid)
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "GOOGLE_AUTH_UPDATED", "settings", "google_client_id", "Updated Google Client ID" if g_cid else "Cleared Google Client ID")
                 return self.send_json({"google_client_id": g_cid})
 
@@ -5579,6 +5675,7 @@ class DjangoMechHandler:
                 return self.send_json({"error": wa_err}, HTTPStatus.BAD_REQUEST)
             with get_conn() as conn:
                 set_setting(conn, "whatsapp_business_phone", wa_phone)
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "WHATSAPP_NUMBER_UPDATED", "settings", "whatsapp_business_phone", wa_phone)
                 return self.send_json({"whatsapp_business_phone": wa_phone})
 
@@ -5685,6 +5782,7 @@ class DjangoMechHandler:
                 if updates:
                     set_sql = ", ".join(f"{k} = ?" for k in updates.keys())
                     conn.execute(f"UPDATE service_catalog SET {set_sql} WHERE id = ?", list(updates.values()) + [cid])
+                    _hot_cache_clear()
                     log_audit(conn, s.get("user_id"), "admin", s["username"], "CATALOG_ITEM_UPDATED", "service", cid, json.dumps(updates))
                 return self.send_json({"service": dict(conn.execute("SELECT * FROM service_catalog WHERE id = ?", (cid,)).fetchone())})
 
@@ -5719,6 +5817,7 @@ class DjangoMechHandler:
             pub = 1 if data.get("is_review_public", True) else 0
             with get_conn() as conn:
                 conn.execute("UPDATE bookings SET is_review_public = ? WHERE UPPER(booking_code) = ?", (pub, code))
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "REVIEW_VISIBILITY_CHANGED", "booking", code, f"public={pub}")
                 return self.send_json({"ok": True})
 
@@ -5809,11 +5908,11 @@ class DjangoMechHandler:
                     conn.execute("UPDATE partner_shops SET supports_home = ? WHERE id = ?", (1 if data["supports_home"] else 0, sid))
                 if "supports_in_workshop" in data:
                     conn.execute("UPDATE partner_shops SET supports_in_workshop = ? WHERE id = ?", (1 if data["supports_in_workshop"] else 0, sid))
-                _hot_cache_clear()
                 if "zone" in data and str(data["zone"]).lower() in VALID_ZONES:
                     zn = str(data["zone"]).lower()
                     z_lat, z_lng = ZONE_COORDS[zn]
                     conn.execute("UPDATE partner_shops SET zone = ?, lat = ?, lng = ? WHERE id = ?", (zn, z_lat, z_lng, sid))
+                _hot_cache_clear()
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "SHOP_UPDATED", "partner_shop", sid, f"status={vstat or sh['verification_status']}")
                 return self.send_json({"shop": sanitize_shop(conn.execute("SELECT * FROM partner_shops WHERE id = ?", (sid,)).fetchone())})
 

@@ -172,7 +172,7 @@ def _hot_cache_clear():
 # Thread-safe in-memory session cache (TTL 30s) to eliminate duplicate DB round-trips per request
 _SESSION_CACHE = {}
 _SESSION_CACHE_LOCK = threading.Lock()
-_SESSION_CACHE_TTL = 30.0
+_SESSION_CACHE_TTL = 180.0
 
 
 def _cache_session_set(token, sess_dict):
@@ -718,16 +718,34 @@ def get_shop_active_jobs_count(conn, shop_id):
     )
 
 
-def booking_required_capabilities(conn, booking_row):
+def get_catalog_capabilities_map(conn):
+    """Return cached {service_id: required_capability} map (0 SQL queries on cache hit)."""
+    cached = _hot_cache_get("catalog_caps_map")
+    if cached is not None:
+        return cached
+    cap_map = {
+        r["id"]: r["required_capability"]
+        for r in conn.execute("SELECT id, required_capability FROM service_catalog").fetchall()
+        if r["required_capability"]
+    }
+    _hot_cache_set("catalog_caps_map", cap_map)
+    return cap_map
+
+
+def booking_required_capabilities(conn, booking_row, catalog_caps_map=None, issue_pids=None):
     """Return the set of workshop capabilities required by a booking's selected catalog issues."""
     req = set()
-    issues = conn.execute("SELECT problem_id FROM booking_issues WHERE booking_id = ?", (booking_row["id"],)).fetchall()
-    for iss in issues:
-        pid = iss["problem_id"]
+    if issue_pids is None:
+        issues = conn.execute("SELECT problem_id FROM booking_issues WHERE booking_id = ?", (booking_row["id"],)).fetchall()
+        pids = [iss["problem_id"] for iss in issues]
+    else:
+        pids = issue_pids
+    cap_map = catalog_caps_map if catalog_caps_map is not None else get_catalog_capabilities_map(conn)
+    for pid in pids:
         if pid and pid not in ("other", "preliminary-diagnosis", "legacy-issue"):
-            sc = conn.execute("SELECT required_capability FROM service_catalog WHERE id = ?", (pid,)).fetchone()
-            if sc and sc["required_capability"]:
-                req.add(sc["required_capability"])
+            cap = cap_map.get(pid)
+            if cap:
+                req.add(cap)
     return req
 
 
@@ -742,7 +760,7 @@ def shop_supports_service_mode(shop_row, service_mode):
     return True
 
 
-def shop_meets_booking_capabilities(conn, shop_row, booking_row):
+def shop_meets_booking_capabilities(conn, shop_row, booking_row, catalog_caps_map=None, issue_pids=None):
     if booking_row["vehicle_type"] == "car" and not shop_row["supports_car"]:
         return False, "Workshop does not service Cars."
     if booking_row["vehicle_type"] == "bike" and not shop_row["supports_bike"]:
@@ -752,7 +770,7 @@ def shop_meets_booking_capabilities(conn, shop_row, booking_row):
         mode_lbl = {"roadside": "SOS Roadside", "home": "In-Home", "in_workshop": "In-Workshop"}.get(b_mode, b_mode)
         return False, f"This workshop is not registered for {mode_lbl} service."
     shop_caps = set(parse_shop_capabilities(shop_row))
-    req_caps = booking_required_capabilities(conn, booking_row)
+    req_caps = booking_required_capabilities(conn, booking_row, catalog_caps_map=catalog_caps_map, issue_pids=issue_pids)
     missing = req_caps - shop_caps
     if missing:
         return False, f"Workshop lacks required capability: {', '.join(sorted(missing))}."
@@ -855,229 +873,338 @@ def is_booking_customer_owner(conn, booking_row, sess=None, tracking_secret="", 
     return False
 
 
+def _in_clause(ids):
+    """Build parameterized (?, ?, ...) placeholder string for non-empty integer ID lists."""
+    return ",".join("?" for _ in ids)
+
+
+def serialize_bookings_batch(
+    conn,
+    rows,
+    viewer_role="public",
+    viewer_uid=None,
+    tracking_secret="",
+    distance_map=None,
+    include_details=True,
+    preloaded_shops=None,
+    preloaded_payments=None,
+    preloaded_complaints=None,
+    preloaded_wclaims=None,
+):
+    """
+    Serialize multiple bookings in constant SQL queries instead of N+1 per-booking round-trips.
+    include_details can be True (all details), False (minimal), or "summary" (issues + quotes, ideal for Admin bootstrap).
+    """
+    if not rows:
+        return []
+    booking_ids = [int(r["id"]) for r in rows]
+    ph_b = _in_clause(booking_ids)
+    b_tuple = tuple(booking_ids)
+
+    # Preload viewer phone once if customer role
+    viewer_norm_phone = ""
+    if viewer_role == "customer" and viewer_uid:
+        u_row = conn.execute("SELECT phone FROM users WHERE id = ?", (viewer_uid,)).fetchone()
+        if u_row:
+            viewer_norm_phone = normalize_phone(u_row["phone"])
+
+    # Determine ownership upfront and split public-masked vs full-visible booking IDs
+    owner_flags = {}
+    visible_ids = []
+    for r in rows:
+        bid = int(r["id"])
+        is_owner = False
+        if viewer_role == "customer" and viewer_uid:
+            if r["user_id"] == viewer_uid:
+                is_owner = True
+            elif viewer_norm_phone and viewer_norm_phone == normalize_phone(r["customer_phone"]):
+                if not r["user_id"]:
+                    conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (viewer_uid, bid))
+                is_owner = True
+        if not is_owner and viewer_role in ("public", "customer") and tracking_secret:
+            if r["tracking_secret"] and hmac.compare_digest(str(r["tracking_secret"]), str(tracking_secret)):
+                is_owner = True
+        owner_flags[bid] = is_owner
+        if not (viewer_role == "public" and not is_owner):
+            visible_ids.append(bid)
+
+    # Preload shops
+    shops_map = dict(preloaded_shops) if preloaded_shops is not None else {}
+    needed_shop_ids = sorted({int(r["assigned_shop_id"]) for r in rows if r["assigned_shop_id"] and int(r["assigned_shop_id"]) not in shops_map})
+    if needed_shop_ids:
+        for sr in conn.execute(f"SELECT * FROM partner_shops WHERE id IN ({_in_clause(needed_shop_ids)})", tuple(needed_shop_ids)).fetchall():
+            shops_map[int(sr["id"])] = sanitize_shop(sr)
+
+    # Preload vehicle_profiles (skip in "summary" mode to avoid payload/query overhead)
+    vp_map = {}
+    if include_details != "summary":
+        vp_ids = sorted({int(r["vehicle_profile_id"]) for r in rows if r["vehicle_profile_id"] and int(r["id"]) in visible_ids})
+        if vp_ids:
+            for vr in conn.execute(f"SELECT * FROM vehicle_profiles WHERE id IN ({_in_clause(vp_ids)})", tuple(vp_ids)).fetchall():
+                vd = dict(vr)
+                try:
+                    vd["specs"] = json.loads(vd.get("specs_json") or "{}")
+                except Exception:
+                    vd["specs"] = {}
+                vp_map[int(vr["id"])] = vd
+
+    issues_by_b = {}
+    quotes_by_b = {}
+    qitems_by_qv = {}
+    diag_by_b = {}
+    sv_by_b = {}
+    hist_by_b = {}
+    photos_by_b = {}
+    pays_by_b = {}
+    comps_by_b = {}
+    wclaims_by_b = {}
+    ho_by_b = {}
+    msgs_by_b = {}
+
+    if visible_ids:
+        ph_v = _in_clause(visible_ids)
+        v_tuple = tuple(visible_ids)
+        for ir in conn.execute(f"SELECT * FROM booking_issues WHERE booking_id IN ({ph_v}) ORDER BY id ASC", v_tuple).fetchall():
+            issues_by_b.setdefault(int(ir["booking_id"]), []).append(dict(ir))
+
+        if include_details in (True, "summary"):
+            qv_rows = conn.execute(f"SELECT * FROM quotation_versions WHERE booking_id IN ({ph_v}) ORDER BY version_num ASC", v_tuple).fetchall()
+            qv_ids = [int(q["id"]) for q in qv_rows]
+            if qv_ids:
+                for qi in conn.execute(f"SELECT * FROM quotation_items WHERE quotation_version_id IN ({_in_clause(qv_ids)}) ORDER BY id ASC", tuple(qv_ids)).fetchall():
+                    qitems_by_qv.setdefault(int(qi["quotation_version_id"]), []).append(dict(qi))
+            for qv in qv_rows:
+                qd = dict(qv)
+                qd["items"] = qitems_by_qv.get(int(qv["id"]), [])
+                quotes_by_b.setdefault(int(qv["booking_id"]), []).append(qd)
+
+        if include_details is True:
+            for dr in conn.execute(f"SELECT * FROM diagnosis_reports WHERE booking_id IN ({ph_v}) ORDER BY id DESC", v_tuple).fetchall():
+                dd = dict(dr)
+                try:
+                    dd["photo_paths"] = json.loads(dd.get("photo_paths_json") or "[]")
+                except Exception:
+                    dd["photo_paths"] = []
+                diag_by_b.setdefault(int(dr["booking_id"]), []).append(dd)
+
+            for sv in conn.execute(f"SELECT * FROM additional_visit_requests WHERE booking_id IN ({ph_v}) ORDER BY id DESC", v_tuple).fetchall():
+                sd = dict(sv)
+                try:
+                    sd["required_parts"] = json.loads(sd.get("required_parts_json") or "[]")
+                except Exception:
+                    sd["required_parts"] = []
+                sv_by_b.setdefault(int(sv["booking_id"]), []).append(sd)
+
+            for hr in conn.execute(f"SELECT * FROM booking_status_history WHERE booking_id IN ({ph_v}) ORDER BY id ASC", v_tuple).fetchall():
+                hist_by_b.setdefault(int(hr["booking_id"]), []).append(dict(hr))
+
+            for pr in conn.execute(f"SELECT * FROM work_photos WHERE booking_id IN ({ph_v}) ORDER BY id ASC", v_tuple).fetchall():
+                photos_by_b.setdefault(int(pr["booking_id"]), []).append(dict(pr))
+
+            for ho in conn.execute(f"SELECT * FROM vehicle_handovers WHERE booking_id IN ({ph_v})", v_tuple).fetchall():
+                hd = dict(ho)
+                try:
+                    hd["handover_photo_paths"] = json.loads(hd.get("handover_photo_paths_json") or "[]")
+                except Exception:
+                    hd["handover_photo_paths"] = []
+                ho_by_b[int(ho["booking_id"])] = hd
+
+            for mr in conn.execute(f"SELECT * FROM booking_messages WHERE booking_id IN ({ph_v}) ORDER BY id ASC", v_tuple).fetchall():
+                lst = msgs_by_b.setdefault(int(mr["booking_id"]), [])
+                if len(lst) < 60:
+                    lst.append(dict(mr))
+
+        # Reuse preloaded payments/complaints/warranty claims when provided (e.g., admin bootstrap)
+        if preloaded_payments is not None:
+            for p in preloaded_payments:
+                pays_by_b.setdefault(int(p["booking_id"]), []).append(p)
+        elif include_details is True:
+            for pr in conn.execute(f"SELECT * FROM payments WHERE booking_id IN ({ph_v}) ORDER BY id DESC", v_tuple).fetchall():
+                pays_by_b.setdefault(int(pr["booking_id"]), []).append(dict(pr))
+
+        if preloaded_complaints is not None:
+            for c in preloaded_complaints:
+                comps_by_b.setdefault(int(c["booking_id"]), []).append(c)
+        elif include_details is True:
+            for cr in conn.execute(f"SELECT * FROM complaints WHERE booking_id IN ({ph_v}) ORDER BY id DESC", v_tuple).fetchall():
+                comps_by_b.setdefault(int(cr["booking_id"]), []).append(dict(cr))
+
+        if preloaded_wclaims is not None:
+            for w in preloaded_wclaims:
+                wclaims_by_b.setdefault(int(w["booking_id"]), []).append(w)
+        elif include_details is True:
+            for wr in conn.execute(f"SELECT * FROM warranty_claims WHERE booking_id IN ({ph_v}) ORDER BY id DESC", v_tuple).fetchall():
+                wclaims_by_b.setdefault(int(wr["booking_id"]), []).append(dict(wr))
+
+        if include_details is False:
+            pq_rows = conn.execute(
+                f"""
+                SELECT * FROM quotation_versions
+                WHERE booking_id IN ({ph_v}) AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
+                ORDER BY version_num DESC
+                """,
+                v_tuple,
+            ).fetchall()
+            for qv in pq_rows:
+                quotes_by_b.setdefault(int(qv["booking_id"]), []).append(dict(qv))
+
+    cur_now = now_iso()
+    out = []
+    for row in rows:
+        data = dict(row)
+        bid = int(data["id"])
+        totals = compute_booking_approved_totals(row)
+        data.update(totals)
+        data["approved_total"] = totals["total"]
+        data["total_bill"] = totals["total"]
+        data["shop_net_payout"] = max(0, totals["total"] - int(data.get("platform_commission") or 0))
+        data["zone_label"] = ZONE_LABELS.get(data.get("zone", ""), data.get("zone", ""))
+
+        try:
+            data["reported_symptoms"] = json.loads(data.get("reported_symptoms_json") or "[]")
+        except Exception:
+            data["reported_symptoms"] = []
+        try:
+            data["rejected_shop_ids"] = json.loads(data.get("rejected_shop_ids_json") or "[]")
+        except Exception:
+            data["rejected_shop_ids"] = []
+
+        sos_deadline = str(data.get("sos_response_deadline") or "").strip()
+        data["sos_timed_out"] = bool(
+            data.get("service_mode") == "roadside"
+            and not data.get("assigned_shop_id")
+            and data.get("status") in ("REQUESTED", "SEARCHING_WORKSHOP")
+            and sos_deadline
+            and sos_deadline < cur_now
+        )
+
+        if not data.get("before_photo_path") and data.get("photo_path"):
+            data["before_photo_path"] = data["photo_path"]
+
+        if data.get("lat") is not None and data.get("lng") is not None:
+            data["maps_url"] = f"https://www.google.com/maps?q={data['lat']},{data['lng']}"
+        else:
+            data["maps_url"] = ""
+
+        is_owner = owner_flags[bid]
+        if not is_owner or viewer_role in ("workshop", "admin") or data.get("otp_used") or data.get("otp_verified"):
+            data.pop("completion_code", None)
+        if viewer_role != "admin" and not is_owner:
+            data.pop("tracking_secret", None)
+
+        if viewer_role == "public" and not is_owner:
+            out.append({
+                "booking_code": data.get("booking_code"),
+                "status": data.get("status"),
+                "repair_status": data.get("repair_status"),
+                "service_mode": data.get("service_mode"),
+                "vehicle_type": data.get("vehicle_type"),
+                "zone": data.get("zone"),
+                "zone_label": data.get("zone_label"),
+                "appointment_status": data.get("appointment_status") or "",
+                "payment_status": data.get("payment_status"),
+                "created_at": data.get("created_at"),
+                "updated_at": data.get("updated_at"),
+                "requires_secret": True,
+                "customer_name": "Customer",
+                "customer_phone": "***",
+                "address_text": data.get("zone_label") or "",
+            })
+            continue
+
+        vp_details = None
+        if include_details != "summary":
+            if data.get("vehicle_profile_id"):
+                vp_details = vp_map.get(int(data["vehicle_profile_id"]))
+            if not vp_details and data.get("vehicle_model"):
+                matched_spec = lookup_best_vehicle_spec(data.get("vehicle_model"), vehicle_type=data.get("vehicle_type"))
+                if matched_spec:
+                    vp_details = {
+                        "brand_model": matched_spec.get("display_name") or matched_spec["model"],
+                        "vehicle_type": matched_spec["vehicle_type"],
+                        "fuel_type": matched_spec.get("fuel_type", ""),
+                        "transmission": matched_spec.get("transmission", ""),
+                        "engine_cc": matched_spec.get("engine_cc", ""),
+                        "photo_path": "",
+                        "specs": matched_spec,
+                    }
+        data["vehicle_profile_details"] = vp_details
+
+        sh_id = data.get("assigned_shop_id")
+        if sh_id:
+            sh_clean = shops_map.get(int(sh_id))
+            if sh_clean and viewer_role == "public" and not is_owner:
+                sh_copy = dict(sh_clean)
+                sh_copy["phone"] = "***"
+                sh_copy["address"] = ZONE_LABELS.get(sh_copy.get("zone", ""), "")
+                data["assigned_shop"] = sh_copy
+            else:
+                data["assigned_shop"] = sh_clean
+        else:
+            data["assigned_shop"] = None
+
+        dist_val = distance_map.get(bid) if distance_map else None
+        if dist_val is not None:
+            data["distance_km"] = round(dist_val, 2)
+
+        data["issues"] = issues_by_b.get(bid, [])
+        q_list = quotes_by_b.get(bid, [])
+        pending_qv = None
+        if include_details in (True, "summary"):
+            data["quotation_versions"] = q_list
+            for qd in q_list:
+                if qd.get("status") in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"):
+                    pending_qv = qd
+        else:
+            pending_qv = q_list[0] if q_list else None
+
+        if include_details is True:
+            data["diagnosis_reports"] = diag_by_b.get(bid, [])
+            data["additional_visit_requests"] = sv_by_b.get(bid, [])
+            data["status_history"] = hist_by_b.get(bid, [])
+            data["work_photos"] = photos_by_b.get(bid, [])
+            data["payments"] = pays_by_b.get(bid, [])
+            data["complaints"] = comps_by_b.get(bid, [])
+            data["warranty_claims"] = wclaims_by_b.get(bid, [])
+            data["vehicle_handover"] = ho_by_b.get(bid)
+            data["messages"] = msgs_by_b.get(bid, [])
+        elif include_details == "summary":
+            data["diagnosis_reports"] = []
+            data["additional_visit_requests"] = []
+            data["status_history"] = []
+            data["work_photos"] = []
+            data["payments"] = pays_by_b.get(bid, [])
+            data["complaints"] = comps_by_b.get(bid, [])
+            data["warranty_claims"] = wclaims_by_b.get(bid, [])
+            data["vehicle_handover"] = None
+            data["messages"] = []
+
+        data["pending_quotation"] = pending_qv
+        data["proposed_total"] = int(pending_qv["new_total"]) if pending_qv else totals["total"]
+
+        v1_total = 0
+        max_q_total = totals["total"]
+        for qv_item in (data.get("quotation_versions") or []):
+            if int(qv_item.get("version_num") or 0) == 1:
+                v1_total = int(qv_item.get("new_total") or 0)
+            max_q_total = max(max_q_total, int(qv_item.get("new_total") or 0))
+        data["quote_spike_flag"] = bool(v1_total > 0 and max_q_total > max(2000, v1_total * 3))
+        out.append(data)
+    return out
+
+
 def serialize_booking(conn, row, viewer_role="public", viewer_uid=None, tracking_secret="", distance_km=None, include_details=True):
-    data = dict(row)
-    totals = compute_booking_approved_totals(row)
-    data.update(totals)
-    data["approved_total"] = totals["total"]
-    data["total_bill"] = totals["total"]
-    data["shop_net_payout"] = max(0, totals["total"] - int(data.get("platform_commission") or 0))
-    data["zone_label"] = ZONE_LABELS.get(data.get("zone", ""), data.get("zone", ""))
-
-    try:
-        data["reported_symptoms"] = json.loads(data.get("reported_symptoms_json") or "[]")
-    except Exception:
-        data["reported_symptoms"] = []
-
-    try:
-        data["rejected_shop_ids"] = json.loads(data.get("rejected_shop_ids_json") or "[]")
-    except Exception:
-        data["rejected_shop_ids"] = []
-
-    sos_deadline = str(data.get("sos_response_deadline") or "").strip()
-    data["sos_timed_out"] = bool(
-        data.get("service_mode") == "roadside"
-        and not data.get("assigned_shop_id")
-        and data.get("status") in ("REQUESTED", "SEARCHING_WORKSHOP")
-        and sos_deadline
-        and sos_deadline < now_iso()
-    )
-
-    if not data.get("before_photo_path") and data.get("photo_path"):
-        data["before_photo_path"] = data["photo_path"]
-
-    # Attach saved vehicle photo & rich auto-specs for workshop & customer visibility
-    vp_details = None
-    if data.get("vehicle_profile_id"):
-        vp_row = conn.execute("SELECT * FROM vehicle_profiles WHERE id = ?", (data["vehicle_profile_id"],)).fetchone()
-        if vp_row:
-            vp_details = dict(vp_row)
-            try:
-                vp_details["specs"] = json.loads(vp_details.get("specs_json") or "{}")
-            except Exception:
-                vp_details["specs"] = {}
-    if not vp_details and data.get("vehicle_model"):
-        matched_spec = lookup_best_vehicle_spec(data.get("vehicle_model"), vehicle_type=data.get("vehicle_type"))
-        if matched_spec:
-            vp_details = {
-                "brand_model": matched_spec.get("display_name") or matched_spec["model"],
-                "vehicle_type": matched_spec["vehicle_type"],
-                "fuel_type": matched_spec.get("fuel_type", ""),
-                "transmission": matched_spec.get("transmission", ""),
-                "engine_cc": matched_spec.get("engine_cc", ""),
-                "photo_path": "",
-                "specs": matched_spec,
-            }
-    data["vehicle_profile_details"] = vp_details
-
-    if data.get("lat") is not None and data.get("lng") is not None:
-        data["maps_url"] = f"https://www.google.com/maps?q={data['lat']},{data['lng']}"
-    else:
-        data["maps_url"] = ""
-
-    # Strictly protect 4-digit completion OTP: ONLY customer owner sees it, and NEVER after OTP is already used!
-    is_owner = is_booking_customer_owner(
+    dmap = {int(row["id"]): distance_km} if (row and distance_km is not None) else None
+    res = serialize_bookings_batch(
         conn,
-        row,
+        [row] if row else [],
         viewer_role=viewer_role,
         viewer_uid=viewer_uid,
         tracking_secret=tracking_secret,
+        distance_map=dmap,
+        include_details=include_details,
     )
-    if not is_owner or viewer_role in ("workshop", "admin") or data.get("otp_used") or data.get("otp_verified"):
-        data.pop("completion_code", None)
-
-    if viewer_role != "admin" and not is_owner:
-        data.pop("tracking_secret", None)
-
-    if viewer_role == "public" and not is_owner:
-        # Strict privacy: public tracking without valid tracking_secret or customer session returns minimal status summary only!
-        return {
-            "booking_code": data.get("booking_code"),
-            "status": data.get("status"),
-            "repair_status": data.get("repair_status"),
-            "service_mode": data.get("service_mode"),
-            "vehicle_type": data.get("vehicle_type"),
-            "zone": data.get("zone"),
-            "zone_label": data.get("zone_label"),
-            "appointment_status": data.get("appointment_status") or "",
-            "payment_status": data.get("payment_status"),
-            "created_at": data.get("created_at"),
-            "updated_at": data.get("updated_at"),
-            "requires_secret": True,
-            "customer_name": "Customer",
-            "customer_phone": "***",
-            "address_text": data.get("zone_label") or "",
-        }
-
-    if data.get("assigned_shop_id"):
-        sh = conn.execute("SELECT * FROM partner_shops WHERE id = ?", (data["assigned_shop_id"],)).fetchone()
-        sh_clean = sanitize_shop(sh)
-        if sh_clean and viewer_role == "public" and not is_owner:
-            sh_clean["phone"] = "***"
-            sh_clean["address"] = ZONE_LABELS.get(sh_clean.get("zone", ""), "")
-        data["assigned_shop"] = sh_clean
-    else:
-        data["assigned_shop"] = None
-
-    if distance_km is not None:
-        data["distance_km"] = round(distance_km, 2)
-
-    issues_rows = conn.execute(
-        "SELECT * FROM booking_issues WHERE booking_id = ? ORDER BY id ASC",
-        (data["id"],),
-    ).fetchall()
-    data["issues"] = [dict(ir) for ir in issues_rows]
-
-    pending_qv = None
-    if include_details:
-        qvs = conn.execute(
-            "SELECT * FROM quotation_versions WHERE booking_id = ? ORDER BY version_num ASC",
-            (data["id"],),
-        ).fetchall()
-        versions = []
-        for qv in qvs:
-            q_dict = dict(qv)
-            items = conn.execute("SELECT * FROM quotation_items WHERE quotation_version_id = ? ORDER BY id ASC", (qv["id"],)).fetchall()
-            q_dict["items"] = [dict(i) for i in items]
-            versions.append(q_dict)
-            if q_dict.get("status") in ("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"):
-                pending_qv = q_dict
-        data["quotation_versions"] = versions
-
-        diag_rows = conn.execute(
-            "SELECT * FROM diagnosis_reports WHERE booking_id = ? ORDER BY id DESC",
-            (data["id"],),
-        ).fetchall()
-        diag_list = []
-        for dr in diag_rows:
-            dd = dict(dr)
-            try:
-                dd["photo_paths"] = json.loads(dd.get("photo_paths_json") or "[]")
-            except Exception:
-                dd["photo_paths"] = []
-            diag_list.append(dd)
-        data["diagnosis_reports"] = diag_list
-
-        sv_rows = conn.execute(
-            "SELECT * FROM additional_visit_requests WHERE booking_id = ? ORDER BY id DESC",
-            (data["id"],),
-        ).fetchall()
-        sv_list = []
-        for sv in sv_rows:
-            sd = dict(sv)
-            try:
-                sd["required_parts"] = json.loads(sd.get("required_parts_json") or "[]")
-            except Exception:
-                sd["required_parts"] = []
-            sv_list.append(sd)
-        data["additional_visit_requests"] = sv_list
-
-        hist = conn.execute(
-            "SELECT * FROM booking_status_history WHERE booking_id = ? ORDER BY id ASC",
-            (data["id"],),
-        ).fetchall()
-        data["status_history"] = [dict(h) for h in hist]
-
-        photos = conn.execute(
-            "SELECT * FROM work_photos WHERE booking_id = ? ORDER BY id ASC",
-            (data["id"],),
-        ).fetchall()
-        data["work_photos"] = [dict(p) for p in photos]
-
-        pays = conn.execute(
-            "SELECT * FROM payments WHERE booking_id = ? ORDER BY id DESC",
-            (data["id"],),
-        ).fetchall()
-        data["payments"] = [dict(p) for p in pays]
-
-        comps = conn.execute("SELECT * FROM complaints WHERE booking_id = ? ORDER BY id DESC", (data["id"],)).fetchall()
-        data["complaints"] = [dict(c) for c in comps]
-
-        w_claims = conn.execute("SELECT * FROM warranty_claims WHERE booking_id = ? ORDER BY id DESC", (data["id"],)).fetchall()
-        data["warranty_claims"] = [dict(w) for w in w_claims]
-
-        ho = conn.execute("SELECT * FROM vehicle_handovers WHERE booking_id = ?", (data["id"],)).fetchone()
-        if ho:
-            ho_dict = dict(ho)
-            try:
-                ho_dict["handover_photo_paths"] = json.loads(ho_dict.get("handover_photo_paths_json") or "[]")
-            except Exception:
-                ho_dict["handover_photo_paths"] = []
-            data["vehicle_handover"] = ho_dict
-        else:
-            data["vehicle_handover"] = None
-    else:
-        pq = conn.execute(
-            """
-            SELECT * FROM quotation_versions
-            WHERE booking_id = ? AND status IN ('PENDING_CUSTOMER', 'CLARIFICATION_REQUESTED')
-            ORDER BY version_num DESC LIMIT 1
-            """,
-            (data["id"],),
-        ).fetchone()
-        if pq:
-            pending_qv = dict(pq)
-
-    data["pending_quotation"] = pending_qv
-    data["proposed_total"] = int(pending_qv["new_total"]) if pending_qv else totals["total"]
-
-    # Quote-spike detection (>3x initial estimate or >3x floor) & in-job chat
-    v1_total = 0
-    max_q_total = totals["total"]
-    for qv_item in (data.get("quotation_versions") or []):
-        if int(qv_item.get("version_num") or 0) == 1:
-            v1_total = int(qv_item.get("new_total") or 0)
-        max_q_total = max(max_q_total, int(qv_item.get("new_total") or 0))
-    data["quote_spike_flag"] = bool(v1_total > 0 and max_q_total > max(2000, v1_total * 3))
-    if include_details and not (viewer_role == "public" and not is_owner):
-        msgs = conn.execute(
-            "SELECT * FROM booking_messages WHERE booking_id = ? ORDER BY id ASC LIMIT 60",
-            (data["id"],),
-        ).fetchall()
-        data["messages"] = [dict(m) for m in msgs]
-    else:
-        data["messages"] = []
-    return data
+    return res[0] if res else None
 
 
 def notify_payment_disbursed(conn, b_row, amount, method_label):
@@ -1125,12 +1252,13 @@ def find_active_unpaid_booking(conn, user_id=None, phone=""):
     return None
 
 
-def compute_workshop_score(conn, shop_row, dist_km):
+def compute_workshop_score(conn, shop_row, dist_km, active_cnt=None):
     """Score workshops by distance, verification status, availability, and active workload."""
-    active_cnt = conn.execute(
-        "SELECT COUNT(*) FROM bookings WHERE assigned_shop_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED')",
-        (shop_row["id"],),
-    ).fetchone()[0]
+    if active_cnt is None:
+        active_cnt = conn.execute(
+            "SELECT COUNT(*) FROM bookings WHERE assigned_shop_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED')",
+            (shop_row["id"],),
+        ).fetchone()[0]
     ver_bonus = 0 if shop_row["verification_status"] == "VERIFIED" else 8
     avail_bonus = 0 if shop_row["is_available"] else 15
     return dist_km + (active_cnt * 2.5) + ver_bonus + avail_bonus

@@ -59,6 +59,52 @@
     googleClientId: "",
   };
 
+  function recomputeAdminStats() {
+    const a = state.analytics || {};
+    const shops = state.shops || [];
+    const books = state.bookings || [];
+    const pays = state.payments || [];
+    const comps = state.complaints || [];
+    const wcs = state.warrantyClaims || [];
+    const sets = state.settlements || [];
+    a.total_customers = (state.users || []).filter((u) => u.role === "customer").length;
+    a.total_workshops = shops.length;
+    a.verified_workshops = shops.filter((s) => s.verification_status === "VERIFIED").length;
+    a.pending_workshops = shops.filter((s) => s.verification_status !== "VERIFIED").length;
+    a.total_bookings = books.length;
+    a.sos_bookings = books.filter((b) => b.service_mode === "roadside").length;
+    a.home_bookings = books.filter((b) => b.service_mode === "home").length;
+    a.in_workshop_bookings = books.filter((b) => b.service_mode === "in_workshop").length;
+    a.completed = books.filter((b) => b.status === "COMPLETED").length;
+    a.cancelled = books.filter((b) => ["CANCELLED", "REJECTED"].includes(b.status)).length;
+    a.active_open = books.filter((b) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED"].includes(b.status)).length;
+    a.open_complaints = comps.filter((c) => ["OPEN", "INVESTIGATING"].includes(c.status)).length;
+    a.open_warranty_claims = wcs.filter((w) => ["SUBMITTED", "IN_REVIEW"].includes(w.status)).length;
+    a.pending_payments = pays.filter((p) => p.status === "PAYMENT_VERIFICATION_PENDING").length;
+    a.verified_revenue = pays.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount || 0), 0);
+    a.pending_settlements = sets.filter((st) => st.status === "PENDING").reduce((s, st) => s + Number(st.net_shop_payout || 0), 0);
+    state.analytics = a;
+  }
+
+  function upsertInArray(arr, item, key = "id") {
+    if (!item) return arr;
+    const list = arr || [];
+    const idx = list.findIndex((x) => x[key] === item[key]);
+    if (idx >= 0) list[idx] = Object.assign({}, list[idx], item);
+    else list.unshift(item);
+    return list;
+  }
+
+  let _bgSyncPending = false;
+  function syncAdminQuietly() {
+    if (_bgSyncPending) return;
+    _bgSyncPending = true;
+    loadAllAdminData()
+      .then(() => { renderSidebar(); })
+      .catch(() => {})
+      .finally(() => { _bgSyncPending = false; });
+  }
+
   function esc(v) {
     return String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -368,8 +414,8 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       try {
-        await api("/api/admin/blocked-phones", { method: "POST", body: JSON.stringify({ phone: fd.get("phone"), reason: fd.get("reason") }) });
-        await loadAllAdminData();
+        const res = await api("/api/admin/blocked-phones", { method: "POST", body: JSON.stringify({ phone: fd.get("phone"), reason: fd.get("reason") }) });
+        if (Array.isArray(res.blocked_phones)) state.blockedPhones = res.blocked_phones;
         showToast("Phone blocked.");
         renderOverview(main);
       } catch (err) { showToast(err.message); }
@@ -378,7 +424,7 @@
       btn.onclick = async () => {
         try {
           await api(`/api/admin/blocked-phones/${encodeURIComponent(btn.dataset.phone)}`, { method: "DELETE" });
-          await loadAllAdminData();
+          state.blockedPhones = (state.blockedPhones || []).filter((x) => x.phone !== btn.dataset.phone);
           showToast("Phone unblocked.");
           renderOverview(main);
         } catch (err) { showToast(err.message); }
@@ -439,7 +485,7 @@
       f.onsubmit = async (e) => {
         e.preventDefault();
         try {
-          await api(`/api/bookings/${f.dataset.code}`, {
+          const res = await api(`/api/bookings/${f.dataset.code}`, {
             method: "PATCH",
             body: JSON.stringify({
               assigned_shop_id: f.elements.assigned_shop_id.value ? Number(f.elements.assigned_shop_id.value) : null,
@@ -447,8 +493,10 @@
               platform_commission: Number(f.elements.platform_commission.value || 0),
             }),
           });
-          await loadAllAdminData();
+          if (res.booking) upsertInArray(state.bookings, res.booking, "booking_code");
+          recomputeAdminStats();
           showToast(`Updated dispatch for ${f.dataset.code}.`);
+          renderSidebar();
           renderMain();
         } catch (err) {
           showToast(err.message);
@@ -460,26 +508,10 @@
       btn.onclick = async () => {
         try {
           await api(`/api/admin/bookings/${btn.dataset.code}/reset-otp`, { method: "POST", body: "{}" });
-          await loadAllAdminData();
+          const b = state.bookings.find((x) => x.booking_code === btn.dataset.code);
+          if (b) b.otp_attempts = 0;
           showToast("Issued fresh 4-digit OTP to customer.");
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -669,8 +701,10 @@
             assigned_shop_id: document.getElementById("admWaShop").value || null,
           }),
         });
-        await loadAllAdminData();
+        if (res.booking) upsertInArray(state.bookings, res.booking, "booking_code");
+        recomputeAdminStats();
         showToast(`WhatsApp booking ${res.booking.booking_code} saved to database!`);
+        renderSidebar();
         renderMain();
         if (res.whatsapp_reply_url) {
           window.open(res.whatsapp_reply_url, "_blank", "noopener,noreferrer");
@@ -724,14 +758,17 @@
     `;
     main.querySelectorAll(".adm-qv-btn").forEach((btn) => {
       btn.onclick = async () => {
+        btn.disabled = true;
         try {
-          await api(`/api/admin/shops/${btn.dataset.sid}/verify`, { method: "PATCH", body: JSON.stringify({ verification_status: btn.dataset.st }) });
-          await loadAllAdminData();
+          const res = await api(`/api/admin/shops/${btn.dataset.sid}/verify`, { method: "PATCH", body: JSON.stringify({ verification_status: btn.dataset.st }) });
+          if (res.shop) upsertInArray(state.shops, res.shop, "id");
+          recomputeAdminStats();
           showToast(`Workshop verification updated to ${btn.dataset.st}.`);
           renderSidebar();
           renderWorkshopVerification(main);
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
         }
       };
     });
@@ -853,8 +890,10 @@
     document.getElementById("admAddShopForm").onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target;
+      const subBtn = f.querySelector("button[type='submit']");
+      if (subBtn) subBtn.disabled = true;
       try {
-        await api("/api/shops", {
+        const res = await api("/api/shops", {
           method: "POST",
           body: JSON.stringify({
             shop_name: f.elements.shop_name.value.trim(),
@@ -869,12 +908,15 @@
             supports_in_workshop: f.elements.supports_in_workshop.checked,
           }),
         });
-        await loadAllAdminData();
+        if (res.shop) state.shops.push(res.shop);
+        recomputeAdminStats();
         showToast("Partner workshop created.");
         renderSidebar();
         renderMain();
+        syncAdminQuietly();
       } catch (err) {
         showToast(err.message);
+        if (subBtn) subBtn.disabled = false;
       }
     };
 
@@ -883,7 +925,7 @@
         e.preventDefault();
         const chosenCaps = Array.from(f.querySelectorAll(".shop-cap-chk:checked")).map((c) => c.value);
         try {
-          await api(`/api/admin/shops/${f.dataset.id}/verify`, {
+          const res = await api(`/api/admin/shops/${f.dataset.id}/verify`, {
             method: "PATCH",
             body: JSON.stringify({
               verification_status: f.elements.verification_status.value,
@@ -897,8 +939,10 @@
               capabilities: chosenCaps,
             }),
           });
-          await loadAllAdminData();
+          if (res.shop) upsertInArray(state.shops, res.shop, "id");
+          recomputeAdminStats();
           showToast("Workshop permissions & capabilities updated.");
+          renderSidebar();
           renderMain();
         } catch (err) {
           showToast(err.message);
@@ -910,30 +954,13 @@
       btn.onclick = async () => {
         const nextVal = btn.dataset.cur !== "1";
         try {
-          await api(`/api/admin/shops/${btn.dataset.id}/pricing-permission`, {
+          const res = await api(`/api/admin/shops/${btn.dataset.id}/pricing-permission`, {
             method: "PATCH",
             body: JSON.stringify({ allow_custom_pricing: nextVal }),
           });
-          await loadAllAdminData();
+          if (res.shop) upsertInArray(state.shops, res.shop, "id");
           showToast(nextVal ? "Custom Problem Pricing granted to workshop." : "Custom Problem Pricing locked.");
           renderWorkshops(main);
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -987,30 +1014,16 @@
         const role = main.querySelector(`.adm-u-role[data-uid="${uid}"]`).value;
         const plan = main.querySelector(`.adm-u-plan[data-uid="${uid}"]`).value;
         try {
-          await api(`/api/admin/users/${uid}/role`, {
+          const res = await api(`/api/admin/users/${uid}/role`, {
             method: "PATCH",
             body: JSON.stringify({ role, membership_plan: plan }),
           });
-          await loadAllAdminData();
+          if (res.user) upsertInArray(state.users, res.user, "id");
+          recomputeAdminStats();
           showToast("User account updated.");
+          renderSidebar();
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+          if (role === "workshop") syncAdminQuietly();
         } catch (err) {
           showToast(err.message);
         }
@@ -1117,12 +1130,13 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       try {
-        await api("/api/admin/catalog", {
+        const res = await api("/api/admin/catalog", {
           method: "POST",
           body: JSON.stringify({ vehicle: fd.get("vehicle"), title: fd.get("title").trim(), price: Number(fd.get("price") || 0), description: `${fd.get("title").trim()} service`, is_active: true }),
         });
-        await loadAllAdminData();
+        if (res.service) upsertInArray(state.catalog, res.service, "id");
         showToast("Quick issue added to catalogue!");
+        renderSidebar();
         renderCatalog(main);
       } catch (err) { showToast(err.message); }
     });
@@ -1139,7 +1153,7 @@
         }
       }
       try {
-        await api("/api/admin/catalog", {
+        const res = await api("/api/admin/catalog", {
           method: "POST",
           body: JSON.stringify({
             vehicle: f.elements.vehicle.value,
@@ -1152,7 +1166,7 @@
             image_data: imageData,
           }),
         });
-        await loadAllAdminData();
+        if (res.service) upsertInArray(state.catalog, res.service, "id");
         showToast("Catalog problem saved.");
         renderSidebar();
         renderMain();
@@ -1175,7 +1189,7 @@
           }
         }
         try {
-          await api(`/api/admin/catalog/${encodeURIComponent(cid)}`, {
+          const res = await api(`/api/admin/catalog/${encodeURIComponent(cid)}`, {
             method: "PATCH",
             body: JSON.stringify({
               display_order: Number(tr.querySelector(".cat-ord").value || 100),
@@ -1186,26 +1200,9 @@
               image_data: imgData,
             }),
           });
-          await loadAllAdminData();
+          if (res.service) upsertInArray(state.catalog, res.service, "id");
           showToast(`Updated ${cid}.`);
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -1286,9 +1283,10 @@
         payload.zone_adjustments[el.dataset.zadj] = Number(el.value || 0);
       });
       try {
-        await api("/api/admin/settings/diagnosis-pricing", { method: "PATCH", body: JSON.stringify(payload) });
-        await loadAllAdminData();
+        const res = await api("/api/admin/settings/diagnosis-pricing", { method: "PATCH", body: JSON.stringify(payload) });
+        if (res.diagnosis_config) state.diagnosisConfig = res.diagnosis_config;
         showToast("Diagnosis pricing & scopes saved.");
+        renderDiagnosisPricing(main);
       } catch (err) {
         showToast(err.message);
       }
@@ -1363,7 +1361,7 @@
         const code = corrForm.elements.code.value.trim();
         if (!code) return showToast("No booking selected for billing correction.");
         try {
-          await api(`/api/admin/bookings/${encodeURIComponent(code)}/bill-correction`, {
+          const res = await api(`/api/admin/bookings/${encodeURIComponent(code)}/bill-correction`, {
             method: "POST",
             body: JSON.stringify({
               parts_cost: Number(corrForm.elements.parts_cost.value || 0),
@@ -1373,7 +1371,8 @@
               reason: corrForm.elements.reason.value.trim(),
             }),
           });
-          await loadAllAdminData();
+          if (res.booking) upsertInArray(state.bookings, res.booking, "booking_code");
+          recomputeAdminStats();
           showToast("Audited billing correction applied.");
           renderMain();
         } catch (err) {
@@ -1423,34 +1422,21 @@
 
     main.querySelectorAll(".adm-pay-act").forEach((btn) => {
       btn.onclick = async () => {
+        btn.disabled = true;
         try {
-          await api(`/api/admin/payments/${btn.dataset.id}`, {
+          const res = await api(`/api/admin/payments/${btn.dataset.id}`, {
             method: "PATCH",
             body: JSON.stringify({ status: btn.dataset.st, verification_note: `Marked ${btn.dataset.st} by Admin` }),
           });
-          await loadAllAdminData();
+          if (res.payment) upsertInArray(state.payments, res.payment, "id");
+          recomputeAdminStats();
           showToast(`Payment #${btn.dataset.id} marked ${btn.dataset.st}.`);
           renderSidebar();
           renderMain();
+          syncAdminQuietly();
         } catch (err) {
           showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
-        } catch (err) {
-          showToast(err.message);
+          btn.disabled = false;
         }
       };
     });
@@ -1579,7 +1565,7 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       try {
-        await api("/api/admin/settings/commission", {
+        const res = await api("/api/admin/settings/commission", {
           method: "PATCH",
           body: JSON.stringify({
             default_rate_pct: Number(fd.get("default_rate_pct")),
@@ -1587,9 +1573,10 @@
             settlement_cycle: fd.get("settlement_cycle"),
           }),
         });
-        await loadAllAdminData();
+        if (res.commission_config) state.commissionConfig = res.commission_config;
         showToast("Commission policy saved for new bookings.");
         renderMain();
+        syncAdminQuietly();
       } catch (err) {
         showToast(err.message);
       }
@@ -1600,11 +1587,15 @@
         const val = window.prompt("Custom commission % for this workshop (0-50, leave blank to inherit platform default):", btn.dataset.rate || "");
         if (val === null) return;
         try {
-          await api(`/api/admin/workshops/${btn.dataset.sid}/commission`, {
+          const res = await api(`/api/admin/workshops/${btn.dataset.sid}/commission`, {
             method: "PATCH",
             body: JSON.stringify({ commission_rate_override: val.trim() === "" ? null : Number(val.trim()) }),
           });
-          await loadAllAdminData();
+          const row = (state.commissionLedger || []).find((x) => String(x.shop_id) === String(btn.dataset.sid));
+          if (row && res.shop) {
+            row.commission_rate_override = res.shop.commission_rate_override;
+            row.commission_rate_pct = res.shop.commission_rate_override != null ? res.shop.commission_rate_override : (state.commissionConfig?.default_rate_pct || 0);
+          }
           showToast("Workshop commission rate updated.");
           renderMain();
         } catch (err) {
@@ -1619,13 +1610,18 @@
         if (!amtStr) return;
         const ref = window.prompt("Enter bKash / Cash / Bank reference:", "COMM-" + Date.now().toString().slice(-5)) || "";
         try {
-          await api(`/api/admin/workshops/${btn.dataset.sid}/commission-payment`, {
+          const res = await api(`/api/admin/workshops/${btn.dataset.sid}/commission-payment`, {
             method: "POST",
             body: JSON.stringify({ amount: Number(amtStr), payment_method: "bKash", reference: ref }),
           });
-          await loadAllAdminData();
+          const row = (state.commissionLedger || []).find((x) => String(x.shop_id) === String(btn.dataset.sid));
+          if (row && res.payment) {
+            row.commission_paid = Number(row.commission_paid || 0) + Number(res.payment.amount || 0);
+            row.balance_due = Math.max(0, Number(row.commission_owed || 0) - row.commission_paid);
+          }
           showToast("Workshop commission payment recorded.");
           renderMain();
+          syncAdminQuietly();
         } catch (err) {
           showToast(err.message);
         }
@@ -1640,7 +1636,8 @@
             method: "PATCH",
             body: JSON.stringify({ commission_paused: nextPaused }),
           });
-          await loadAllAdminData();
+          const row = (state.commissionLedger || []).find((x) => String(x.shop_id) === String(btn.dataset.sid));
+          if (row) row.commission_paused = nextPaused;
           showToast(nextPaused ? "Workshop paused from accepting new jobs." : "Workshop resumed for new jobs.");
           renderMain();
         } catch (err) {
@@ -1654,30 +1651,14 @@
         const ref = window.prompt("Enter bKash / Bank payout reference:", "PAYOUT-" + Date.now().toString().slice(-5));
         if (ref === null) return;
         try {
-          await api(`/api/admin/settlements/${btn.dataset.id}`, {
+          const res = await api(`/api/admin/settlements/${btn.dataset.id}`, {
             method: "PATCH",
             body: JSON.stringify({ status: "SETTLED", payout_reference: ref }),
           });
-          await loadAllAdminData();
+          if (res.settlement) upsertInArray(state.settlements, res.settlement, "id");
+          recomputeAdminStats();
           showToast("Workshop settlement marked SETTLED.");
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -1739,11 +1720,12 @@
       f.onsubmit = async (e) => {
         e.preventDefault();
         try {
-          await api(`/api/admin/complaints/${f.dataset.id}`, {
+          const res = await api(`/api/admin/complaints/${f.dataset.id}`, {
             method: "PATCH",
             body: JSON.stringify({ status: "RESOLVED", admin_resolution: f.elements.res.value.trim() }),
           });
-          await loadAllAdminData();
+          if (res.complaint) upsertInArray(state.complaints, res.complaint, "id");
+          recomputeAdminStats();
           showToast("Complaint resolved.");
           renderSidebar();
           renderMain();
@@ -1757,30 +1739,15 @@
       f.onsubmit = async (e) => {
         e.preventDefault();
         try {
-          await api(`/api/admin/warranty-claims/${f.dataset.id}`, {
+          const res = await api(`/api/admin/warranty-claims/${f.dataset.id}`, {
             method: "PATCH",
             body: JSON.stringify({ status: f.elements.status.value, admin_note: f.elements.note.value.trim() }),
           });
-          await loadAllAdminData();
+          if (res.claim) upsertInArray(state.warrantyClaims, res.claim, "id");
+          recomputeAdminStats();
           showToast("Warranty claim updated.");
+          renderSidebar();
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -1846,17 +1813,20 @@
 
     main.querySelectorAll(".adm-mem-act").forEach((btn) => {
       btn.onclick = async () => {
+        btn.disabled = true;
         try {
-          await api(`/api/admin/membership-subscriptions/${btn.dataset.id}`, {
+          const res = await api(`/api/admin/membership-subscriptions/${btn.dataset.id}`, {
             method: "PATCH",
             body: JSON.stringify({ status: btn.dataset.st }),
           });
-          await loadAllAdminData();
+          if (res.subscription) upsertInArray(state.membershipSubs, res.subscription, "id");
           showToast(`Subscription ${btn.dataset.st}.`);
           renderSidebar();
           renderMain();
+          syncAdminQuietly();
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
         }
       };
     });
@@ -1869,9 +1839,10 @@
         payload[p][k] = Number(el.value || 0);
       });
       try {
-        await api("/api/admin/settings/membership", { method: "PATCH", body: JSON.stringify(payload) });
-        await loadAllAdminData();
+        const res = await api("/api/admin/settings/membership", { method: "PATCH", body: JSON.stringify(payload) });
+        if (res.membership_plans) state.membershipPlans = res.membership_plans;
         showToast("Membership plans saved.");
+        renderMain();
       } catch (err) {
         showToast(err.message);
       }
@@ -1924,7 +1895,7 @@
       e.preventDefault();
       const f = e.target;
       try {
-        await api("/api/admin/vouchers", {
+        const res = await api("/api/admin/vouchers", {
           method: "POST",
           body: JSON.stringify({
             code: f.elements.code.value.trim(),
@@ -1935,7 +1906,7 @@
             description: f.elements.description.value.trim(),
           }),
         });
-        await loadAllAdminData();
+        if (res.voucher) upsertInArray(state.vouchers, res.voucher, "id");
         showToast("Voucher created.");
         renderMain();
       } catch (err) {
@@ -1947,26 +1918,9 @@
       btn.onclick = async () => {
         try {
           await api(`/api/admin/vouchers/${btn.dataset.id}`, { method: "DELETE" });
-          await loadAllAdminData();
+          state.vouchers = (state.vouchers || []).filter((v) => String(v.id) !== String(btn.dataset.id));
           showToast("Voucher deleted.");
           renderMain();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
-    });
-
-    main.querySelectorAll(".adm-reset-code-btn").forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          const res = await api(`/api/admin/users/${btn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
-          const sendWa = window.confirm(
-            `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
-          );
-          if (sendWa && res.whatsapp_url) {
-            window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
-          }
-          showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
         } catch (err) {
           showToast(err.message);
         }
@@ -2030,7 +1984,7 @@
       e.preventDefault();
       const f = e.target;
       try {
-        await api("/api/ads", {
+        const res = await api("/api/ads", {
           method: "POST",
           body: JSON.stringify({
             badge: f.elements.badge.value.trim(),
@@ -2038,7 +1992,7 @@
             subtitle: f.elements.subtitle.value.trim(),
           }),
         });
-        await loadAllAdminData();
+        if (res.ad) upsertInArray(state.ads, res.ad, "id");
         showToast("Announcement published.");
         renderMain();
       } catch (err) {
@@ -2050,7 +2004,7 @@
       btn.onclick = async () => {
         try {
           await api(`/api/ads/${btn.dataset.id}`, { method: "DELETE" });
-          await loadAllAdminData();
+          state.ads = (state.ads || []).filter((a) => String(a.id) !== String(btn.dataset.id));
           showToast("Announcement removed.");
           renderMain();
         } catch (err) {
@@ -2067,7 +2021,8 @@
             method: "PATCH",
             body: JSON.stringify({ is_review_public: nextPub }),
           });
-          await loadAllAdminData();
+          const b = state.bookings.find((x) => x.booking_code === btn.dataset.code);
+          if (b) b.is_review_public = nextPub ? 1 : 0;
           showToast("Review visibility updated.");
           renderMain();
         } catch (err) {
@@ -2143,21 +2098,23 @@
           <button type="submit" class="btn btn-primary">Save visit fees</button>
         </form>
 
-        <form id="admGoogleForm" class="card">
+        <div class="card">
           <h3 class="card-title" style="margin-bottom:12px;">Google Sign-In &amp; WhatsApp Business Number</h3>
-          <div class="field">
-            <label>OAuth 2.0 Web Client ID</label>
-            <input type="text" id="admGcidInput" value="${esc(state.googleClientId || "")}" placeholder="xxxx.apps.googleusercontent.com" />
-          </div>
-          <button type="submit" class="btn btn-secondary btn-sm">Save Google Auth setting</button>
+          <form id="admGoogleForm">
+            <div class="field">
+              <label>OAuth 2.0 Web Client ID</label>
+              <input type="text" id="admGcidInput" value="${esc(state.googleClientId || "")}" placeholder="xxxx.apps.googleusercontent.com" />
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Save Google Auth setting</button>
+          </form>
 
-          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+          <form id="admWaPhoneForm" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
             <div class="field">
               <label>MECH Official WhatsApp Business Number (01XXXXXXXXX)</label>
               <input type="tel" id="admWaPhoneInput" value="${esc(state.whatsappBusinessPhone || "01700000000")}" placeholder="017XXXXXXXX" />
             </div>
-            <button type="button" id="admSaveWaPhoneBtn" class="btn btn-whatsapp btn-sm">Save WhatsApp Number</button>
-          </div>
+            <button type="submit" id="admSaveWaPhoneBtn" class="btn btn-whatsapp btn-sm">Save WhatsApp Number</button>
+          </form>
 
           <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
             <h4 class="card-title" style="font-size:14px;margin-bottom:6px;">Free Automated Email Receipts &amp; Email OTP</h4>
@@ -2178,7 +2135,7 @@
             </div>
             <a href="/api/admin/backup" class="btn btn-charcoal btn-sm">Download full ZIP backup</a>
           </div>
-        </form>
+        </div>
       </div>
     `;
 
@@ -2190,9 +2147,10 @@
         payload[m][v] = Number(el.value || 0);
       });
       try {
-        await api("/api/admin/settings/visit-fees", { method: "PATCH", body: JSON.stringify(payload) });
-        await loadAllAdminData();
+        const res = await api("/api/admin/settings/visit-fees", { method: "PATCH", body: JSON.stringify(payload) });
+        if (res.visit_fees) state.visitFees = res.visit_fees;
         showToast("Visit fees updated.");
+        renderMain();
       } catch (err) {
         showToast(err.message);
       }
@@ -2201,25 +2159,28 @@
     document.getElementById("admGoogleForm").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api("/api/admin/settings/google-auth", {
+        const res = await api("/api/admin/settings/google-auth", {
           method: "PATCH",
           body: JSON.stringify({ google_client_id: document.getElementById("admGcidInput").value.trim() }),
         });
-        await loadAllAdminData();
+        state.googleClientId = res.google_client_id || "";
         showToast("Google OAuth Client ID updated.");
+        renderMain();
       } catch (err) {
         showToast(err.message);
       }
     };
 
-    document.getElementById("admSaveWaPhoneBtn").onclick = async () => {
+    document.getElementById("admWaPhoneForm").onsubmit = async (e) => {
+      e.preventDefault();
       try {
-        await api("/api/admin/settings/whatsapp", {
+        const res = await api("/api/admin/settings/whatsapp", {
           method: "PATCH",
           body: JSON.stringify({ whatsapp_business_phone: document.getElementById("admWaPhoneInput").value.trim() }),
         });
-        await loadAllAdminData();
+        if (res.whatsapp_business_phone) state.whatsappBusinessPhone = res.whatsapp_business_phone;
         showToast("MECH WhatsApp Business number updated.");
+        renderMain();
       } catch (err) {
         showToast(err.message);
       }
@@ -2228,6 +2189,9 @@
     document.getElementById("admSendTestEmailBtn").onclick = async () => {
       const email = document.getElementById("admTestEmailInput").value.trim();
       if (!email) return showToast("Enter a recipient email address first.");
+      const btn = document.getElementById("admSendTestEmailBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending...";
       try {
         const res = await api("/api/admin/settings/test-email", {
           method: "POST",
@@ -2236,9 +2200,30 @@
         showToast(res.message || "Test email sent!");
       } catch (err) {
         showToast(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send Test Email";
       }
     };
   }
+
+  document.addEventListener("click", async (e) => {
+    const resetBtn = e.target.closest(".adm-reset-code-btn");
+    if (resetBtn) {
+      try {
+        const res = await api(`/api/admin/users/${resetBtn.dataset.uid}/reset-code`, { method: "POST", body: "{}" });
+        const sendWa = window.confirm(
+          `6-Digit Reset Code for ${res.phone}: ${res.reset_code}\n(Valid 15 minutes)\n\nClick OK to send this code to the user on WhatsApp now.`
+        );
+        if (sendWa && res.whatsapp_url) {
+          window.open(res.whatsapp_url, "_blank", "noopener,noreferrer");
+        }
+        showToast(`Reset code ${res.reset_code} issued for ${res.phone}.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+  });
 
   // ── Load All Admin Data (Single Pooled Bootstrap Call — 13x Fewer Round-Trips) ──
   async function loadAllAdminData() {

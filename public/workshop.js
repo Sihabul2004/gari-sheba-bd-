@@ -44,7 +44,57 @@
     lastDigest: "",
     lastNewReqCount: 0,
     catalog: [],
+    isMutating: false,
   };
+
+  function recomputeLocalCounts() {
+    const activeJobs = state.allAssignedJobs || [];
+    const activeRepairs = activeJobs.filter(
+      (j) => !["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED"].includes(j.status)
+    ).length;
+    const maxJobs = (state.shop && state.shop.max_active_jobs) || state.counts.max_active_jobs || 5;
+    state.counts = Object.assign({}, state.counts, {
+      new_requests: (state.nearbyRequests || []).length,
+      pending_appointments: activeJobs.filter((j) => j.status === "APPOINTMENT_PROPOSED").length,
+      accepted_jobs: activeJobs.filter((j) => j.status === "ACCEPTED").length,
+      active_repairs: activeRepairs,
+      pending_quotations: activeJobs.filter((j) => ["PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"].includes(j.quote_status)).length,
+      waiting_for_parts: activeJobs.filter((j) => j.repair_status === "WAITING_FOR_PARTS").length,
+      awaiting_completion: activeJobs.filter((j) => j.repair_status === "REPAIR_IN_PROGRESS").length,
+      payment_issues: activeJobs.filter((j) => ["PAYMENT_VERIFICATION_PENDING", "REJECTED"].includes(j.payment_status)).length,
+      completed_jobs: activeJobs.filter((j) => j.status === "COMPLETED").length,
+      cancelled_jobs: activeJobs.filter((j) => ["CANCELLED", "REJECTED"].includes(j.status)).length,
+      max_active_jobs: maxJobs,
+      at_capacity: activeRepairs >= maxJobs,
+    });
+    state.lastNewReqCount = Number(state.counts.new_requests || 0);
+  }
+
+  function applyShopPatch(shopObj) {
+    if (!shopObj) return;
+    state.shop = shopObj;
+    recomputeLocalCounts();
+    renderHeader();
+    renderSidebar();
+    renderMain();
+  }
+
+  function applyBookingPatch(bookingObj) {
+    if (!bookingObj) return;
+    const code = bookingObj.booking_code;
+    state.nearbyRequests = (state.nearbyRequests || []).filter((x) => x.booking_code !== code);
+    const idx = (state.allAssignedJobs || []).findIndex((x) => x.booking_code === code);
+    if (bookingObj.assigned_shop_id && state.shop && Number(bookingObj.assigned_shop_id) === Number(state.shop.id)) {
+      if (idx >= 0) state.allAssignedJobs[idx] = bookingObj;
+      else state.allAssignedJobs.unshift(bookingObj);
+    } else if (idx >= 0) {
+      state.allAssignedJobs.splice(idx, 1);
+    }
+    recomputeLocalCounts();
+    renderHeader();
+    renderSidebar();
+    renderMain();
+  }
 
   function playIncomingChime() {
     try {
@@ -380,13 +430,20 @@
     main.querySelectorAll(".ws-simple-accept").forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
+        const origTxt = btn.textContent;
+        btn.textContent = "Accepting...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${encodeURIComponent(btn.dataset.code)}/accept`, { method: "POST", body: JSON.stringify({}) });
+          const res = await api(`/api/workshop/bookings/${encodeURIComponent(btn.dataset.code)}/accept`, { method: "POST", body: JSON.stringify({}) });
           showToast(`Accepted ${btn.dataset.code}!`);
-          await loadWorkshopData();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
+          btn.textContent = origTxt;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -394,13 +451,19 @@
     main.querySelectorAll(".ws-simple-decline").forEach((btn) => {
       btn.onclick = async () => {
         btn.disabled = true;
+        state.isMutating = true;
         try {
           await api(`/api/workshop/bookings/${encodeURIComponent(btn.dataset.code)}/decline`, { method: "POST", body: "{}" });
+          state.nearbyRequests = (state.nearbyRequests || []).filter((x) => x.booking_code !== btn.dataset.code);
+          recomputeLocalCounts();
           showToast(`Declined ${btn.dataset.code}.`);
-          await loadWorkshopData();
+          renderSidebar();
+          renderMain();
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -412,16 +475,23 @@
         const note = main.querySelector(`.ws-qbill-note[data-code="${code}"]`)?.value.trim() || "";
         if (!amt || amt <= 0) return showToast("Enter a valid total bill amount in BDT.");
         btn.disabled = true;
+        const origTxt = btn.textContent;
+        btn.textContent = "Sending...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-bill`, {
+          const res = await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-bill`, {
             method: "POST",
             body: JSON.stringify({ total_amount: amt, note }),
           });
           showToast(`Bill ৳${amt} sent to customer for approval!`);
-          await loadWorkshopData();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
+          btn.textContent = origTxt;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -433,16 +503,23 @@
         const pm = main.querySelector(`.ws-qfin-pm[data-code="${code}"]`)?.value || "Cash";
         if (!/^\d{4}$/.test(otp)) return showToast("Ask the customer for their 4-digit OTP first.");
         btn.disabled = true;
+        const origTxt = btn.textContent;
+        btn.textContent = "Completing...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-finish`, {
+          const res = await api(`/api/workshop/bookings/${encodeURIComponent(code)}/quick-finish`, {
             method: "POST",
             body: JSON.stringify({ otp_code: otp, payment_method: pm }),
           });
           showToast(`Job ${code} completed & marked PAID!`);
-          await loadWorkshopData();
+          if (res.booking) applyBookingPatch(res.booking);
+          refreshWorkshopFeed().then(() => { renderSidebar(); renderMain(); }).catch(() => {});
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
+          btn.textContent = origTxt;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -613,12 +690,12 @@
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
           try {
-            await api("/api/workshop/status", {
+            const res = await api("/api/workshop/status", {
               method: "PATCH",
               body: JSON.stringify({ is_online: state.shop.is_online, lat: pos.coords.latitude, lng: pos.coords.longitude }),
             });
-            await loadWorkshopData();
             showToast("Workshop GPS coordinates updated.");
+            if (res.shop) applyShopPatch(res.shop);
           } catch (err) {
             showToast(err.message);
           }
@@ -692,22 +769,28 @@
         const code = btn.dataset.code;
         const mechInp = main.querySelector(`.accept-mech-input[data-code="${code}"]`);
         btn.disabled = true;
+        const origTxt = btn.textContent;
         btn.textContent = "Accepting...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/accept`, {
+          const res = await api(`/api/workshop/bookings/${code}/accept`, {
             method: "POST",
             body: JSON.stringify({ assigned_mechanic_name: mechInp ? mechInp.value.trim() : "" }),
           });
-          await loadWorkshopData();
           state.selectedJobCode = code;
           state.activeTab = "active";
           showToast(`Accepted ${code}!`);
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
-          await loadWorkshopData();
+          btn.disabled = false;
+          btn.textContent = origTxt;
+          await refreshWorkshopFeed().catch(() => {});
+          renderSidebar();
           renderMain();
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -719,17 +802,21 @@
         const pSlot = window.prompt("Enter proposed time slot (e.g. 2:00 PM - 3:30 PM):", "2:00 PM - 3:30 PM");
         if (!pSlot) return;
         const pNote = window.prompt("Optional note for customer:", "Bay/mechanic available at this slot") || "";
+        btn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${btn.dataset.code}/propose-time`, {
+          const res = await api(`/api/workshop/bookings/${btn.dataset.code}/propose-time`, {
             method: "POST",
             body: JSON.stringify({ proposed_date: pDate.trim(), proposed_slot: pSlot.trim(), proposal_note: pNote.trim() }),
           });
-          await loadWorkshopData();
           showToast(`Proposed alternative appointment for ${btn.dataset.code}.`);
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -738,17 +825,23 @@
       btn.onclick = async () => {
         const reason = window.prompt("Reason for rejecting this request:", "Workshop bays are currently full");
         if (reason === null) return;
+        btn.disabled = true;
+        state.isMutating = true;
         try {
           await api(`/api/workshop/bookings/${btn.dataset.code}/reject`, {
             method: "POST",
             body: JSON.stringify({ reason: reason.trim() || "Workshop unavailable" }),
           });
           state.nearbyRequests = state.nearbyRequests.filter((x) => x.booking_code !== btn.dataset.code);
+          recomputeLocalCounts();
           showToast(`Rejected ${btn.dataset.code}. Customer has been notified.`);
           renderSidebar();
           renderMain();
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1181,29 +1274,39 @@
       btn.onclick = async () => {
         const code = btn.dataset.code;
         const st = btn.dataset.st;
+        btn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/status`, {
+          const res = await api(`/api/workshop/bookings/${code}/status`, {
             method: "PATCH",
             body: JSON.stringify({ repair_status: st }),
           });
-          await loadWorkshopData();
           showToast(`Updated ${code} -> ${st.replace(/_/g, " ")}`);
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
 
     main.querySelectorAll(".ws-confirm-est-btn").forEach((btn) => {
       btn.onclick = async () => {
+        btn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-estimate`, { method: "POST", body: "{}" });
-          await loadWorkshopData();
+          const res = await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-estimate`, { method: "POST", body: "{}" });
           showToast("Initial estimate confirmed.");
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1222,14 +1325,20 @@
           return_condition: fd.get("return_condition"),
           test_drive_authorized: !!form.querySelector("input[name='test_drive_authorized']")?.checked,
         };
+        const subBtn = form.querySelector("button[type='submit']");
+        if (subBtn) subBtn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/handover`, { method: "POST", body: JSON.stringify(payload) });
-          await loadWorkshopData();
+          const res = await api(`/api/workshop/bookings/${code}/handover`, { method: "POST", body: JSON.stringify(payload) });
           state.openPanelByJob[code] = "";
           showToast(`Vehicle handover saved for ${code}. Customer notified.`);
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          if (subBtn) subBtn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1240,17 +1349,20 @@
         if (!file) return;
         const code = inp.dataset.code;
         const ptype = inp.dataset.ptype;
+        state.isMutating = true;
         try {
           const dataUrl = await readFileAsDataUrl(file);
-          await api(`/api/bookings/${code}/photos`, {
+          const res = await api(`/api/bookings/${code}/photos`, {
             method: "POST",
             body: JSON.stringify({ photo_type: ptype, photo_data: dataUrl, caption: `${ptype} uploaded by workshop` }),
           });
-          await loadWorkshopData();
           showToast(`${ptype.replace(/_/g, " ")} uploaded.`);
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1270,8 +1382,11 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         const code = form.dataset.code;
+        const subBtn = form.querySelector("button[type='submit']");
+        if (subBtn) subBtn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/diagnosis`, {
+          const res = await api(`/api/workshop/bookings/${code}/diagnosis`, {
             method: "POST",
             body: JSON.stringify({
               outcome_type: form.elements.outcome_type.value,
@@ -1284,11 +1399,14 @@
             }),
           });
           state.openPanelByJob[code] = "";
-          await loadWorkshopData();
           showToast("Structured diagnosis report saved and shared with customer.");
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          if (subBtn) subBtn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1353,8 +1471,12 @@
             charge: Number(l.charge || 0),
           }));
 
+        btn.disabled = true;
+        const origTxt = btn.textContent;
+        btn.textContent = "Sending quotation...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/quotations`, {
+          const res = await api(`/api/workshop/bookings/${code}/quotations`, {
             method: "POST",
             body: JSON.stringify({
               part_items: partItems,
@@ -1366,12 +1488,15 @@
           });
           state.openPanelByJob[code] = "";
           delete state.quoteDrafts[code];
-          await loadWorkshopData();
           showToast("Itemized quotation sent to customer & synced with Admin!");
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          btn.disabled = false;
+          btn.textContent = origTxt;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1381,8 +1506,11 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         const code = form.dataset.code;
+        const subBtn = form.querySelector("button[type='submit']");
+        if (subBtn) subBtn.disabled = true;
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${code}/second-visit`, {
+          const res = await api(`/api/workshop/bookings/${code}/second-visit`, {
             method: "POST",
             body: JSON.stringify({
               reason_category: form.elements.reason_category.value,
@@ -1394,12 +1522,14 @@
             }),
           });
           state.openPanelByJob[code] = "";
-          await loadWorkshopData();
           showToast("Second-visit request sent for customer approval.");
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showToast(err.message);
+          if (subBtn) subBtn.disabled = false;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1439,8 +1569,9 @@
         }
 
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Verifying OTP..."; }
+        state.isMutating = true;
         try {
-          await api(`/api/bookings/${code}/submit-completion`, {
+          const res = await api(`/api/bookings/${code}/submit-completion`, {
             method: "POST",
             body: JSON.stringify({
               otp: otpVal,
@@ -1449,13 +1580,14 @@
             }),
           });
           state.openPanelByJob[code] = "";
-          await loadWorkshopData();
           showToast(`OTP verified! ${code} is now marked Repair Completed + Payment Pending.`);
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderMain(); }
         } catch (err) {
           showFormErr(err.message);
           if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Verify OTP & mark repair completed"; }
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1463,17 +1595,21 @@
     // Confirm Payment Received (Immediate PAID + COMPLETED)
     main.querySelectorAll(".ws-record-cash-btn").forEach((btn) => {
       btn.onclick = async () => {
+        const origTxt = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Confirming payment...";
+        state.isMutating = true;
         try {
-          await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-payment`, { method: "POST", body: JSON.stringify({ old_parts_returned: true }) });
-          await loadWorkshopData();
+          const res = await api(`/api/workshop/bookings/${btn.dataset.code}/confirm-payment`, { method: "POST", body: JSON.stringify({ old_parts_returned: true }) });
           showToast("Payment confirmed! Order PAID & Disbursed across all 3 portals.");
-          renderSidebar();
-          renderMain();
+          if (res.booking) applyBookingPatch(res.booking);
+          refreshWorkshopFeed().then(() => { renderSidebar(); renderMain(); }).catch(() => {});
         } catch (err) {
           showToast(err.message);
           btn.disabled = false;
+          btn.textContent = origTxt;
+        } finally {
+          state.isMutating = false;
         }
       };
     });
@@ -1643,12 +1779,14 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         const reply = form.querySelector("input[name='reply']").value.trim();
+        const code = form.dataset.code;
         try {
-          await api(`/api/workshop/reviews/${form.dataset.code}/reply`, {
+          await api(`/api/workshop/reviews/${code}/reply`, {
             method: "POST",
             body: JSON.stringify({ reply }),
           });
-          await loadWorkshopData();
+          const rvItem = (state.reviews || []).find((x) => x.booking_code === code);
+          if (rvItem) rvItem.workshop_reply = reply;
           showToast("Review reply saved!");
           renderWsReviews(main);
         } catch (err) {
@@ -1774,19 +1912,22 @@
         supports_in_workshop: !!e.target.querySelector("input[name='supports_in_workshop']").checked,
         capabilities: caps,
       };
-      const logoF = document.getElementById("wsLogoFile")?.files?.[0];
-      const coverF = document.getElementById("wsCoverFile")?.files?.[0];
-      const licF = document.getElementById("wsLicenseFile")?.files?.[0];
-      if (logoF) payload.logo_data = await readFileAsDataUrl(logoF);
-      if (coverF) payload.cover_data = await readFileAsDataUrl(coverF);
-      if (licF) payload.license_photo_data = await readFileAsDataUrl(licF);
+      const subBtn = e.target.querySelector("button[type='submit']");
+      if (subBtn) subBtn.disabled = true;
       try {
-        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify(payload) });
-        await loadWorkshopData();
+        const logoF = document.getElementById("wsLogoFile")?.files?.[0];
+        const coverF = document.getElementById("wsCoverFile")?.files?.[0];
+        const licF = document.getElementById("wsLicenseFile")?.files?.[0];
+        if (logoF) payload.logo_data = await readFileAsDataUrl(logoF);
+        if (coverF) payload.cover_data = await readFileAsDataUrl(coverF);
+        if (licF) payload.license_photo_data = await readFileAsDataUrl(licF);
+        const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify(payload) });
         showToast("Workshop profile updated!");
-        renderWsProfile(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderWsProfile(main); }
       } catch (err) {
         showToast(err.message);
+        if (subBtn) subBtn.disabled = false;
       }
     };
 
@@ -1795,10 +1936,10 @@
       if (!f) return;
       try {
         const b64 = await readFileAsDataUrl(f);
-        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ add_gallery_data: b64 }) });
-        await loadWorkshopData();
+        const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ add_gallery_data: b64 }) });
         showToast("Gallery photo added!");
-        renderWsProfile(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderWsProfile(main); }
       } catch (err) {
         showToast(err.message);
       }
@@ -1807,9 +1948,9 @@
     main.querySelectorAll(".ws-del-gal-btn").forEach((btn) => {
       btn.onclick = async () => {
         try {
-          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ remove_gallery_path: btn.dataset.path }) });
-          await loadWorkshopData();
-          renderWsProfile(main);
+          const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ remove_gallery_path: btn.dataset.path }) });
+          if (res.shop) applyShopPatch(res.shop);
+          else { await refreshWorkshopFeed(); renderWsProfile(main); }
         } catch (err) {
           showToast(err.message);
         }
@@ -1821,10 +1962,10 @@
       const fd = new FormData(e.target);
       const updated = [...(state.shop.mechanics || []), { name: fd.get("m_name").trim(), specialty: fd.get("m_spec").trim() || "General", active: true }];
       try {
-        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
-        await loadWorkshopData();
+        const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
         showToast("Internal mechanic added.");
-        renderWsProfile(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderSidebar(); renderWsProfile(main); }
       } catch (err) {
         showToast(err.message);
       }
@@ -1835,9 +1976,9 @@
         const idx = Number(btn.dataset.idx);
         const updated = (state.shop.mechanics || []).filter((_, i) => i !== idx);
         try {
-          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
-          await loadWorkshopData();
-          renderWsProfile(main);
+          const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
+          if (res.shop) applyShopPatch(res.shop);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderWsProfile(main); }
         } catch (err) {
           showToast(err.message);
         }
@@ -1908,10 +2049,10 @@
         if (inp.value !== "") problem_prices[inp.dataset.pid] = Number(inp.value);
       });
       try {
-        await api("/api/workshop/problem-prices", { method: "POST", body: JSON.stringify({ problem_prices }) });
-        await loadWorkshopData();
+        const res = await api("/api/workshop/problem-prices", { method: "POST", body: JSON.stringify({ problem_prices }) });
         showToast("Custom per-problem pricing saved!");
-        renderWsServices(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderWsServices(main); }
       } catch (err) {
         showToast(err.message);
       }
@@ -1924,7 +2065,7 @@
       const customPricing = { ...(sh.custom_pricing || {}) };
       if (insp !== "" && insp !== null) customPricing.inspection_fee = Number(insp);
       try {
-        await api("/api/workshop/profile", {
+        const res = await api("/api/workshop/profile", {
           method: "PATCH",
           body: JSON.stringify({
             supports_car: !!e.target.querySelector("input[name='supports_car']").checked,
@@ -1937,9 +2078,9 @@
             custom_pricing: customPricing,
           }),
         });
-        await loadWorkshopData();
         showToast("Workshop services & pricing updated.");
-        renderWsServices(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderWsServices(main); }
       } catch (err) {
         showToast(err.message);
       }
@@ -1985,11 +2126,10 @@
       const fd = new FormData(e.target);
       const updated = [...mechs, { name: fd.get("m_name").trim(), specialty: fd.get("m_spec").trim() || "General Mechanic", phone: fd.get("m_phone").trim(), active: true }];
       try {
-        await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
-        await loadWorkshopData();
+        const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
         showToast("Mechanic added to workshop roster.");
-        renderSidebar();
-        renderWsMechanics(main);
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderSidebar(); renderWsMechanics(main); }
       } catch (err) {
         showToast(err.message);
       }
@@ -1999,11 +2139,10 @@
         const idx = Number(btn.dataset.idx);
         const updated = mechs.filter((_, i) => i !== idx);
         try {
-          await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
-          await loadWorkshopData();
+          const res = await api("/api/workshop/profile", { method: "PATCH", body: JSON.stringify({ mechanics: updated }) });
           showToast("Mechanic removed.");
-          renderSidebar();
-          renderWsMechanics(main);
+          if (res.shop) applyShopPatch(res.shop);
+          else { await refreshWorkshopFeed(); renderSidebar(); renderWsMechanics(main); }
         } catch (err) {
           showToast(err.message);
         }
@@ -2012,11 +2151,9 @@
   }
 
   // ── Data Loading & Safe Polling ──────────────────────────────────────────
-  async function loadWorkshopData() {
-    const [meRes, wsRes, catRes] = await Promise.all([api("/api/me"), api("/api/workshop/requests"), api("/api/catalog").catch(() => ({ services: [] }))]);
-    state.csrfToken = meRes.csrf_token || state.csrfToken;
+  function applyFeedPayload(wsRes) {
+    if (wsRes.csrf_token) state.csrfToken = wsRes.csrf_token;
     state.shop = wsRes.shop;
-    state.catalog = catRes.services || [];
     state.counts = wsRes.counts || state.counts;
     state.nearbyRequests = wsRes.nearby_requests || [];
     state.allAssignedJobs = wsRes.active_jobs || [];
@@ -2027,16 +2164,34 @@
     state.lastNewReqCount = Number(state.counts.new_requests || 0);
     state.lastDigest = JSON.stringify({
       online: state.shop?.is_online,
+      snooze: state.shop?.snooze_until,
       counts: state.counts,
+      nearby: state.nearbyRequests.map((r) => r.booking_code),
       jobs: state.allAssignedJobs.map((j) => [j.booking_code, j.status, j.repair_status, j.quote_status, j.payment_status, j.current_quote_version, j.approved_total]),
     });
+  }
+
+  async function refreshWorkshopFeed() {
+    const wsRes = await api("/api/workshop/requests");
+    applyFeedPayload(wsRes);
+    renderHeader();
+  }
+
+  async function loadWorkshopData() {
+    const reqs = [api("/api/workshop/requests")];
+    if (!state.catalog.length) {
+      reqs.push(api("/api/catalog").catch(() => ({ services: [] })));
+    }
+    const [wsRes, catRes] = await Promise.all(reqs);
+    if (catRes && catRes.services) state.catalog = catRes.services;
+    applyFeedPayload(wsRes);
     renderHeader();
   }
 
   async function pollWorkshop() {
+    if (document.hidden || state.isMutating) return;
     const focused = document.activeElement;
     if (focused && ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName)) return;
-    // Also pause re-render if a form drawer is actively open on Active Jobs
     if (state.activeTab === "active" && Object.values(state.openPanelByJob).some(Boolean)) return;
 
     try {
@@ -2046,7 +2201,6 @@
         playIncomingChime();
         showToast(`New incoming request! (${nextCount} waiting)`);
       }
-      state.lastNewReqCount = nextCount;
       const newDigest = JSON.stringify({
         online: wsRes.shop?.is_online,
         snooze: wsRes.shop?.snooze_until,
@@ -2055,18 +2209,12 @@
         jobs: (wsRes.active_jobs || []).map((j) => [j.booking_code, j.status, j.repair_status, j.quote_status, j.payment_status, j.current_quote_version, j.approved_total]),
       });
       if (newDigest !== state.lastDigest) {
-        state.shop = wsRes.shop;
-        state.counts = wsRes.counts || state.counts;
-        state.nearbyRequests = wsRes.nearby_requests || [];
-        state.allAssignedJobs = wsRes.active_jobs || [];
-        state.settlements = wsRes.settlements || [];
-        state.reviews = wsRes.reviews || state.reviews;
-        state.notifications = wsRes.notifications || state.notifications;
-        state.financialSummary = wsRes.financial_summary || state.financialSummary;
-        state.lastDigest = newDigest;
+        applyFeedPayload(wsRes);
         renderHeader();
         renderSidebar();
         renderMain();
+      } else {
+        state.lastNewReqCount = nextCount;
       }
     } catch (_) {}
   }
@@ -2075,9 +2223,9 @@
     const snoozeBtn = e.target.closest(".ws-snooze-btn");
     if (snoozeBtn) {
       try {
-        await api("/api/workshop/snooze", { method: "POST", body: JSON.stringify({ minutes: Number(snoozeBtn.dataset.mins || 0) }) });
-        await loadWorkshopData();
-        renderMain();
+        const res = await api("/api/workshop/snooze", { method: "POST", body: JSON.stringify({ minutes: Number(snoozeBtn.dataset.mins || 0) }) });
+        if (res.shop) applyShopPatch(res.shop);
+        else { await refreshWorkshopFeed(); renderMain(); }
       } catch (err) { showToast(err.message); }
     }
     const presetBtn = e.target.closest(".ws-quote-preset");
@@ -2094,10 +2242,10 @@
     const bayBtn = e.target.closest(".ws-transfer-bay-btn");
     if (bayBtn) {
       try {
-        await api(`/api/workshop/bookings/${bayBtn.dataset.code}/transfer-to-bay`, { method: "POST", body: JSON.stringify({ reason: "Heavy garage bay / hydraulic lift required" }) });
-        await loadWorkshopData();
+        const res = await api(`/api/workshop/bookings/${bayBtn.dataset.code}/transfer-to-bay`, { method: "POST", body: JSON.stringify({ reason: "Heavy garage bay / hydraulic lift required" }) });
         showToast("Transferred to Workshop Bay.");
-        renderMain();
+        if (res.booking) applyBookingPatch(res.booking);
+        else { await refreshWorkshopFeed(); renderMain(); }
       } catch (err) { showToast(err.message); }
     }
     const repBtn = e.target.closest(".ws-report-cust-btn");
@@ -2119,9 +2267,15 @@
       const msg = e.target.elements.msg.value.trim();
       if (!msg) return;
       try {
-        await api(`/api/bookings/${code}/messages`, { method: "POST", body: JSON.stringify({ message: msg }) });
-        await loadWorkshopData();
-        renderMain();
+        const res = await api(`/api/bookings/${code}/messages`, { method: "POST", body: JSON.stringify({ message: msg }) });
+        const job = (state.allAssignedJobs || []).find((x) => x.booking_code === code);
+        if (job && res.message) {
+          job.messages = [...(job.messages || []), res.message];
+          renderMain();
+        } else {
+          await refreshWorkshopFeed();
+          renderMain();
+        }
       } catch (err) { showToast(err.message); }
     }
     if (e.target && e.target.id === "wsPasswordForm") {
@@ -2149,18 +2303,23 @@
       if (!state.shop) return;
       try {
         const nextOnline = !state.shop.is_online;
-        await api("/api/workshop/status", { method: "PATCH", body: JSON.stringify({ is_online: nextOnline, is_available: nextOnline }) });
-        await loadWorkshopData();
+        const res = await api("/api/workshop/status", { method: "PATCH", body: JSON.stringify({ is_online: nextOnline, is_available: nextOnline }) });
         showToast(nextOnline ? "Workshop is now ONLINE (25 km feed active)." : "Workshop set to OFFLINE.");
-        renderSidebar();
-        renderMain();
+        if (res.shop) {
+          applyShopPatch(res.shop);
+          if (nextOnline) refreshWorkshopFeed().then(() => { renderSidebar(); renderMain(); }).catch(() => {});
+        } else {
+          await refreshWorkshopFeed();
+          renderSidebar();
+          renderMain();
+        }
       } catch (err) {
         showToast(err.message);
       }
     });
 
     document.getElementById("wsRefreshBtn")?.addEventListener("click", async () => {
-      await loadWorkshopData();
+      await refreshWorkshopFeed();
       renderSidebar();
       renderMain();
       showToast("Refreshed.");
@@ -2177,7 +2336,7 @@
       await loadWorkshopData();
       renderSidebar();
       renderMain();
-      setInterval(pollWorkshop, 5000);
+      setInterval(pollWorkshop, 8000);
     } catch (err) {
       document.getElementById("wsMain").innerHTML = `<div class="alert alert-red">${esc(err.message)}</div>`;
     }

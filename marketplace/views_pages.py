@@ -19,7 +19,7 @@ def _can_view_upload(filename, sess, tracking_secret):
     rel = f"/uploads/{filename}"
     if filename.startswith("svc_"):
         return True
-    with get_conn() as conn:
+    with get_conn(readonly=True) as conn:
         if conn.execute("SELECT 1 FROM service_catalog WHERE image_path = ? LIMIT 1", (rel,)).fetchone():
             return True
         if filename.startswith(("ws_logo_", "ws_cover_", "ws_gal_")):
@@ -152,7 +152,6 @@ def serve_public_asset(request, **_kwargs):
     if ADMIN_PATH == "/admin":
         admin_map["/admin.html"] = "admin.html"
 
-    sess = get_session(request)
     target_name = None
     if clean_path in public_map:
         target_name = public_map[clean_path]
@@ -160,9 +159,9 @@ def serve_public_asset(request, **_kwargs):
         ws_sess, err_resp = require_role(request, {"workshop"})
         if err_resp:
             return err_resp
-        sess = ws_sess
         target_name = workshop_map[clean_path]
     elif clean_path in admin_map:
+        sess = get_session(request)
         if not sess or sess["role"] != "admin":
             return json_response({"error": "Not found."}, HTTPStatus.NOT_FOUND)
         target_name = admin_map[clean_path]

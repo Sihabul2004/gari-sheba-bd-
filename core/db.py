@@ -571,23 +571,34 @@ def _release_pg_raw_conn(raw, broken=False):
 
 
 @contextlib.contextmanager
-def get_conn():
+def get_conn(readonly=False):
     if USE_POSTGRES:
         raw = _acquire_pg_raw_conn()
+        if readonly:
+            try:
+                raw.autocommit = True
+            except Exception:
+                pass
         conn = _PgConnWrapper(raw)
         broken = False
         try:
             yield conn
-            conn.commit()
+            if not readonly:
+                conn.commit()
         except Exception as exc:
             broken = isinstance(exc, (psycopg.OperationalError, psycopg.InterfaceError)) or raw.closed
-            if not broken:
+            if not broken and not readonly:
                 try:
                     conn.rollback()
                 except Exception:
                     broken = True
             raise
         finally:
+            if readonly and not broken and not raw.closed:
+                try:
+                    raw.autocommit = False
+                except Exception:
+                    broken = True
             _release_pg_raw_conn(raw, broken=broken)
         return
 
@@ -597,9 +608,11 @@ def get_conn():
     conn.execute("PRAGMA busy_timeout = 10000")
     try:
         yield conn
-        conn.commit()
+        if not readonly:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if not readonly:
+            conn.rollback()
         raise
     finally:
         conn.close()
@@ -629,6 +642,18 @@ def get_setting(conn, key, default_val):
         return json.loads(row["value_json"])
     except Exception:
         return default_val
+
+
+def get_all_settings(conn, defaults_map=None):
+    """Fetch all rows from platform_settings in 1 query and merge with defaults."""
+    out = dict(defaults_map or {})
+    for row in conn.execute("SELECT key, value_json FROM platform_settings").fetchall():
+        k = row["key"]
+        try:
+            out[k] = json.loads(row["value_json"])
+        except Exception:
+            pass
+    return out
 
 
 def set_setting(conn, key, val):
@@ -1380,6 +1405,11 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read);
             CREATE INDEX IF NOT EXISTS idx_notif_shop ON notifications(shop_id, is_read);
             CREATE INDEX IF NOT EXISTS idx_bmsg_booking ON booking_messages(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_qitems_qv ON quotation_items(quotation_version_id);
+            CREATE INDEX IF NOT EXISTS idx_payments_booking ON payments(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_complaints_booking ON complaints(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_wclaims_booking ON warranty_claims(booking_id);
+            CREATE INDEX IF NOT EXISTS idx_bookings_created ON bookings(created_at);
             """
         )
 

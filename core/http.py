@@ -68,12 +68,11 @@ def get_session(request):
         if cached.get("expires_at", "") >= now_iso() and cached.get("role") in VALID_ROLES:
             return cached
         _cache_session_del(token=token)
-    with get_conn() as conn:
+    with get_conn(readonly=True) as conn:
         row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
         if not row:
             return None
         if row["expires_at"] < now_iso() or row["role"] not in VALID_ROLES:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
             _cache_session_del(token=token)
             return None
         sess_dict = dict(row)
