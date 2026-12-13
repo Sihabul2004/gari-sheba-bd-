@@ -2,7 +2,7 @@
 import hashlib
 import os
 from http import HTTPStatus
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponsePermanentRedirect
 from django.views.decorators.http import require_GET
 
 from core.db import UPLOADS_DIR, get_conn, load_media_file
@@ -119,6 +119,8 @@ def serve_upload(request, filename):
 @require_GET
 def serve_public_asset(request, **_kwargs):
     clean_path = request.path
+    if clean_path in ("/v3", "/v3.html"):
+        return HttpResponsePermanentRedirect("/")
     if clean_path in ("/technician", "/technician.html", "/technician.js") or clean_path.startswith("/api/"):
         return json_response({"error": "Not found."}, HTTPStatus.NOT_FOUND)
 
@@ -126,10 +128,6 @@ def serve_public_asset(request, **_kwargs):
         "": "index.html",
         "/": "index.html",
         "/index.html": "index.html",
-        "/v3": "v3.html",
-        "/v3.html": "v3.html",
-        "/v3.css": "v3.css",
-        "/v3-app.js": "v3-app.js",
         "/manifest.json": "manifest.json",
         "/sw.js": "sw.js",
         "/login": "login.html",

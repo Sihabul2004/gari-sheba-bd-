@@ -2,7 +2,7 @@
   "name": "MECH — Vehicle Repair & Workshop Marketplace",
   "short_name": "MECH BD",
   "description": "Find verified Dhaka car and motorcycle workshops for SOS roadside rescue, In-Home mechanic visits, and In-Workshop service.",
-  "start_url": "/v3",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#F8F7F4",
   "theme_color": "#232B32",

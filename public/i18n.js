@@ -400,7 +400,24 @@
     "Expand to All Dhaka Workshops": "সমগ্র ঢাকার ওয়ার্কশপ দেখুন",
     "Details & Reviews": "বিস্তারিত ও রিভিউ",
     "Choose Workshop": "ওয়ার্কশপ নির্বাচন করুন",
-    "Paid & Disbursed": "পরিশোধিত ও নিষ্পত্তিকৃত"
+    "Paid & Disbursed": "পরিশোধিত ও নিষ্পত্তিকৃত",
+    "Home": "হোম",
+    "Book Service": "সার্ভিস বুক করুন",
+    "Track Job": "কাজ ট্র্যাক করুন",
+    "History": "ইতিহাস",
+    "List Your Workshop": "আপনার ওয়ার্কশপ যুক্ত করুন",
+    "Workshop Portal": "ওয়ার্কশপ পোর্টাল",
+    "Workshop Marketplace BD": "ওয়ার্কশপ মার্কেটপ্লেস বাংলাদেশ",
+    "Book via WhatsApp": "হোয়াটসঅ্যাপে বুক করুন",
+    "How MECH Protects Customers": "মেক যেভাবে গ্রাহকদের সুরক্ষা দেয়",
+    "Genuine Customer Reviews": "প্রকৃত গ্রাহকদের মতামত",
+    "Featured Offers & Partner Promotions": "বিশেষ অফার ও পার্টনার প্রোমোশন",
+    "Switch Workshop": "ওয়ার্কশপ পরিবর্তন করুন",
+    "Cancel Booking": "বুকিং বাতিল করুন",
+    "Approve Second Visit": "দ্বিতীয় ভিজিট অনুমোদন করুন",
+    "Acknowledge Vehicle Condition": "গাড়ির অবস্থা নিশ্চিত করুন",
+    "Report Issue / Billing Dispute": "অভিযোগ / বিল সংক্রান্ত আপত্তি জানান",
+    "Submit Warranty Claim": "ওয়ারেন্টি দাবি জমা দিন"
   };
 
   const origTextMap = new WeakMap();
