@@ -1,0 +1,148 @@
+"""HTTP Request/Response, Session Cookie, CSRF, and Rate-Limiting helpers for Django views."""
+import hashlib
+import hmac
+import json
+import os
+import secrets
+from datetime import datetime, timedelta
+from http import HTTPStatus
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+
+from core.db import get_conn, now_iso
+from core.middleware import is_https_request
+from core.services import (
+    RATE_LIMITER,
+    VALID_ROLES,
+    _cache_session_del,
+    _cache_session_get,
+    _cache_session_set,
+)
+
+
+def client_ip(request):
+    fwd = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+    return fwd or request.META.get("REMOTE_ADDR") or "local"
+
+
+def check_rate_limit(request, bucket, max_requests, window_seconds):
+    allowed, retry_after = RATE_LIMITER.allow(bucket, client_ip(request), max_requests, window_seconds)
+    if not allowed:
+        resp = JsonResponse(
+            {"error": "Too many requests. Please slow down and try again shortly."},
+            status=HTTPStatus.TOO_MANY_REQUESTS,
+            json_dumps_params={"ensure_ascii": False},
+        )
+        resp["Retry-After"] = str(retry_after)
+        resp["Cache-Control"] = "no-store"
+        return resp
+    return None
+
+
+def json_response(payload, status=HTTPStatus.OK):
+    resp = JsonResponse(payload, status=int(status), json_dumps_params={"ensure_ascii": False})
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+def json_with_cookie(request, payload, token, csrf_token, status=HTTPStatus.OK):
+    resp = json_response(payload, status=status)
+    sec = is_https_request(request)
+    resp.set_cookie("gc_session", token, httponly=True, path="/", samesite="Strict", secure=sec)
+    resp.set_cookie("gc_csrf", csrf_token, httponly=False, path="/", samesite="Strict", secure=sec)
+    return resp
+
+
+def read_json_body(request):
+    raw = request.body
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        return None
+    return json.loads(raw.decode("utf-8"))
+
+
+def get_session(request):
+    token = (request.COOKIES.get("gc_session") or "").strip()
+    if not token:
+        return None
+    cached = _cache_session_get(token)
+    if cached is not None:
+        if cached.get("expires_at", "") >= now_iso() and cached.get("role") in VALID_ROLES:
+            return cached
+        _cache_session_del(token=token)
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM sessions WHERE token = ?", (token,)).fetchone()
+        if not row:
+            return None
+        if row["expires_at"] < now_iso() or row["role"] not in VALID_ROLES:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            _cache_session_del(token=token)
+            return None
+        sess_dict = dict(row)
+        _cache_session_set(token, sess_dict)
+        return sess_dict
+
+
+def create_session(role, user_id=None, shop_id=None, username="", conn=None):
+    token = secrets.token_hex(32)
+    csrf_token = secrets.token_hex(24)
+    exp = (datetime.now() + timedelta(days=7)).isoformat(timespec="seconds")
+    created_at = now_iso()
+    sql = """
+        INSERT INTO sessions (token, user_id, role, shop_id, technician_id, username, csrf_token, expires_at, created_at)
+        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)
+    """
+    params = (token, user_id, role, shop_id, username, csrf_token, exp, created_at)
+    if conn is not None:
+        conn.execute(sql, params)
+    else:
+        with get_conn() as c:
+            c.execute(sql, params)
+    _cache_session_set(
+        token,
+        {
+            "token": token,
+            "user_id": user_id,
+            "role": role,
+            "shop_id": shop_id,
+            "technician_id": None,
+            "username": username,
+            "csrf_token": csrf_token,
+            "expires_at": exp,
+            "created_at": created_at,
+        },
+    )
+    return token, csrf_token
+
+
+def clear_session(request):
+    token = (request.COOKIES.get("gc_session") or "").strip()
+    if token:
+        _cache_session_del(token=token)
+        with get_conn() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+def check_csrf_if_authenticated(request, sess):
+    if not sess:
+        return None
+    sent = (request.META.get("HTTP_X_CSRF_TOKEN") or "").strip()
+    if not sent or not hmac.compare_digest(sent, sess["csrf_token"]):
+        return json_response(
+            {"error": "Invalid or missing CSRF token. Refresh the page and retry."},
+            HTTPStatus.FORBIDDEN,
+        )
+    return None
+
+
+def require_role(request, allowed_roles, hide_as_not_found=False):
+    sess = get_session(request)
+    if sess and sess["role"] in allowed_roles:
+        return sess, None
+    if hide_as_not_found:
+        return None, json_response({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+    accept = request.META.get("HTTP_ACCEPT", "")
+    if "text/html" in accept and request.method == "GET":
+        return None, HttpResponseRedirect("/login")
+    return None, json_response(
+        {"error": "Authorisation required."},
+        HTTPStatus.UNAUTHORIZED if not sess else HTTPStatus.FORBIDDEN,
+    )

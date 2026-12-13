@@ -1,3 +1,6 @@
-# Core backend uses Python 3.10+ standard library (http.server, sqlite3, json)
+# Core Django framework & production WSGI server for Render + local dev
+Django>=5.1,<5.2
+gunicorn>=23.0.0
+whitenoise>=6.8.0
 # psycopg[binary] enables free persistent PostgreSQL (Neon / Supabase / Render) when DATABASE_URL is set.
 psycopg[binary]>=3.1.18
