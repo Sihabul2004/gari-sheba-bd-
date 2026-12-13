@@ -3,16 +3,16 @@
   "use strict";
 
   const WS_SECTIONS = [
-    { id: "dashboard", label: "Dashboard", icon: "grid" },
-    { id: "requests", label: "Booking requests", icon: "bell" },
-    { id: "active", label: "Active jobs", icon: "wrench" },
-    { id: "quotations", label: "Quotations", icon: "file-text" },
-    { id: "profile", label: "Workshop profile", icon: "building" },
-    { id: "services", label: "Services & pricing", icon: "sliders" },
-    { id: "mechanics", label: "Mechanics", icon: "users" },
-    { id: "earnings", label: "Earnings & payments", icon: "credit-card" },
-    { id: "reviews", label: "Reviews", icon: "star" },
-    { id: "history", label: "Work history", icon: "clock" },
+    { id: "dashboard", label: "Dashboard", icon: "grid", group: "Live Operations" },
+    { id: "requests", label: "Booking requests", icon: "bell", group: "Live Operations" },
+    { id: "active", label: "Active jobs", icon: "wrench", group: "Live Operations" },
+    { id: "quotations", label: "Quotations", icon: "file-text", group: "Live Operations" },
+    { id: "profile", label: "Workshop profile", icon: "building", group: "Garage Setup" },
+    { id: "services", label: "Services & pricing", icon: "sliders", group: "Garage Setup" },
+    { id: "mechanics", label: "Mechanics", icon: "users", group: "Garage Setup" },
+    { id: "earnings", label: "Earnings & payouts", icon: "credit-card", group: "Finance & Records" },
+    { id: "reviews", label: "Reviews", icon: "star", group: "Finance & Records" },
+    { id: "history", label: "Work history", icon: "clock", group: "Finance & Records" },
   ];
 
   const ALL_CAPS = [
@@ -249,15 +249,17 @@
       history: c.completed_jobs || "",
       mechanics: (state.shop?.mechanics || []).length || "",
     };
-    const ico = (name) => (window.MECH_UI ? window.MECH_UI.icon(name, 17) : "");
-    nav.innerHTML = WS_SECTIONS.map(
-      (s) => `
+    const ico = (name) => (window.MECH_UI ? window.MECH_UI.icon(name, 16) : "");
+    let lastGroup = "";
+    nav.innerHTML = WS_SECTIONS.map((s) => {
+      const grpHdr = s.group && s.group !== lastGroup ? `<div class="sidebar-group-label">${esc(s.group)}</div>` : "";
+      lastGroup = s.group || lastGroup;
+      return `${grpHdr}
       <button type="button" class="sidebar-link ${state.activeTab === s.id ? "active" : ""}" data-tab="${s.id}">
         <span class="sidebar-link-left bn-text">${ico(s.icon)}<span>${esc(s.label)}</span></span>
         ${badgeMap[s.id] ? `<span class="sidebar-count">${badgeMap[s.id]}</span>` : ""}
-      </button>
-    `
-    ).join("");
+      </button>`;
+    }).join("");
 
     document.querySelectorAll("#wsMobileBottomNav .mbn-item").forEach((mbtn) => {
       mbtn.classList.toggle("active", mbtn.dataset.wstab === state.activeTab);

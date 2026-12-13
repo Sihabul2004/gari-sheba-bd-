@@ -3,26 +3,26 @@
   "use strict";
 
   const ADMIN_SECTIONS = [
-    { id: "overview", label: "Overview", icon: "grid" },
-    { id: "customers", label: "Customers", icon: "users" },
-    { id: "workshops", label: "Workshops", icon: "building" },
-    { id: "verification", label: "Workshop verification", icon: "shield-check" },
-    { id: "bookings", label: "All bookings", icon: "clipboard" },
-    { id: "bookings_sos", label: "SOS bookings", icon: "zap" },
-    { id: "bookings_home", label: "Home services", icon: "home" },
-    { id: "bookings_shop", label: "In-workshop services", icon: "wrench" },
-    { id: "dispatch", label: "Live dispatch", icon: "compass" },
-    { id: "quotations", label: "Quotations & billing", icon: "file-text" },
-    { id: "payments", label: "Payments", icon: "credit-card" },
-    { id: "settlements", label: "Commissions & settlements", icon: "dollar" },
-    { id: "complaints", label: "Complaints & warranty", icon: "message-square" },
-    { id: "catalog", label: "Services & problems", icon: "layers" },
-    { id: "diagnosis_pricing", label: "Diagnosis pricing", icon: "sliders" },
-    { id: "memberships", label: "Memberships", icon: "award" },
-    { id: "vouchers", label: "Vouchers", icon: "tag" },
-    { id: "homepage", label: "Homepage content", icon: "star" },
-    { id: "reports", label: "Reports", icon: "bar-chart" },
-    { id: "settings", label: "System settings", icon: "settings" },
+    { id: "overview", label: "Overview", icon: "grid", group: "Operations" },
+    { id: "customers", label: "Customers", icon: "users", group: "Operations" },
+    { id: "workshops", label: "Workshops", icon: "building", group: "Operations" },
+    { id: "verification", label: "Verification queue", icon: "shield-check", group: "Operations" },
+    { id: "bookings", label: "All bookings", icon: "clipboard", group: "Bookings & Dispatch" },
+    { id: "bookings_sos", label: "SOS bookings", icon: "zap", group: "Bookings & Dispatch" },
+    { id: "bookings_home", label: "Home services", icon: "home", group: "Bookings & Dispatch" },
+    { id: "bookings_shop", label: "In-workshop bays", icon: "wrench", group: "Bookings & Dispatch" },
+    { id: "dispatch", label: "Live dispatch", icon: "compass", group: "Bookings & Dispatch" },
+    { id: "quotations", label: "Quotations & billing", icon: "file-text", group: "Finance & Trust" },
+    { id: "payments", label: "Payments", icon: "credit-card", group: "Finance & Trust" },
+    { id: "settlements", label: "Settlements", icon: "dollar", group: "Finance & Trust" },
+    { id: "complaints", label: "Disputes & warranty", icon: "message-square", group: "Finance & Trust" },
+    { id: "catalog", label: "Services & issues", icon: "layers", group: "Catalogue & System" },
+    { id: "diagnosis_pricing", label: "Diagnosis pricing", icon: "sliders", group: "Catalogue & System" },
+    { id: "memberships", label: "Memberships", icon: "award", group: "Catalogue & System" },
+    { id: "vouchers", label: "Vouchers", icon: "tag", group: "Catalogue & System" },
+    { id: "homepage", label: "Homepage & reviews", icon: "star", group: "Catalogue & System" },
+    { id: "reports", label: "Reports", icon: "bar-chart", group: "Catalogue & System" },
+    { id: "settings", label: "System settings", icon: "settings", group: "Catalogue & System" },
   ];
 
   const ZONE_LABELS = {
@@ -171,15 +171,16 @@
       memberships: pendMemCnt || "",
     };
     const ico = (name) => (window.MECH_UI ? window.MECH_UI.icon(name, 16) : "");
-
-    nav.innerHTML = ADMIN_SECTIONS.map(
-      (sec) => `
+    let lastGroup = "";
+    nav.innerHTML = ADMIN_SECTIONS.map((sec) => {
+      const grpHdr = sec.group && sec.group !== lastGroup ? `<div class="sidebar-group-label">${esc(sec.group)}</div>` : "";
+      lastGroup = sec.group || lastGroup;
+      return `${grpHdr}
       <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
         <span class="sidebar-link-left">${ico(sec.icon || "grid")}<span>${esc(sec.label)}</span></span>
         ${badges[sec.id] ? `<span class="sidebar-count">${badges[sec.id]}</span>` : ""}
-      </button>
-    `
-    ).join("");
+      </button>`;
+    }).join("");
 
     nav.querySelectorAll(".sidebar-link").forEach((btn) => {
       btn.onclick = () => {
@@ -503,15 +504,28 @@
       home: `In-Home service bookings (${filteredBookings.length})`,
       in_workshop: `In-Workshop service bookings (${filteredBookings.length})`,
     }[modeFilter] || `All bookings (${filteredBookings.length})`;
+    const searchQ = (state.bookingSearch || "").trim().toLowerCase();
+    const statusFilt = state.bookingStatusFilter || "ALL";
+    const visibleBookings = filteredBookings.filter((b) => {
+      if (statusFilt !== "ALL" && b.status !== statusFilt) return false;
+      if (!searchQ) return true;
+      return (
+        String(b.booking_code || "").toLowerCase().includes(searchQ) ||
+        String(b.customer_name || "").toLowerCase().includes(searchQ) ||
+        String(b.customer_phone || "").includes(searchQ) ||
+        String(b.vehicle_model || "").toLowerCase().includes(searchQ)
+      );
+    });
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
           <h1 class="portal-page-title">${modeHeading}</h1>
           <p class="portal-page-sub">Synchronized view of web &amp; WhatsApp bookings, repair status, quotation status, and payment status.</p>
         </div>
+        <button type="button" class="btn btn-whatsapp btn-sm" id="admToggleWaBtn">+ Log WhatsApp / Phone Booking</button>
       </div>
 
-      <form id="admWaIntakeForm" class="card" style="margin-bottom:20px;border-left:4px solid #15803d;">
+      <form id="admWaIntakeForm" class="card" style="display:${state.showWaIntake ? "block" : "none"};margin-bottom:20px;border-left:4px solid #15803d;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
             <span class="badge badge-whatsapp" style="margin-bottom:4px;">WHATSAPP / PHONE INTAKE</span>
@@ -555,6 +569,15 @@
         </div>
       </form>
 
+      <div class="card" style="padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <input id="admBookSearch" type="search" placeholder="Search booking code, customer, phone, vehicle..." value="${esc(state.bookingSearch || "")}" style="flex:1;min-width:220px;" />
+        <select id="admBookStatus" style="min-width:170px;">
+          <option value="ALL" ${statusFilt === "ALL" ? "selected" : ""}>All Statuses</option>
+          ${["SEARCHING_WORKSHOP", "ACCEPTED", "AWAITING_CUSTOMER_APPROVAL", "REPAIR_IN_PROGRESS", "REPAIR_COMPLETED", "COMPLETED", "DISPUTED", "CANCELLED"].map((st) => `<option value="${st}" ${statusFilt === st ? "selected" : ""}>${st}</option>`).join("")}
+        </select>
+        <span style="font-size:12.5px;color:var(--muted);">Showing ${visibleBookings.length} of ${filteredBookings.length}</span>
+      </div>
+
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -564,11 +587,11 @@
               <th>Vehicle &amp; Issues</th>
               <th>Workshop</th>
               <th>Statuses</th>
-              <th class="num-col">Approved / Quick Notify</th>
+              <th class="num-col">Approved / Notify</th>
             </tr>
           </thead>
           <tbody>
-            ${state.bookings.map((b) => {
+            ${visibleBookings.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">No bookings match this filter.</td></tr>` : visibleBookings.map((b) => {
               const waHref = buildWaHref(
                 b.customer_phone,
                 `Assalamu Alaikum ${b.customer_name}! MECH update for Booking ${b.booking_code}: Status is ${b.status} (${b.repair_status}). Approved total: ৳${b.approved_total || 0}.`
@@ -605,6 +628,28 @@
         </table>
       </div>
     `;
+
+    document.getElementById("admToggleWaBtn")?.addEventListener("click", () => {
+      state.showWaIntake = !state.showWaIntake;
+      const form = document.getElementById("admWaIntakeForm");
+      if (form) form.style.display = state.showWaIntake ? "block" : "none";
+    });
+
+    document.getElementById("admBookSearch")?.addEventListener("input", (e) => {
+      const pos = e.target.selectionStart || 0;
+      state.bookingSearch = e.target.value;
+      renderBookings(main, modeFilter);
+      const inp = document.getElementById("admBookSearch");
+      if (inp) {
+        inp.focus();
+        try { inp.setSelectionRange(pos, pos); } catch {}
+      }
+    });
+
+    document.getElementById("admBookStatus")?.addEventListener("change", (e) => {
+      state.bookingStatusFilter = e.target.value;
+      renderBookings(main, modeFilter);
+    });
 
     document.getElementById("admWaIntakeForm").onsubmit = async (e) => {
       e.preventDefault();

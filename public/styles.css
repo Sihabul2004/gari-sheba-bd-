@@ -70,7 +70,7 @@
 html {
   scroll-behavior: smooth;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   scrollbar-color: rgba(35, 43, 50, 0.24) transparent;
   scrollbar-width: thin;
 }
@@ -111,7 +111,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 h1, h2, h3, h4 {
@@ -1073,7 +1073,8 @@ textarea:focus {
 .portal-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  min-height: calc(100vh - 64px);
+  min-height: calc(100dvh - 69px);
+  align-items: start;
   max-width: 1600px;
   margin: 0 auto;
 }
@@ -1081,11 +1082,12 @@ textarea:focus {
 .portal-sidebar {
   background: var(--surface);
   border-right: 1px solid var(--border);
-  padding: 16px 12px 32px;
+  padding: 14px 12px 24px;
   position: sticky;
-  top: 64px;
-  height: calc(100vh - 64px);
+  top: 69px;
+  height: calc(100dvh - 69px);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sidebar-group-label {
@@ -1389,6 +1391,7 @@ textarea:focus {
 /* Responsive Data Tables */
 .table-wrap {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1398,12 +1401,11 @@ textarea:focus {
 table.data-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 640px;
 }
 
 .data-table th,
 .data-table td {
-  padding: 12px 14px;
+  padding: 10px 12px;
   text-align: left;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
@@ -1413,8 +1415,11 @@ table.data-table {
 .data-table th {
   background: var(--surface-muted);
   color: var(--ink-secondary);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .data-table tr:last-child td {
@@ -3543,63 +3548,84 @@ body.saas-portal {
 body.saas-portal .navbar {
   background: #fff;
   border-bottom: 1px solid #E5E7EB;
-  box-shadow: none;
+  box-shadow: 0 1px 3px rgba(24, 30, 36, 0.04);
 }
 
 body.saas-portal .portal-shell {
-  min-height: calc(100vh - 64px);
+  min-height: calc(100dvh - 69px);
+  max-width: 100%;
+  margin: 0;
+  align-items: start;
 }
 
 body.saas-portal .portal-sidebar {
   background: var(--mech-charcoal);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   color: #E2E8F0;
-  padding: 16px 12px;
+  padding: 12px 10px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
 body.saas-portal .sidebar-group-label {
   color: #94A3B8;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  padding: 12px 10px 6px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 16px 10px 6px;
+}
+
+body.saas-portal .sidebar-group-label:first-child {
+  padding-top: 4px;
 }
 
 body.saas-portal .sidebar-link {
+  min-height: 36px;
   color: #CBD5E1;
   border-radius: 8px;
-  padding: 9px 10px;
-  font-size: 13.5px;
+  padding: 6px 10px;
+  font-size: 13px;
   font-weight: 500;
   border-left: 3px solid transparent;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 body.saas-portal .sidebar-link:hover {
   background: var(--mech-charcoal-hover);
   color: #fff;
+  transform: none;
 }
 
 body.saas-portal .sidebar-link.active {
-  background: rgba(184, 66, 24, 0.18);
+  background: rgba(184, 66, 24, 0.22);
   color: #fff;
   border-left-color: var(--mech-copper);
   font-weight: 600;
+  box-shadow: none;
 }
 
 body.saas-portal .sidebar-link-left {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+body.saas-portal .sidebar-link-left > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.saas-portal .sidebar-count {
   background: rgba(255, 255, 255, 0.14);
   color: #fff;
   border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11.5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 body.saas-portal .sidebar-link.active .sidebar-count {
@@ -3609,8 +3635,10 @@ body.saas-portal .sidebar-link.active .sidebar-count {
 
 body.saas-portal .portal-main {
   background: var(--mech-alabaster);
-  padding: 24px 28px 40px;
+  padding: 24px 28px 48px;
+  width: 100%;
   max-width: 1440px;
+  min-width: 0;
 }
 
 .saas-kpi-grid {
@@ -3776,7 +3804,7 @@ body.saas-portal .portal-main {
   color: #232B32;
   min-height: 100vh;
   padding-bottom: 76px;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 @media (min-width: 768px) {
