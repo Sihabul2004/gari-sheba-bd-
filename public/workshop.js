@@ -218,7 +218,7 @@
 
   function renderHeader() {
     if (!state.shop) return;
-    document.getElementById("wsHeaderShopName").textContent = `${state.shop.shop_name} (${state.shop.zone.toUpperCase()})`;
+    document.getElementById("wsHeaderShopName").textContent = `${state.shop.shop_name} (${(state.shop.zone || "").toUpperCase()})`;
     const btn = document.getElementById("wsOnlineToggleBtn");
     const online = Boolean(state.shop.is_online);
     btn.className = online ? "btn btn-success btn-sm" : "btn btn-secondary btn-sm";
@@ -229,7 +229,9 @@
       modeBtn.onclick = () => {
         state.simpleMode = !state.simpleMode;
         localStorage.setItem("mech_ws_mode", state.simpleMode ? "simple" : "advanced");
+        if (state.simpleMode) state.activeTab = "dashboard";
         renderHeader();
+        renderSidebar();
         renderMain();
       };
     }
@@ -260,7 +262,6 @@
     document.querySelectorAll("#wsMobileBottomNav .mbn-item").forEach((mbtn) => {
       mbtn.classList.toggle("active", mbtn.dataset.wstab === state.activeTab);
       mbtn.onclick = () => {
-        state.simpleMode = false;
         state.activeTab = mbtn.dataset.wstab || "dashboard";
         renderHeader();
         renderSidebar();
@@ -348,7 +349,7 @@
               <!-- Button 2: Send Final Bill (1 Number Box!) -->
               <div class="ws-simple-step-box">
                 <div style="font-weight:700;font-size:14px;margin-bottom:8px;">${isBn ? "ধাপ ২: কাজের মোট বিল পাঠান (৳)" : "Step 2: Send Final Bill Amount (৳)"}</div>
-                <div style="display:grid;grid-template-columns:140px 1fr auto;gap:8px;align-items:center;">
+                <div class="ws-simple-row-bill">
                   <input type="number" min="50" class="ws-qbill-amt mono" data-code="${esc(b.booking_code)}" placeholder="৳ Total" value="${b.approved_total || ""}" />
                   <input type="text" class="ws-qbill-note" data-code="${esc(b.booking_code)}" placeholder="${isBn ? "সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Short work note (optional)"}" />
                   <button type="button" class="btn btn-primary btn-3d ws-qbill-btn" data-code="${esc(b.booking_code)}">${isBn ? "বিল পাঠান" : "Send Bill"}</button>
@@ -358,7 +359,7 @@
               <!-- Button 3: Finish & Confirm Paid in 1 Step (4-Digit OTP + Cash/bKash) -->
               <div class="ws-simple-step-box" style="background:var(--teal-soft);border-color:rgba(22,163,74,0.28);">
                 <div style="font-weight:700;font-size:14px;color:var(--teal);margin-bottom:8px;">${isBn ? "ধাপ ৩: গ্রাহকের ৪ সংখ্যার ওটিপি দিয়ে কাজ ও পেমেন্ট সম্পন্ন করুন" : "Step 3: Enter Customer's 4-Digit OTP to Finish & Confirm Paid"}</div>
-                <div style="display:grid;grid-template-columns:130px 150px 1fr;gap:8px;align-items:center;">
+                <div class="ws-simple-row-otp">
                   <input type="text" maxlength="4" class="ws-qfin-otp mono" data-code="${esc(b.booking_code)}" placeholder="4-Digit OTP" />
                   <select class="ws-qfin-pm" data-code="${esc(b.booking_code)}">
                     <option value="Cash">Cash</option>
@@ -448,7 +449,7 @@
   function renderMain() {
     const main = document.getElementById("wsMain");
     if (!main || !state.shop) return;
-    if (state.simpleMode) {
+    if (state.simpleMode && state.activeTab === "dashboard") {
       return renderSimpleMode(main);
     }
 
@@ -742,6 +743,7 @@
           });
           state.nearbyRequests = state.nearbyRequests.filter((x) => x.booking_code !== btn.dataset.code);
           showToast(`Rejected ${btn.dataset.code}. Customer has been notified.`);
+          renderSidebar();
           renderMain();
         } catch (err) {
           showToast(err.message);
@@ -2045,7 +2047,9 @@
       state.lastNewReqCount = nextCount;
       const newDigest = JSON.stringify({
         online: wsRes.shop?.is_online,
+        snooze: wsRes.shop?.snooze_until,
         counts: wsRes.counts,
+        nearby: (wsRes.nearby_requests || []).map((r) => r.booking_code),
         jobs: (wsRes.active_jobs || []).map((j) => [j.booking_code, j.status, j.repair_status, j.quote_status, j.payment_status, j.current_quote_version, j.approved_total]),
       });
       if (newDigest !== state.lastDigest) {
@@ -2054,6 +2058,9 @@
         state.nearbyRequests = wsRes.nearby_requests || [];
         state.allAssignedJobs = wsRes.active_jobs || [];
         state.settlements = wsRes.settlements || [];
+        state.reviews = wsRes.reviews || state.reviews;
+        state.notifications = wsRes.notifications || state.notifications;
+        state.financialSummary = wsRes.financial_summary || state.financialSummary;
         state.lastDigest = newDigest;
         renderHeader();
         renderSidebar();

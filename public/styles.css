@@ -4591,6 +4591,26 @@ body.saas-portal .portal-main {
   100% { background-position: -200% 0; }
 }
 
+/* Responsive Simple 3-Button Workshop Mode rows */
+.ws-simple-row-bill {
+  display: grid;
+  grid-template-columns: 140px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.ws-simple-row-otp {
+  display: grid;
+  grid-template-columns: 130px 150px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .ws-simple-row-bill,
+  .ws-simple-row-otp {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Print Invoice Hide Chrome */
 @media print {
   .ops-strip, .v3-navbar, .v3-bottom-nav, .v3-no-print, .v3-footer { display: none !important; }

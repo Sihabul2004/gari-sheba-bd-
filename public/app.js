@@ -403,9 +403,9 @@
             ${ads.map((ad) => `
               <article class="v3-ad-card" data-i18n-skip="1">
                 <div>
-                  ${ad.badge_text ? `<span class="v3-tag v3-tag-amber" style="margin-bottom:6px;">${esc(ad.badge_text)}</span>` : ""}
+                  ${ad.badge || ad.badge_text ? `<span class="v3-tag v3-tag-amber" style="margin-bottom:6px;">${esc(ad.badge || ad.badge_text)}</span>` : ""}
                   <strong style="display:block;font-size:15px;margin-bottom:4px;">${esc(ad.title)}</strong>
-                  <p style="margin:0;font-size:13px;color:#536B82;">${esc(ad.description || "")}</p>
+                  <p style="margin:0;font-size:13px;color:#536B82;">${esc(ad.subtitle || ad.description || "")}</p>
                 </div>
                 <button type="button" class="btn btn-secondary btn-xs" style="width:fit-content;" data-start-mode="home">${esc(ad.cta_text || "Book Service")}</button>
               </article>

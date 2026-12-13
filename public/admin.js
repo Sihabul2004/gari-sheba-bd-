@@ -1273,7 +1273,7 @@
             <div class="field">
               <label>Booking code</label>
               <select name="code" required>
-                ${filteredBookings.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No bookings found in this category.</td></tr>` : filteredBookings.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} (Approved: ${bdt(b.approved_total)})</option>`).join("")}
+                ${state.bookings.length === 0 ? `<option value="">No bookings available</option>` : state.bookings.map((b) => `<option value="${esc(b.booking_code)}">${esc(b.booking_code)} (Approved: ${bdt(b.approved_total)})</option>`).join("")}
               </select>
             </div>
             <div class="field"><label>Parts cost ৳</label><input type="number" name="parts_cost" min="0" value="0" required /></div>
@@ -1315,8 +1315,10 @@
     if (corrForm) {
       corrForm.onsubmit = async (e) => {
         e.preventDefault();
+        const code = corrForm.elements.code.value.trim();
+        if (!code) return showToast("No booking selected for billing correction.");
         try {
-          await api(`/api/admin/bookings/${corrForm.elements.code.value}/bill-correction`, {
+          await api(`/api/admin/bookings/${encodeURIComponent(code)}/bill-correction`, {
             method: "POST",
             body: JSON.stringify({
               parts_cost: Number(corrForm.elements.parts_cost.value || 0),
@@ -2001,22 +2003,31 @@
 
     main.querySelectorAll(".adm-del-ad").forEach((btn) => {
       btn.onclick = async () => {
-        await api(`/api/ads/${btn.dataset.id}`, { method: "DELETE" });
-        await loadAllAdminData();
-        renderMain();
+        try {
+          await api(`/api/ads/${btn.dataset.id}`, { method: "DELETE" });
+          await loadAllAdminData();
+          showToast("Announcement removed.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
       };
     });
 
     main.querySelectorAll(".adm-toggle-rev").forEach((btn) => {
       btn.onclick = async () => {
         const nextPub = btn.dataset.pub !== "1";
-        await api(`/api/admin/reviews/${btn.dataset.code}`, {
-          method: "PATCH",
-          body: JSON.stringify({ is_review_public: nextPub }),
-        });
-        await loadAllAdminData();
-        showToast("Review visibility updated.");
-        renderMain();
+        try {
+          await api(`/api/admin/reviews/${btn.dataset.code}`, {
+            method: "PATCH",
+            body: JSON.stringify({ is_review_public: nextPub }),
+          });
+          await loadAllAdminData();
+          showToast("Review visibility updated.");
+          renderMain();
+        } catch (err) {
+          showToast(err.message);
+        }
       };
     });
   }
@@ -2218,6 +2229,13 @@
   }
 
   async function init() {
+    document.getElementById("admBrandLink")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      state.activeTab = "overview";
+      closeSidebar();
+      renderSidebar();
+      renderMain();
+    });
     document.getElementById("admMenuBtn")?.addEventListener("click", () => {
       document.getElementById("admSidebar")?.classList.toggle("open");
       document.getElementById("admBackdrop")?.classList.toggle("open");
