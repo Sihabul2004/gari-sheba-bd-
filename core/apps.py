@@ -9,8 +9,8 @@ class CoreConfig(AppConfig):
     verbose_name = "MECH Core Domain & Database"
 
     def ready(self):
-        # Skip automatic DDL bootstrap during offline management commands
-        if len(sys.argv) >= 2 and sys.argv[1] in ("collectstatic", "makemigrations", "check"):
+        # Skip automatic DDL bootstrap during offline/migration management commands
+        if len(sys.argv) >= 2 and sys.argv[1] in ("collectstatic", "makemigrations", "migrate", "showmigrations", "inspectdb", "check"):
             return
         from core.db import DATA_DIR, init_db
         os.makedirs(DATA_DIR, exist_ok=True)

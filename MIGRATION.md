@@ -9,7 +9,9 @@
   5. Guest bookings leave `user_id=NULL`; `POST /api/bookings/claim` claims via `tracking_secret` + email OTP
   6. Shared password policy (`8-128`, no control chars) across register, login, reset (`public/login.js` aligned) & workshop password
   7. `enforce_production_database_config()` blocks silent SQLite fallback without PostgreSQL `DATABASE_URL`
-- Phase 1 (Models: `inspectdb` -> Django-managed + `--fake-initial` copy test): pending
+- Phase 1 (Models: `inspectdb` -> Django-managed + `--fake-initial` copy test): done (`python manage.py check` + 10/10 tests OK)
+  - Mapped all 33 SQLite/PostgreSQL tables to Django-managed models with 24 indexes (`core/models.py`, `core/migrations/0001_initial.py`)
+  - Verified zero migration drift, clean fresh `migrate`, and `migrate --fake-initial` on DB copy (`core/tests.py`)
 - Phase 2 (Auth: Django users, sessions, CSRF, custom `scrypt$` hasher): pending
 - Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): pending
 - Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending
