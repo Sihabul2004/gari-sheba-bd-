@@ -63,6 +63,29 @@ USE_POSTGRES = bool(
     and (DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://"))
     and psycopg is not None
 )
+
+
+def is_production_env(env=None):
+    src = env if env is not None else os.environ
+    return bool(
+        str(src.get("RENDER", "")).strip()
+        or str(src.get("RENDER_EXTERNAL_URL", "")).strip()
+        or str(src.get("DJANGO_ENV", "")).strip().lower() == "production"
+        or str(src.get("MECH_REQUIRE_POSTGRES", "")).strip() == "1"
+    )
+
+
+def enforce_production_database_config(env=None):
+    src = env if env is not None else os.environ
+    db_url = str(src.get("DATABASE_URL", "")).strip()
+    has_pg = bool(db_url and (db_url.startswith("postgres://") or db_url.startswith("postgresql://")) and psycopg is not None)
+    if is_production_env(src) and not has_pg:
+        raise RuntimeError(
+            "Production environment requires a valid PostgreSQL DATABASE_URL (refusing to fall back to SQLite)."
+        )
+
+
+enforce_production_database_config()
 DB_ENGINE = "postgresql" if USE_POSTGRES else "sqlite"
 DBIntegrityError = (
     (sqlite3.IntegrityError, psycopg.IntegrityError)
@@ -278,6 +301,16 @@ def verify_password(password, stored_hash):
     _, salt, expected_hex = parts
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32)
     return hmac.compare_digest(dk.hex(), expected_hex)
+
+
+def validate_password_policy(raw_password, label="Password"):
+    """Enforce identical password rules across register, login, and password reset."""
+    pw = str(raw_password or "").strip()
+    if len(pw) < 8 or len(pw) > 128:
+        return "", f"{label} must be between 8 and 128 characters."
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in pw):
+        return "", f"{label} contains invalid control characters."
+    return pw, ""
 
 
 def sanitize_text(val, max_len=300):
@@ -1155,6 +1188,7 @@ def init_db():
                 code_hash TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
                 used INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 0,
                 issued_by_admin_id INTEGER,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -1179,6 +1213,7 @@ def init_db():
                 code_hash TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
                 used INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
 
@@ -1250,7 +1285,14 @@ def init_db():
             ("membership_expires_at", "TEXT DEFAULT ''"),
             ("is_suspended", "INTEGER NOT NULL DEFAULT 0"),
             ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
+            ("phone_verified", "INTEGER NOT NULL DEFAULT 0"),
             ("saved_addresses_json", "TEXT DEFAULT '[]'"),
+        ])
+        ensure_columns(conn, "email_otp_codes", [
+            ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+        ])
+        ensure_columns(conn, "password_reset_codes", [
+            ("attempts", "INTEGER NOT NULL DEFAULT 0"),
         ])
         ensure_columns(conn, "vehicle_profiles", [
             ("odometer_km", "INTEGER DEFAULT 0"),

@@ -362,9 +362,9 @@
         resetMsg.style.display = "block";
         return;
       }
-      if (new_password.length < 6) {
+      if (new_password.length < 8 || new_password.length > 128) {
         resetMsg.className = "alert alert-red";
-        resetMsg.textContent = "New password must be at least 6 characters.";
+        resetMsg.textContent = "New password must be 8-128 characters.";
         resetMsg.style.display = "block";
         return;
       }

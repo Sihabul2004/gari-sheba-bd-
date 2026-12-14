@@ -1,6 +1,7 @@
 """HTTP Request/Response, Session Cookie, CSRF, and Rate-Limiting helpers for Django views."""
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -19,13 +20,44 @@ from core.services import (
 )
 
 
+def _valid_ip_str(raw):
+    try:
+        return str(ipaddress.ip_address(str(raw or "").strip()))
+    except ValueError:
+        return ""
+
+
 def client_ip(request):
-    fwd = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-    return fwd or request.META.get("REMOTE_ADDR") or "local"
+    """
+    Resolve client IP safely without trusting spoofed left-most X-Forwarded-For entries.
+    Only reads X-Forwarded-For (from the right, matching configured proxy hops) when behind a trusted proxy.
+    """
+    remote = _valid_ip_str(request.META.get("REMOTE_ADDR", "")) or (request.META.get("REMOTE_ADDR") or "").strip()
+    trust_proxy = bool(
+        os.environ.get("RENDER")
+        or os.environ.get("RENDER_EXTERNAL_URL")
+        or os.environ.get("TRUST_PROXY_HEADERS", "").strip() == "1"
+        or os.environ.get("TRUSTED_PROXY_COUNT", "").strip()
+    )
+    if trust_proxy:
+        try:
+            hops = max(1, int(os.environ.get("TRUSTED_PROXY_COUNT", "1") or "1"))
+        except ValueError:
+            hops = 1
+        xff = (request.META.get("HTTP_X_FORWARDED_FOR") or "").strip()
+        if xff:
+            parts = [p.strip() for p in xff.split(",") if p.strip()]
+            if parts:
+                idx = max(0, len(parts) - hops)
+                cand = _valid_ip_str(parts[idx])
+                if cand:
+                    return cand
+    return remote or "local"
 
 
-def check_rate_limit(request, bucket, max_requests, window_seconds):
-    allowed, retry_after = RATE_LIMITER.allow(bucket, client_ip(request), max_requests, window_seconds)
+def check_rate_limit(request, bucket, max_requests, window_seconds, key=None):
+    rl_key = str(key or "").strip().lower() or client_ip(request)
+    allowed, retry_after = RATE_LIMITER.allow(bucket, rl_key, max_requests, window_seconds)
     if not allowed:
         resp = JsonResponse(
             {"error": "Too many requests. Please slow down and try again shortly."},

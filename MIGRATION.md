@@ -1,0 +1,15 @@
+# MECH Django 5.1 Migration Tracker
+
+- Branch: `django-migration` (no production DB changes, deploys, or merges without approval)
+- Phase 0 (Security fixes + tests): done (`python manage.py check` + 7/7 tests OK in `marketplace/tests.py`)
+  1. Masked `/api/bookings/track` for non-owner signed-in customers (`core/services.py`, `marketplace/django_handler.py`)
+  2. Removed unverified-phone booking takeover (`phone_verified`, `PATCH /api/customer/profile`, `core/services.py`)
+  3. Trusted right-most XFF (`core/http.py`), per-account limits & 5-attempt OTP/reset caps (`core/db.py`, `core/services.py`)
+  4. OTP required for email change; Google rejects linking unverified local email (`409`)
+  5. Guest bookings leave `user_id=NULL`; `POST /api/bookings/claim` claims via `tracking_secret` + email OTP
+  6. Shared password policy (`8-128`, no control chars) across register, login, reset (`public/login.js` aligned) & workshop password
+  7. `enforce_production_database_config()` blocks silent SQLite fallback without PostgreSQL `DATABASE_URL`
+- Phase 1 (Models: `inspectdb` -> Django-managed + `--fake-initial` copy test): pending
+- Phase 2 (Auth: Django users, sessions, CSRF, custom `scrypt$` hasher): pending
+- Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): pending
+- Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending

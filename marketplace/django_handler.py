@@ -65,8 +65,10 @@ from core.db import (
     set_setting,
     validate_bd_phone,
     validate_otp_digits,
+    validate_password_policy,
     verify_password,
 )
+from core.http import client_ip as trusted_client_ip
 from core.middleware import is_https_request, is_origin_allowed
 from core.services import (
     ADMIN_PATH,
@@ -124,6 +126,7 @@ from core.services import (
     upsert_workshop_settlement,
     validate_email_addr,
     validate_person_name,
+    verify_and_consume_email_otp,
 )
 from core.vehicle_specs import lookup_best_vehicle_spec, search_vehicle_specs
 
@@ -217,8 +220,7 @@ class DjangoMechHandler:
         resp.set_cookie(name, val, **kwargs)
 
     def _client_ip(self):
-        fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        return fwd or (self.client_address[0] if self.client_address else "local")
+        return trusted_client_ip(self.request)
 
     def _is_https(self):
         return is_https_request(self.request)
@@ -233,8 +235,9 @@ class DjangoMechHandler:
             return False
         return True
 
-    def _check_rate_limit(self, bucket, max_requests, window_seconds):
-        allowed, retry_after = RATE_LIMITER.allow(bucket, self._client_ip(), max_requests, window_seconds)
+    def _check_rate_limit(self, bucket, max_requests, window_seconds, key=None):
+        rl_key = str(key or "").strip().lower() or self._client_ip()
+        allowed, retry_after = RATE_LIMITER.allow(bucket, rl_key, max_requests, window_seconds)
         if not allowed:
             resp = JsonResponse({"error": "Too many requests. Please slow down and try again shortly."}, status=int(HTTPStatus.TOO_MANY_REQUESTS))
             resp["Retry-After"] = str(retry_after)
@@ -1037,7 +1040,10 @@ class DjangoMechHandler:
 
                 if not row:
                     return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
-                return self.send_json({"booking": serialize_booking(conn, row, viewer_role=v_role, viewer_uid=v_uid, tracking_secret=t_sec)})
+                eff_role = v_role
+                if v_role == "workshop" and row["assigned_shop_id"] != sess.get("shop_id"):
+                    eff_role = "public"
+                return self.send_json({"booking": serialize_booking(conn, row, viewer_role=eff_role, viewer_uid=v_uid, tracking_secret=t_sec)})
 
         match_inv = re.match(r"^/api/bookings/([^/]+)/invoice$", path)
         if match_inv:
@@ -1719,12 +1725,11 @@ class DjangoMechHandler:
                 return self.send_json({"error": em_err}, HTTPStatus.BAD_REQUEST)
 
             raw_username = str(data.get("username", "")).strip().lower()
-            password = str(data.get("password", "")).strip()
+            password, pw_err = validate_password_policy(data.get("password", ""), "Password")
+            if pw_err:
+                return self.send_json({"error": pw_err}, HTTPStatus.BAD_REQUEST)
             def_zone = str(data.get("default_zone", "bashundhara")).strip().lower()
             def_addr = str(data.get("default_address", "")).strip()[:250]
-
-            if len(password) < 8 or len(password) > 128:
-                return self.send_json({"error": "Password must be between 8 and 128 characters."}, HTTPStatus.BAD_REQUEST)
 
             with get_conn() as conn:
                 if is_phone_blocked(conn, norm_phone):
@@ -1732,8 +1737,9 @@ class DjangoMechHandler:
                 if email and conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND email != ''", (email,)).fetchone():
                     return self.send_json({"error": "An account with this email / Gmail already exists. Please sign in."}, HTTPStatus.CONFLICT)
 
-                for ex_u in conn.execute("SELECT id, phone FROM users WHERE phone != '' AND role = 'customer'").fetchall():
-                    if normalize_phone(ex_u["phone"]) == norm_phone:
+                for ex_u in conn.execute("SELECT id, phone, username, email FROM users WHERE phone != '' AND role = 'customer'").fetchall():
+                    is_legacy_wa_guest = str(ex_u["username"] or "").startswith("wa_") and not (ex_u["email"] or "").strip()
+                    if not is_legacy_wa_guest and normalize_phone(ex_u["phone"]) == norm_phone:
                         return self.send_json({"error": "An account with this mobile number already exists. Please sign in."}, HTTPStatus.CONFLICT)
 
                 raw_otp = re.sub(r"\s+", "", str(data.get("otp_code", "")).strip())
@@ -1742,17 +1748,13 @@ class DjangoMechHandler:
                 if require_otp:
                     if not email:
                         return self.send_json({"error": "A valid email address is required to verify your registration OTP."}, HTTPStatus.BAD_REQUEST)
+                    if not self._check_rate_limit("otp_verify_acct", 10, 300, key=f"reg:{email}"):
+                        return
                     if not re.match(r"^\d{6}$", raw_otp):
                         return self.send_json({"error": "Please enter the 6-digit registration OTP sent to your email."}, HTTPStatus.BAD_REQUEST)
-                    now_str = now_iso()
-                    otp_rows = conn.execute(
-                        "SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose IN ('register', 'verify') AND used = 0 ORDER BY id DESC LIMIT 5",
-                        (email,),
-                    ).fetchall()
-                    matched_otp = next((r for r in otp_rows if r["expires_at"] >= now_str and verify_password(raw_otp, r["code_hash"])), None)
-                    if not matched_otp:
-                        return self.send_json({"error": "Invalid or expired 6-digit registration OTP. Please click Send OTP again."}, HTTPStatus.BAD_REQUEST)
-                    conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched_otp["id"],))
+                    ok_otp, otp_err = verify_and_consume_email_otp(conn, email, raw_otp, ("register", "verify"))
+                    if not ok_otp:
+                        return self.send_json({"error": otp_err or "Invalid or expired 6-digit registration OTP. Please click Send OTP again."}, HTTPStatus.BAD_REQUEST)
                     otp_verified = 1
 
                 if raw_username:
@@ -1767,8 +1769,8 @@ class DjangoMechHandler:
                 t = now_iso()
                 cur = conn.execute(
                     """
-                    INSERT INTO users (name, phone, email, email_verified, default_zone, default_address, username, password_hash, role, shop_id, membership_plan, membership_since, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'customer', NULL, 'free', ?, ?)
+                    INSERT INTO users (name, phone, email, email_verified, phone_verified, default_zone, default_address, username, password_hash, role, shop_id, membership_plan, membership_since, created_at)
+                    VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'customer', NULL, 'free', ?, ?)
                     """,
                     (
                         name,
@@ -1784,7 +1786,6 @@ class DjangoMechHandler:
                     ),
                 )
                 uid = cur.lastrowid
-                link_customer_bookings_by_phone(conn, uid, norm_phone)
                 user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
                 token, csrf = self._create_session("customer", user_id=uid, username=username, conn=conn)
             return self.send_json_with_cookie({"user": user, "role": "customer", "csrf_token": csrf, "redirect": "/"}, token, csrf, HTTPStatus.CREATED)
@@ -1792,22 +1793,28 @@ class DjangoMechHandler:
         # ── Unified Login (Customer / Workshop / Admin only) ─────────────────
         if path == "/api/login":
             identifier = str(data.get("username", "")).strip()
-            password = str(data.get("password", "")).strip()
-            ip_key = f"{self._client_ip()}:{identifier.lower()}"
+            ident_low = identifier.lower()
+            password, pw_err = validate_password_policy(data.get("password", ""), "Password")
+            if pw_err:
+                return self.send_json({"error": pw_err}, HTTPStatus.BAD_REQUEST)
+            if ident_low and not self._check_rate_limit("login_acct", 12, 300, key=f"acct:{ident_low}"):
+                return
+            ip_key = f"{self._client_ip()}:{ident_low}"
+            acct_key = f"acct:{ident_low}"
 
             with get_conn() as conn:
-                att = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (ip_key,)).fetchone()
-                if att and att["locked_until"] and att["locked_until"] > now_iso():
+                att_ip = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (ip_key,)).fetchone()
+                att_acct = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (acct_key,)).fetchone() if ident_low else None
+                cur_now = now_iso()
+                if (att_ip and att_ip["locked_until"] and att_ip["locked_until"] > cur_now) or (att_acct and att_acct["locked_until"] and att_acct["locked_until"] > cur_now):
                     return self.send_json({"error": "Too many failed login attempts. Try again in 5 minutes."}, HTTPStatus.TOO_MANY_REQUESTS)
 
                 if ADMIN_PASS and identifier == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
-                    if att:
-                        conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
+                    conn.execute("DELETE FROM login_attempts WHERE ip_key IN (?, ?)", (ip_key, acct_key))
                     token, csrf = self._create_session("admin", username=identifier, conn=conn)
                     return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": ADMIN_PATH}, token, csrf)
 
                 if identifier and password:
-                    ident_low = identifier.lower()
                     norm_ph, ph_err = validate_bd_phone(identifier)
                     u = conn.execute(
                         "SELECT * FROM users WHERE LOWER(username) = ? OR (email != '' AND LOWER(email) = ?) LIMIT 1",
@@ -1825,10 +1832,7 @@ class DjangoMechHandler:
                                     break
 
                     if u and not u["is_suspended"] and u["role"] in VALID_ROLES and verify_password(password, u["password_hash"]):
-                        if att:
-                            conn.execute("DELETE FROM login_attempts WHERE ip_key = ?", (ip_key,))
-                        if u["role"] == "customer":
-                            link_customer_bookings_by_phone(conn, u["id"], u["phone"])
+                        conn.execute("DELETE FROM login_attempts WHERE ip_key IN (?, ?)", (ip_key, acct_key))
                         redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
                         token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], username=u["username"], conn=conn)
                         return self.send_json_with_cookie(
@@ -1837,14 +1841,17 @@ class DjangoMechHandler:
                             csrf,
                         )
 
-                prev_cnt = att["attempts"] if att else 0
-                new_cnt = prev_cnt + 1
-                locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= 5 else ""
-                conn.execute(
-                    "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
-                    (ip_key, new_cnt, locked, now_iso(), new_cnt, locked, now_iso()),
-                )
+                for l_key, att_row, max_fail in ((ip_key, att_ip, 5), (acct_key, att_acct, 10)):
+                    if not l_key or l_key == "acct:":
+                        continue
+                    prev_cnt = att_row["attempts"] if att_row else 0
+                    new_cnt = prev_cnt + 1
+                    locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= max_fail else ""
+                    conn.execute(
+                        "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
+                        (l_key, new_cnt, locked, cur_now, new_cnt, locked, cur_now),
+                    )
 
             return self.send_json({"error": "Invalid email, mobile number, username, or password."}, HTTPStatus.UNAUTHORIZED)
 
@@ -1853,7 +1860,7 @@ class DjangoMechHandler:
             cred = str(data.get("credential", "")).strip()
             if not cred:
                 return self.send_json({"error": "Google credential token required."}, HTTPStatus.BAD_REQUEST)
-            with get_conn() as conn:
+            with get_conn(readonly=True) as conn:
                 g_cid = get_google_client_id(conn)
                 if not g_cid:
                     return self.send_json(
@@ -1882,14 +1889,26 @@ class DjangoMechHandler:
 
             with get_conn() as conn:
                 u = conn.execute(
-                    "SELECT * FROM users WHERE (google_sub != '' AND google_sub = ?) OR (email != '' AND LOWER(email) = ?) LIMIT 1",
-                    (g_sub, g_email),
+                    "SELECT * FROM users WHERE (google_sub != '' AND google_sub = ?) LIMIT 1",
+                    (g_sub,),
                 ).fetchone()
+                if not u and g_email:
+                    u_by_email = conn.execute(
+                        "SELECT * FROM users WHERE (email != '' AND LOWER(email) = ?) LIMIT 1",
+                        (g_email,),
+                    ).fetchone()
+                    if u_by_email:
+                        if not u_by_email["email_verified"]:
+                            return self.send_json(
+                                {"error": "An unverified account exists with this email. Verify your email via OTP before linking Google Sign-In."},
+                                HTTPStatus.CONFLICT,
+                            )
+                        u = u_by_email
                 if u:
                     if u["is_suspended"] or u["role"] not in VALID_ROLES:
                         return self.send_json({"error": "Account is suspended."}, HTTPStatus.FORBIDDEN)
                     conn.execute(
-                        "UPDATE users SET google_sub = ?, email = ?, avatar_url = COALESCE(NULLIF(?, ''), avatar_url) WHERE id = ?",
+                        "UPDATE users SET google_sub = ?, email = ?, email_verified = 1, avatar_url = COALESCE(NULLIF(?, ''), avatar_url) WHERE id = ?",
                         (g_sub, g_email, g_pic, u["id"]),
                     )
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (u["id"],)).fetchone()
@@ -1898,14 +1917,14 @@ class DjangoMechHandler:
                     t = now_iso()
                     cur = conn.execute(
                         """
-                        INSERT INTO users (name, phone, email, google_sub, avatar_url, default_zone, username, password_hash, role, membership_plan, membership_since, created_at)
-                        VALUES (?, '', ?, ?, ?, 'bashundhara', ?, ?, 'customer', 'free', ?, ?)
+                        INSERT INTO users (name, phone, email, email_verified, google_sub, avatar_url, default_zone, username, password_hash, role, membership_plan, membership_since, created_at)
+                        VALUES (?, '', ?, 1, ?, ?, 'bashundhara', ?, ?, 'customer', 'free', ?, ?)
                         """,
                         (g_name, g_email, g_sub, g_pic, uname, hash_password(secrets.token_hex(16)), t, t),
                     )
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
 
-                redirect = {"admin": "/admin", "workshop": "/workshop"}.get(u["role"], "/")
+                redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
                 token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], username=u["username"], conn=conn)
                 return self.send_json_with_cookie(
                     {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
@@ -1913,15 +1932,17 @@ class DjangoMechHandler:
                     csrf,
                 )
 
-        # ── Zero-Cost 6-Digit Email OTP (Registration, Verify Email, OR Password Reset) ──
+        # ── Zero-Cost 6-Digit Email OTP (Registration, Verify Email, Email Change, Claim, OR Password Reset) ──
         if path == "/api/auth/email-otp/send":
             if not self._check_rate_limit("email_otp_send", 8, 300):
                 return
             email_addr, em_err = validate_email_addr(data.get("email", ""))
             if em_err or not email_addr:
                 return self.send_json({"error": em_err or "Please enter a valid email address."}, HTTPStatus.BAD_REQUEST)
+            if not self._check_rate_limit("email_otp_send_acct", 5, 300, key=f"otp_send:{email_addr}"):
+                return
             purpose = str(data.get("purpose", "verify")).strip().lower()
-            if purpose not in ("verify", "reset", "register"):
+            if purpose not in ("verify", "reset", "register", "email_change", "claim"):
                 purpose = "verify"
             email_cfg = get_email_provider_status()["configured"]
             if not email_cfg and IS_EPHEMERAL_ENV:
@@ -1931,24 +1952,28 @@ class DjangoMechHandler:
                 u = conn.execute("SELECT id, name, email FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
                 if purpose == "register" and u:
                     return self.send_json({"error": "An account with this email already exists. Please sign in instead."}, HTTPStatus.CONFLICT)
+                if purpose == "email_change" and u and (not sess or u["id"] != sess.get("user_id")):
+                    return self.send_json({"error": "Email is already linked to another account."}, HTTPStatus.CONFLICT)
                 if purpose == "reset" and not u:
-                    # Do not reveal whether email exists
                     return self.send_json({"ok": True, "message": "If an account exists for this email, a 6-digit code has been sent."})
                 code_6 = f"{secrets.randbelow(900000) + 100000}"
                 t = now_iso()
                 exp = (dhaka_now() + timedelta(minutes=10)).isoformat(timespec="seconds")
                 conn.execute("UPDATE email_otp_codes SET used = 1 WHERE LOWER(email) = ? AND purpose = ? AND used = 0", (email_addr, purpose))
                 conn.execute(
-                    "INSERT INTO email_otp_codes (email, purpose, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                    "INSERT INTO email_otp_codes (email, purpose, code_hash, expires_at, used, attempts, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)",
                     (email_addr, purpose, hash_password(code_6), exp, t),
                 )
-                subj = "MECH Registration OTP" if purpose == "register" else ("MECH Password Reset Code" if purpose == "reset" else "MECH Email Verification Code")
+                subj = (
+                    "MECH Registration OTP" if purpose == "register"
+                    else ("MECH Password Reset Code" if purpose == "reset"
+                          else ("MECH Booking Claim Code" if purpose == "claim" else "MECH Email Verification Code"))
+                )
                 txt = f"Your MECH 6-digit code is: {code_6}\nValid for 10 minutes. Do not share this code with anyone."
                 html = f"<div style='font-family:Arial,sans-serif;padding:20px;'><h2 style='color:#181e24;margin:0 0 8px;'>{subj}</h2><p>Use this 6-digit code within 10 minutes:</p><div style='font-size:28px;font-weight:700;letter-spacing:6px;color:#b84a1e;padding:12px 16px;background:#fdf3ee;border-radius:8px;display:inline-block;'>{code_6}</div><p style='color:#64748b;font-size:12px;margin-top:14px;'>If you did not request this, you can safely ignore this email.</p></div>"
                 if email_cfg:
                     send_mech_email_async(email_addr, subj, txt, html)
                     return self.send_json({"ok": True, "message": "A 6-digit code has been sent to your email (valid for 10 minutes)."})
-                # Local / zero-cost preview mode when SMTP env vars are absent
                 return self.send_json({
                     "ok": True,
                     "message": f"Local preview mode (no SMTP configured): your 6-digit OTP is {code_6}.",
@@ -1963,16 +1988,12 @@ class DjangoMechHandler:
             otp_code = re.sub(r"\s+", "", str(data.get("otp_code", "")).strip())
             if em_err or not email_addr or not re.match(r"^\d{6}$", otp_code):
                 return self.send_json({"error": "Valid email and 6-digit OTP code are required."}, HTTPStatus.BAD_REQUEST)
+            if not self._check_rate_limit("email_otp_verify_acct", 10, 300, key=f"otp_ver:{email_addr}"):
+                return
             with get_conn() as conn:
-                t = now_iso()
-                rows = conn.execute(
-                    "SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose = 'verify' AND used = 0 ORDER BY id DESC LIMIT 5",
-                    (email_addr,),
-                ).fetchall()
-                matched = next((r for r in rows if r["expires_at"] >= t and verify_password(otp_code, r["code_hash"])), None)
-                if not matched:
-                    return self.send_json({"error": "Invalid or expired 6-digit email OTP."}, HTTPStatus.BAD_REQUEST)
-                conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched["id"],))
+                ok_otp, otp_err = verify_and_consume_email_otp(conn, email_addr, otp_code, ("verify",))
+                if not ok_otp:
+                    return self.send_json({"error": otp_err}, HTTPStatus.BAD_REQUEST)
                 conn.execute("UPDATE users SET email_verified = 1 WHERE LOWER(email) = ?", (email_addr,))
                 return self.send_json({"ok": True, "email_verified": True})
 
@@ -1983,11 +2004,15 @@ class DjangoMechHandler:
             phone_raw = str(data.get("phone", "")).strip()
             email_raw = str(data.get("email", "")).strip()
             reset_code = re.sub(r"\s+", "", str(data.get("reset_code", "")).strip())
-            new_password = str(data.get("new_password", ""))
+            new_password, pw_err = validate_password_policy(data.get("new_password", ""), "Password")
             if not re.match(r"^\d{6}$", reset_code):
                 return self.send_json({"error": "Enter the valid 6-digit reset code."}, HTTPStatus.BAD_REQUEST)
-            if len(new_password) < 6 or len(new_password) > 100:
-                return self.send_json({"error": "New password must be between 6 and 100 characters."}, HTTPStatus.BAD_REQUEST)
+            if pw_err:
+                return self.send_json({"error": pw_err}, HTTPStatus.BAD_REQUEST)
+
+            acct_rl_id = email_raw.lower() if (email_raw and "@" in email_raw) else normalize_phone(phone_raw)
+            if acct_rl_id and not self._check_rate_limit("auth_reset_acct", 8, 300, key=f"rst:{acct_rl_id}"):
+                return
 
             with get_conn() as conn:
                 t = now_iso()
@@ -1995,18 +2020,13 @@ class DjangoMechHandler:
                     email_addr, em_err = validate_email_addr(email_raw)
                     if em_err or not email_addr:
                         return self.send_json({"error": em_err or "Invalid email address."}, HTTPStatus.BAD_REQUEST)
-                    codes = conn.execute(
-                        "SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose = 'reset' AND used = 0 ORDER BY id DESC LIMIT 5",
-                        (email_addr,),
-                    ).fetchall()
-                    matched = next((row for row in codes if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"])), None)
-                    if not matched:
-                        return self.send_json({"error": "Invalid or expired 6-digit email code. Request a fresh code."}, HTTPStatus.BAD_REQUEST)
+                    ok_otp, otp_err = verify_and_consume_email_otp(conn, email_addr, reset_code, ("reset",))
+                    if not ok_otp:
+                        return self.send_json({"error": otp_err}, HTTPStatus.BAD_REQUEST)
                     u = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
                     if not u:
                         return self.send_json({"error": "Account not found."}, HTTPStatus.NOT_FOUND)
                     conn.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?", (hash_password(new_password), u["id"]))
-                    conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched["id"],))
                     conn.execute("DELETE FROM sessions WHERE user_id = ?", (u["id"],))
                     _cache_session_del(user_id=u["id"])
                     log_audit(conn, u["id"], "customer", email_addr, "PASSWORD_RESET_VIA_EMAIL_OTP", "user", u["id"], "Self-service email OTP password reset")
@@ -2021,10 +2041,21 @@ class DjangoMechHandler:
                 ).fetchall()
                 matched = None
                 for row in codes:
+                    att = int(row["attempts"] or 0) if "attempts" in row.keys() else 0
+                    if att >= 5:
+                        conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (row["id"],))
+                        continue
                     if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"]):
                         matched = row
                         break
                 if not matched:
+                    if codes:
+                        latest_r = codes[0]
+                        n_att = (int(latest_r["attempts"] or 0) if "attempts" in latest_r.keys() else 0) + 1
+                        burn_r = 1 if n_att >= 5 else 0
+                        conn.execute("UPDATE password_reset_codes SET attempts = ?, used = ? WHERE id = ?", (n_att, burn_r, latest_r["id"]))
+                        if burn_r:
+                            return self.send_json({"error": "Too many wrong reset attempts. Request a fresh code from MECH support."}, HTTPStatus.TOO_MANY_REQUESTS)
                     return self.send_json({"error": "Invalid or expired reset code. Request a fresh code from MECH support."}, HTTPStatus.BAD_REQUEST)
                 conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), matched["user_id"]))
                 conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (matched["id"],))
@@ -2032,6 +2063,44 @@ class DjangoMechHandler:
                 _cache_session_del(user_id=matched["user_id"])
                 log_audit(conn, matched["user_id"], "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", matched["user_id"], "Password reset via one-time code")
                 return self.send_json({"ok": True, "message": "Password updated successfully. You can now sign in with your new password."})
+
+        # ── Claim Guest Booking (Tracking Secret + 6-Digit Email OTP Required) ──
+        if path == "/api/bookings/claim":
+            s = self._require_role({"customer"})
+            if not s:
+                return
+            b_code = str(data.get("booking_code", "")).strip().upper()
+            t_sec = str(data.get("tracking_secret", "")).strip()
+            raw_otp = re.sub(r"\s+", "", str(data.get("otp_code", "")).strip())
+            if not b_code or not t_sec or not re.match(r"^\d{6}$", raw_otp):
+                return self.send_json({"error": "booking_code, tracking_secret, and 6-digit email otp_code are required."}, HTTPStatus.BAD_REQUEST)
+            if not self._check_rate_limit("claim_booking_acct", 10, 300, key=f"claim:{s['user_id']}"):
+                return
+            with get_conn() as conn:
+                u = conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone()
+                claim_email, em_err = validate_email_addr(data.get("email") or (u["email"] if u else ""))
+                if em_err or not claim_email:
+                    return self.send_json({"error": em_err or "A verified email address is required to claim a guest booking."}, HTTPStatus.BAD_REQUEST)
+                if u["email"] and u["email"].strip().lower() != claim_email:
+                    return self.send_json({"error": "Claim email must match your account email address."}, HTTPStatus.BAD_REQUEST)
+                ok_otp, otp_err = verify_and_consume_email_otp(conn, claim_email, raw_otp, ("claim", "verify"))
+                if not ok_otp:
+                    return self.send_json({"error": otp_err}, HTTPStatus.BAD_REQUEST)
+                b = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (b_code,)).fetchone()
+                if not b:
+                    return self.send_json({"error": "Booking not found."}, HTTPStatus.NOT_FOUND)
+                if not b["tracking_secret"] or not hmac.compare_digest(str(b["tracking_secret"]), t_sec):
+                    return self.send_json({"error": "Invalid tracking secret for this booking."}, HTTPStatus.FORBIDDEN)
+                if b["user_id"] is not None and b["user_id"] != s["user_id"]:
+                    return self.send_json({"error": "This booking is already claimed by another account."}, HTTPStatus.CONFLICT)
+                conn.execute("UPDATE bookings SET user_id = ?, updated_at = ? WHERE id = ?", (s["user_id"], now_iso(), b["id"]))
+                if not u["email"]:
+                    conn.execute("UPDATE users SET email = ?, email_verified = 1 WHERE id = ?", (claim_email, s["user_id"]))
+                elif not u["email_verified"]:
+                    conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (s["user_id"],))
+                log_audit(conn, s["user_id"], "customer", u["username"], "GUEST_BOOKING_CLAIMED", "booking", b_code, f"Claimed with tracking secret + OTP ({claim_email})")
+                b_fresh = conn.execute("SELECT * FROM bookings WHERE id = ?", (b["id"],)).fetchone()
+                return self.send_json({"booking": serialize_booking(conn, b_fresh, viewer_role="customer", viewer_uid=s["user_id"], tracking_secret=t_sec)})
 
         # ── 3-Tap Marketplace Quick Booking (Direct to Customer-Chosen Independent Workshop) ──
         if path == "/api/bookings/quick":
@@ -2093,7 +2162,7 @@ class DjangoMechHandler:
                 if sess and sess.get("role") == "customer" and sess.get("user_id"):
                     uid = sess["user_id"]
                 else:
-                    uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
+                    uid = None
 
                 if chosen_shop:
                     sh_clean = sanitize_shop(chosen_shop)
@@ -2224,11 +2293,12 @@ class DjangoMechHandler:
                         title=f"SOS Emergency Booking {booking_code}",
                         message=f"{customer_name} requested urgent SOS for {vehicle_model or vehicle_type.upper()} at {shop_label}.",
                     )
-                create_notification(
-                    conn, user_id=uid, role="customer", booking_code=booking_code, category="booking",
-                    title=f"Booking Request Sent ({booking_code})",
-                    message=f"Your request was sent to {shop_label}. Awaiting workshop confirmation.",
-                )
+                if uid:
+                    create_notification(
+                        conn, user_id=uid, role="customer", booking_code=booking_code, category="booking",
+                        title=f"Booking Request Sent ({booking_code})",
+                        message=f"Your request was sent to {shop_label}. Awaiting workshop confirmation.",
+                    )
                 if issue_snaps:
                     for sid_s, st_s, sbn_s, sp_s in issue_snaps:
                         conn.execute(
@@ -2312,7 +2382,7 @@ class DjangoMechHandler:
                 if sess and sess.get("role") == "customer" and sess.get("user_id"):
                     uid = sess["user_id"]
                 else:
-                    uid = find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone=zone, address_text=address_text)
+                    uid = None
 
                 diag_pricing = get_diagnosis_pricing(conn, vehicle_type, service_mode, zone)
                 visit_fee = diag_pricing["visit_fee"]
@@ -4744,10 +4814,12 @@ class DjangoMechHandler:
             s = self._require_role({"workshop"})
             if not s:
                 return
-            cur_pw = str(data.get("current_password", ""))
-            new_pw = str(data.get("new_password", ""))
-            if len(new_pw) < 8 or len(new_pw) > 128:
-                return self.send_json({"error": "New password must be 8-128 characters."}, HTTPStatus.BAD_REQUEST)
+            cur_pw = str(data.get("current_password", "")).strip()
+            new_pw_raw = data.get("new_password")
+            pw_err = validate_password_policy(new_pw_raw, "New password")
+            if pw_err:
+                return self.send_json({"error": pw_err}, HTTPStatus.BAD_REQUEST)
+            new_pw = str(new_pw_raw).strip()
             with get_conn() as conn:
                 u = conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone()
                 if not u or not verify_password(cur_pw, u["password_hash"]):
@@ -5324,8 +5396,31 @@ class DjangoMechHandler:
             saved_addrs = data.get("saved_addresses") if isinstance(data.get("saved_addresses"), list) else None
 
             with get_conn() as conn:
+                u_cur = conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone()
+                if not u_cur:
+                    return self.send_json({"error": "Account not found."}, HTTPStatus.NOT_FOUND)
                 if email and conn.execute("SELECT id FROM users WHERE LOWER(email) = ? AND id != ? AND email != ''", (email, s["user_id"])).fetchone():
                     return self.send_json({"error": "Email is already linked to another account."}, HTTPStatus.CONFLICT)
+
+                cur_email = (u_cur["email"] or "").strip().lower()
+                email_verified_val = int(u_cur["email_verified"] or 0)
+                if email != cur_email:
+                    if email:
+                        raw_em_otp = re.sub(r"\s+", "", str(data.get("otp_code") or data.get("email_otp_code") or "").strip())
+                        if not re.match(r"^\d{6}$", raw_em_otp):
+                            return self.send_json({"error": "A 6-digit email verification OTP is required to change your email address."}, HTTPStatus.BAD_REQUEST)
+                        ok_otp, otp_err = verify_and_consume_email_otp(conn, email, raw_em_otp, ("email_change", "verify"))
+                        if not ok_otp:
+                            return self.send_json({"error": otp_err}, HTTPStatus.BAD_REQUEST)
+                        email_verified_val = 1
+                    else:
+                        email_verified_val = 0
+
+                cur_phone = normalize_phone(u_cur["phone"] or "")
+                phone_verified_val = int(u_cur["phone_verified"] or 0) if "phone_verified" in u_cur.keys() else 0
+                if normalize_phone(norm_phone) != cur_phone:
+                    phone_verified_val = 0
+
                 if saved_addrs is not None:
                     clean_addrs = [
                         {
@@ -5337,15 +5432,14 @@ class DjangoMechHandler:
                         if isinstance(a, dict) and str(a.get("address", "")).strip()
                     ]
                     conn.execute(
-                        "UPDATE users SET name = ?, phone = ?, email = ?, default_zone = ?, default_address = ?, default_landmark = ?, saved_addresses_json = ? WHERE id = ?",
-                        (name, norm_phone, email, def_zone if def_zone in VALID_ZONES else "bashundhara", def_addr, def_land, json.dumps(clean_addrs), s["user_id"]),
+                        "UPDATE users SET name = ?, phone = ?, phone_verified = ?, email = ?, email_verified = ?, default_zone = ?, default_address = ?, default_landmark = ?, saved_addresses_json = ? WHERE id = ?",
+                        (name, norm_phone, phone_verified_val, email, email_verified_val, def_zone if def_zone in VALID_ZONES else "bashundhara", def_addr, def_land, json.dumps(clean_addrs), s["user_id"]),
                     )
                 else:
                     conn.execute(
-                        "UPDATE users SET name = ?, phone = ?, email = ?, default_zone = ?, default_address = ?, default_landmark = ? WHERE id = ?",
-                        (name, norm_phone, email, def_zone if def_zone in VALID_ZONES else "bashundhara", def_addr, def_land, s["user_id"]),
+                        "UPDATE users SET name = ?, phone = ?, phone_verified = ?, email = ?, email_verified = ?, default_zone = ?, default_address = ?, default_landmark = ? WHERE id = ?",
+                        (name, norm_phone, phone_verified_val, email, email_verified_val, def_zone if def_zone in VALID_ZONES else "bashundhara", def_addr, def_land, s["user_id"]),
                     )
-                link_customer_bookings_by_phone(conn, s["user_id"], norm_phone)
                 u = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone())
                 return self.send_json({"user": u})
 

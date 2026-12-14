@@ -839,32 +839,57 @@ def upsert_workshop_settlement(conn, booking_row, gross_amount):
     )
 
 
+def verify_and_consume_email_otp(conn, email_addr, raw_code, purposes, max_attempts=5):
+    """Verify a 6-digit email OTP with per-code failed attempt caps, burning the code on success or cap exceeded."""
+    clean_code = re.sub(r"\s+", "", str(raw_code or "").strip())
+    if not email_addr or not re.match(r"^\d{6}$", clean_code):
+        return False, "Valid email and 6-digit OTP code are required."
+    p_tuple = tuple(purposes) if isinstance(purposes, (list, tuple, set)) else (purposes,)
+    ph = _in_clause(p_tuple)
+    now_str = now_iso()
+    rows = conn.execute(
+        f"SELECT * FROM email_otp_codes WHERE LOWER(email) = ? AND purpose IN ({ph}) AND used = 0 ORDER BY id DESC LIMIT 5",
+        (str(email_addr).strip().lower(),) + p_tuple,
+    ).fetchall()
+    if not rows:
+        return False, "Invalid or expired 6-digit OTP code. Please request a fresh code."
+    matched = None
+    for r in rows:
+        att = int(r["attempts"] or 0) if "attempts" in r.keys() else 0
+        if att >= max_attempts:
+            conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (r["id"],))
+            continue
+        if r["expires_at"] >= now_str and verify_password(clean_code, r["code_hash"]):
+            matched = r
+            break
+    if matched:
+        conn.execute("UPDATE email_otp_codes SET used = 1 WHERE id = ?", (matched["id"],))
+        return True, ""
+    latest = rows[0]
+    cur_att = int(latest["attempts"] or 0) if "attempts" in latest.keys() else 0
+    next_att = cur_att + 1
+    burn = 1 if next_att >= max_attempts else 0
+    conn.execute("UPDATE email_otp_codes SET attempts = ?, used = ? WHERE id = ?", (next_att, burn, latest["id"]))
+    if burn:
+        return False, "Too many wrong OTP attempts. Please request a fresh 6-digit code."
+    return False, f"Invalid or expired 6-digit OTP code ({max_attempts - next_att} attempts remaining)."
+
+
 def link_customer_bookings_by_phone(conn, user_id, phone):
-    """Link any guest bookings with matching normalized phone to this customer user_id."""
-    norm = normalize_phone(phone)
-    if not user_id or not norm:
-        return
-    for r in conn.execute("SELECT id, customer_phone FROM bookings WHERE user_id IS NULL").fetchall():
-        if normalize_phone(r["customer_phone"]) == norm:
-            conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (user_id, r["id"]))
+    """Deprecated unverified phone auto-linking disabled: unverified phones must never grant booking ownership."""
+    return
 
 
 def is_booking_customer_owner(conn, booking_row, sess=None, tracking_secret="", viewer_role=None, viewer_uid=None):
-    """Verify if the requester is the legitimate customer owner of booking_row."""
+    """Verify if the requester is the legitimate customer owner of booking_row (strictly via user_id or tracking_secret)."""
     role = viewer_role if viewer_role is not None else (sess["role"] if sess else "public")
     uid = viewer_uid if viewer_uid is not None else (sess.get("user_id") if sess else None)
 
     if role == "workshop":
         return False
 
-    if role == "customer" and uid:
-        if booking_row["user_id"] == uid:
-            return True
-        u = conn.execute("SELECT phone FROM users WHERE id = ?", (uid,)).fetchone()
-        if u and normalize_phone(u["phone"]) and normalize_phone(u["phone"]) == normalize_phone(booking_row["customer_phone"]):
-            if not booking_row["user_id"]:
-                conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (uid, booking_row["id"]))
-            return True
+    if role == "customer" and uid and booking_row["user_id"] == uid:
+        return True
 
     if role in ("public", "customer") and tracking_secret:
         if booking_row["tracking_secret"] and hmac.compare_digest(str(booking_row["tracking_secret"]), str(tracking_secret)):
@@ -901,31 +926,19 @@ def serialize_bookings_batch(
     ph_b = _in_clause(booking_ids)
     b_tuple = tuple(booking_ids)
 
-    # Preload viewer phone once if customer role
-    viewer_norm_phone = ""
-    if viewer_role == "customer" and viewer_uid:
-        u_row = conn.execute("SELECT phone FROM users WHERE id = ?", (viewer_uid,)).fetchone()
-        if u_row:
-            viewer_norm_phone = normalize_phone(u_row["phone"])
-
-    # Determine ownership upfront and split public-masked vs full-visible booking IDs
+    # Determine ownership upfront and split masked non-owner vs full-visible booking IDs
     owner_flags = {}
     visible_ids = []
     for r in rows:
         bid = int(r["id"])
         is_owner = False
-        if viewer_role == "customer" and viewer_uid:
-            if r["user_id"] == viewer_uid:
-                is_owner = True
-            elif viewer_norm_phone and viewer_norm_phone == normalize_phone(r["customer_phone"]):
-                if not r["user_id"]:
-                    conn.execute("UPDATE bookings SET user_id = ? WHERE id = ?", (viewer_uid, bid))
-                is_owner = True
+        if viewer_role == "customer" and viewer_uid and r["user_id"] == viewer_uid:
+            is_owner = True
         if not is_owner and viewer_role in ("public", "customer") and tracking_secret:
             if r["tracking_secret"] and hmac.compare_digest(str(r["tracking_secret"]), str(tracking_secret)):
                 is_owner = True
         owner_flags[bid] = is_owner
-        if not (viewer_role == "public" and not is_owner):
+        if not (viewer_role in ("public", "customer") and not is_owner):
             visible_ids.append(bid)
 
     # Preload shops
@@ -1092,7 +1105,7 @@ def serialize_bookings_batch(
         if viewer_role != "admin" and not is_owner:
             data.pop("tracking_secret", None)
 
-        if viewer_role == "public" and not is_owner:
+        if viewer_role in ("public", "customer") and not is_owner:
             out.append({
                 "booking_code": data.get("booking_code"),
                 "status": data.get("status"),

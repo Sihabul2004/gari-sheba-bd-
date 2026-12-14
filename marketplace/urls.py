@@ -75,6 +75,7 @@ urlpatterns = [
     path("api/bookings/quick", booking_api_view),
     path("api/bookings/whatsapp", booking_api_view),
     path("api/bookings/track", booking_api_view),
+    path("api/bookings/claim", booking_api_view),
     path("api/bookings/share", booking_api_view),
     re_path(r"^api/bookings/.+$", booking_api_view),
 
