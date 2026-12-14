@@ -16,7 +16,12 @@ import urllib.parse
 import urllib.request
 from datetime import timedelta
 from http import HTTPStatus
+from django.contrib.auth import authenticate
 from django.http import HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
+from core.auth import invalidate_user_sessions
+from core.http import check_csrf_if_authenticated as _http_check_csrf
+from core.http import json_with_cookie
 
 from core.billing import (
     approve_pending_quotation,
@@ -252,18 +257,16 @@ class DjangoMechHandler:
 
     def _create_session(self, role, user_id=None, shop_id=None, username="", conn=None):
         from core.http import create_session
-        return create_session(role, user_id=user_id, shop_id=shop_id, username=username, conn=conn)
+        return create_session(role, user_id=user_id, shop_id=shop_id, username=username, conn=conn, request=self.request)
 
     def _clear_session(self):
         from core.http import clear_session
         clear_session(self.request)
 
     def _check_csrf_if_authenticated(self, sess):
-        if not sess:
-            return True
-        sent = self.headers.get("X-CSRF-Token", "").strip()
-        if not sent or not hmac.compare_digest(sent, sess["csrf_token"]):
-            self.send_json({"error": "Invalid or missing CSRF token. Refresh the page and retry."}, HTTPStatus.FORBIDDEN)
+        err_resp = _http_check_csrf(self.request, sess)
+        if err_resp is not None:
+            self._django_response = err_resp
             return False
         return True
 
@@ -304,12 +307,7 @@ class DjangoMechHandler:
         self._django_response = resp
 
     def send_json_with_cookie(self, payload, token, csrf_token, status=HTTPStatus.OK):
-        sec = self._is_https()
-        resp = JsonResponse(payload, status=int(status), json_dumps_params={"ensure_ascii": False})
-        resp["Cache-Control"] = "no-store"
-        resp.set_cookie("gc_session", token, httponly=True, path="/", samesite="Strict", secure=sec)
-        resp.set_cookie("gc_csrf", csrf_token, httponly=False, path="/", samesite="Strict", secure=sec)
-        self._django_response = resp
+        self._django_response = json_with_cookie(self.request, payload, token, csrf_token, status=status)
 
     def read_json_body(self):
         raw = self.request.body
@@ -896,6 +894,7 @@ class DjangoMechHandler:
                     return self.send_json({
                         "authenticated": False,
                         "role": None,
+                        "csrf_token": get_token(self.request),
                         "membership_plans": plans,
                         "membership_status": get_user_membership_summary(conn, None),
                         "google_client_id": g_cid,
@@ -1690,15 +1689,10 @@ class DjangoMechHandler:
 
         if path == "/api/logout":
             self._clear_session()
-            sec = "; Secure" if self._is_https() else ""
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Set-Cookie", f"gc_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0{sec}")
-            self.send_header("Set-Cookie", f"gc_csrf=; Path=/; SameSite=Strict; Max-Age=0{sec}")
-            body = json.dumps({"redirect": "/login"}).encode("utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            resp = JsonResponse({"redirect": "/login"}, status=int(HTTPStatus.OK), json_dumps_params={"ensure_ascii": False})
+            resp["Cache-Control"] = "no-store"
+            resp.delete_cookie("gc_csrf", path="/", samesite="Strict")
+            self._django_response = resp
             return
 
         if path not in ("/api/login", "/api/register", "/api/auth/google") and sess:
@@ -1787,7 +1781,7 @@ class DjangoMechHandler:
                 )
                 uid = cur.lastrowid
                 user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
-                token, csrf = self._create_session("customer", user_id=uid, username=username, conn=conn)
+            token, csrf = self._create_session("customer", user_id=uid, username=username)
             return self.send_json_with_cookie({"user": user, "role": "customer", "csrf_token": csrf, "redirect": "/"}, token, csrf, HTTPStatus.CREATED)
 
         # ── Unified Login (Customer / Workshop / Admin only) ─────────────────
@@ -1802,56 +1796,51 @@ class DjangoMechHandler:
             ip_key = f"{self._client_ip()}:{ident_low}"
             acct_key = f"acct:{ident_low}"
 
-            with get_conn() as conn:
+            with get_conn(readonly=True) as conn:
                 att_ip = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (ip_key,)).fetchone()
                 att_acct = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (acct_key,)).fetchone() if ident_low else None
                 cur_now = now_iso()
                 if (att_ip and att_ip["locked_until"] and att_ip["locked_until"] > cur_now) or (att_acct and att_acct["locked_until"] and att_acct["locked_until"] > cur_now):
                     return self.send_json({"error": "Too many failed login attempts. Try again in 5 minutes."}, HTTPStatus.TOO_MANY_REQUESTS)
 
-                if ADMIN_PASS and identifier == ADMIN_USER and hmac.compare_digest(password, ADMIN_PASS):
+            dj_auth_user = authenticate(self.request, username=identifier, password=password)
+            auth_payload = None
+            with get_conn() as conn:
+                if dj_auth_user is not None:
                     conn.execute("DELETE FROM login_attempts WHERE ip_key IN (?, ?)", (ip_key, acct_key))
-                    token, csrf = self._create_session("admin", username=identifier, conn=conn)
-                    return self.send_json_with_cookie({"role": "admin", "csrf_token": csrf, "redirect": ADMIN_PATH}, token, csrf)
-
-                if identifier and password:
-                    norm_ph, ph_err = validate_bd_phone(identifier)
-                    u = conn.execute(
-                        "SELECT * FROM users WHERE LOWER(username) = ? OR (email != '' AND LOWER(email) = ?) LIMIT 1",
-                        (ident_low, ident_low),
-                    ).fetchone()
-                    if not u and not ph_err and norm_ph:
-                        u = conn.execute(
-                            "SELECT * FROM users WHERE phone IN (?, ?, ?) LIMIT 1",
-                            (norm_ph, f"+88{norm_ph}", f"88{norm_ph}"),
-                        ).fetchone()
-                        if not u:
-                            for cand_u in conn.execute("SELECT * FROM users WHERE phone != '' ORDER BY id ASC").fetchall():
-                                if normalize_phone(cand_u["phone"]) == norm_ph:
-                                    u = cand_u
-                                    break
-
-                    if u and not u["is_suspended"] and u["role"] in VALID_ROLES and verify_password(password, u["password_hash"]):
-                        conn.execute("DELETE FROM login_attempts WHERE ip_key IN (?, ?)", (ip_key, acct_key))
-                        redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
-                        token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], username=u["username"], conn=conn)
-                        return self.send_json_with_cookie(
-                            {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
-                            token,
-                            csrf,
+                    m_role = getattr(dj_auth_user, "_mech_role", "customer")
+                    m_uid = getattr(dj_auth_user, "_mech_user_id", None)
+                    redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(m_role, "/")
+                    if m_uid is not None:
+                        u_fresh = conn.execute("SELECT * FROM users WHERE id = ?", (m_uid,)).fetchone()
+                        auth_payload = {"role": m_role, "user": sanitize_user(u_fresh), "redirect": redirect}
+                    else:
+                        auth_payload = {"role": "admin", "redirect": ADMIN_PATH}
+                else:
+                    att_ip = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (ip_key,)).fetchone()
+                    att_acct = conn.execute("SELECT * FROM login_attempts WHERE ip_key = ?", (acct_key,)).fetchone() if ident_low else None
+                    cur_now = now_iso()
+                    for l_key, att_row, max_fail in ((ip_key, att_ip, 5), (acct_key, att_acct, 10)):
+                        if not l_key or l_key == "acct:":
+                            continue
+                        prev_cnt = att_row["attempts"] if att_row else 0
+                        new_cnt = prev_cnt + 1
+                        locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= max_fail else ""
+                        conn.execute(
+                            "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
+                            "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
+                            (l_key, new_cnt, locked, cur_now, new_cnt, locked, cur_now),
                         )
 
-                for l_key, att_row, max_fail in ((ip_key, att_ip, 5), (acct_key, att_acct, 10)):
-                    if not l_key or l_key == "acct:":
-                        continue
-                    prev_cnt = att_row["attempts"] if att_row else 0
-                    new_cnt = prev_cnt + 1
-                    locked = (dhaka_now() + timedelta(minutes=5)).isoformat(timespec="seconds") if new_cnt >= max_fail else ""
-                    conn.execute(
-                        "INSERT INTO login_attempts (ip_key, attempts, locked_until, updated_at) VALUES (?, ?, ?, ?) "
-                        "ON CONFLICT(ip_key) DO UPDATE SET attempts = ?, locked_until = ?, updated_at = ?",
-                        (l_key, new_cnt, locked, cur_now, new_cnt, locked, cur_now),
-                    )
+            if dj_auth_user is not None and auth_payload is not None:
+                token, csrf = self._create_session(
+                    getattr(dj_auth_user, "_mech_role", "customer"),
+                    user_id=getattr(dj_auth_user, "_mech_user_id", None),
+                    shop_id=getattr(dj_auth_user, "_mech_shop_id", None),
+                    username=getattr(dj_auth_user, "_mech_username", identifier),
+                )
+                auth_payload["csrf_token"] = csrf
+                return self.send_json_with_cookie(auth_payload, token, csrf)
 
             return self.send_json({"error": "Invalid email, mobile number, username, or password."}, HTTPStatus.UNAUTHORIZED)
 
@@ -1924,13 +1913,18 @@ class DjangoMechHandler:
                     )
                     u = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
 
-                redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(u["role"], "/")
-                token, csrf = self._create_session(u["role"], user_id=u["id"], shop_id=u["shop_id"], username=u["username"], conn=conn)
-                return self.send_json_with_cookie(
-                    {"role": u["role"], "user": sanitize_user(u), "csrf_token": csrf, "redirect": redirect},
-                    token,
-                    csrf,
-                )
+                g_role = u["role"]
+                g_uid = u["id"]
+                g_shop_id = u["shop_id"]
+                g_uname = u["username"]
+                g_user_san = sanitize_user(u)
+            redirect = {"admin": ADMIN_PATH, "workshop": "/workshop"}.get(g_role, "/")
+            token, csrf = self._create_session(g_role, user_id=g_uid, shop_id=g_shop_id, username=g_uname)
+            return self.send_json_with_cookie(
+                {"role": g_role, "user": g_user_san, "csrf_token": csrf, "redirect": redirect},
+                token,
+                csrf,
+            )
 
         # ── Zero-Cost 6-Digit Email OTP (Registration, Verify Email, Email Change, Claim, OR Password Reset) ──
         if path == "/api/auth/email-otp/send":
@@ -2014,6 +2008,8 @@ class DjangoMechHandler:
             if acct_rl_id and not self._check_rate_limit("auth_reset_acct", 8, 300, key=f"rst:{acct_rl_id}"):
                 return
 
+            reset_uid = None
+            reset_msg = ""
             with get_conn() as conn:
                 t = now_iso()
                 if email_raw and "@" in email_raw:
@@ -2026,43 +2022,44 @@ class DjangoMechHandler:
                     u = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email_addr,)).fetchone()
                     if not u:
                         return self.send_json({"error": "Account not found."}, HTTPStatus.NOT_FOUND)
-                    conn.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?", (hash_password(new_password), u["id"]))
-                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (u["id"],))
-                    _cache_session_del(user_id=u["id"])
-                    log_audit(conn, u["id"], "customer", email_addr, "PASSWORD_RESET_VIA_EMAIL_OTP", "user", u["id"], "Self-service email OTP password reset")
-                    return self.send_json({"ok": True, "message": "Password updated successfully! You can now sign in with your new password."})
-
-                norm_phone, ph_err = validate_bd_phone(phone_raw)
-                if ph_err:
-                    return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
-                codes = conn.execute(
-                    "SELECT * FROM password_reset_codes WHERE phone = ? AND used = 0 ORDER BY id DESC LIMIT 5",
-                    (norm_phone,),
-                ).fetchall()
-                matched = None
-                for row in codes:
-                    att = int(row["attempts"] or 0) if "attempts" in row.keys() else 0
-                    if att >= 5:
-                        conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (row["id"],))
-                        continue
-                    if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"]):
-                        matched = row
-                        break
-                if not matched:
-                    if codes:
-                        latest_r = codes[0]
-                        n_att = (int(latest_r["attempts"] or 0) if "attempts" in latest_r.keys() else 0) + 1
-                        burn_r = 1 if n_att >= 5 else 0
-                        conn.execute("UPDATE password_reset_codes SET attempts = ?, used = ? WHERE id = ?", (n_att, burn_r, latest_r["id"]))
-                        if burn_r:
-                            return self.send_json({"error": "Too many wrong reset attempts. Request a fresh code from MECH support."}, HTTPStatus.TOO_MANY_REQUESTS)
-                    return self.send_json({"error": "Invalid or expired reset code. Request a fresh code from MECH support."}, HTTPStatus.BAD_REQUEST)
-                conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), matched["user_id"]))
-                conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (matched["id"],))
-                conn.execute("DELETE FROM sessions WHERE user_id = ?", (matched["user_id"],))
-                _cache_session_del(user_id=matched["user_id"])
-                log_audit(conn, matched["user_id"], "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", matched["user_id"], "Password reset via one-time code")
-                return self.send_json({"ok": True, "message": "Password updated successfully. You can now sign in with your new password."})
+                    reset_uid = u["id"]
+                    conn.execute("UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?", (hash_password(new_password), reset_uid))
+                    log_audit(conn, reset_uid, "customer", email_addr, "PASSWORD_RESET_VIA_EMAIL_OTP", "user", reset_uid, "Self-service email OTP password reset")
+                    reset_msg = "Password updated successfully! You can now sign in with your new password."
+                else:
+                    norm_phone, ph_err = validate_bd_phone(phone_raw)
+                    if ph_err:
+                        return self.send_json({"error": ph_err}, HTTPStatus.BAD_REQUEST)
+                    codes = conn.execute(
+                        "SELECT * FROM password_reset_codes WHERE phone = ? AND used = 0 ORDER BY id DESC LIMIT 5",
+                        (norm_phone,),
+                    ).fetchall()
+                    matched = None
+                    for row in codes:
+                        att = int(row["attempts"] or 0) if "attempts" in row.keys() else 0
+                        if att >= 5:
+                            conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (row["id"],))
+                            continue
+                        if row["expires_at"] >= t and verify_password(reset_code, row["code_hash"]):
+                            matched = row
+                            break
+                    if not matched:
+                        if codes:
+                            latest_r = codes[0]
+                            n_att = (int(latest_r["attempts"] or 0) if "attempts" in latest_r.keys() else 0) + 1
+                            burn_r = 1 if n_att >= 5 else 0
+                            conn.execute("UPDATE password_reset_codes SET attempts = ?, used = ? WHERE id = ?", (n_att, burn_r, latest_r["id"]))
+                            if burn_r:
+                                return self.send_json({"error": "Too many wrong reset attempts. Request a fresh code from MECH support."}, HTTPStatus.TOO_MANY_REQUESTS)
+                        return self.send_json({"error": "Invalid or expired reset code. Request a fresh code from MECH support."}, HTTPStatus.BAD_REQUEST)
+                    reset_uid = matched["user_id"]
+                    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), reset_uid))
+                    conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (matched["id"],))
+                    log_audit(conn, reset_uid, "customer", norm_phone, "PASSWORD_RESET_COMPLETED", "user", reset_uid, "Password reset via one-time code")
+                    reset_msg = "Password updated successfully. You can now sign in with your new password."
+            if reset_uid is not None:
+                invalidate_user_sessions(reset_uid)
+            return self.send_json({"ok": True, "message": reset_msg})
 
         # ── Claim Guest Booking (Tracking Secret + 6-Digit Email OTP Required) ──
         if path == "/api/bookings/claim":
@@ -4815,20 +4812,19 @@ class DjangoMechHandler:
             if not s:
                 return
             cur_pw = str(data.get("current_password", "")).strip()
-            new_pw_raw = data.get("new_password")
-            pw_err = validate_password_policy(new_pw_raw, "New password")
+            new_pw, pw_err = validate_password_policy(data.get("new_password"), "New password")
             if pw_err:
                 return self.send_json({"error": pw_err}, HTTPStatus.BAD_REQUEST)
-            new_pw = str(new_pw_raw).strip()
+            ws_uid = None
             with get_conn() as conn:
                 u = conn.execute("SELECT * FROM users WHERE id = ?", (s["user_id"],)).fetchone()
                 if not u or not verify_password(cur_pw, u["password_hash"]):
                     return self.send_json({"error": "Current password is incorrect."}, HTTPStatus.BAD_REQUEST)
-                conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_pw), u["id"]))
-                conn.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?", (u["id"], s.get("token", "")))
-                _cache_session_del(user_id=u["id"])
-                log_audit(conn, u["id"], "workshop", u["username"], "WORKSHOP_PASSWORD_CHANGED", "user", u["id"], "Self-service password update")
-                return self.send_json({"ok": True})
+                ws_uid = u["id"]
+                conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_pw), ws_uid))
+                log_audit(conn, ws_uid, "workshop", u["username"], "WORKSHOP_PASSWORD_CHANGED", "user", ws_uid, "Self-service password update")
+            invalidate_user_sessions(ws_uid, except_session_key=s.get("token", ""))
+            return self.send_json({"ok": True})
 
         if path == "/api/workshop/problem-prices":
             s = self._require_role({"workshop"})
@@ -5954,7 +5950,10 @@ class DjangoMechHandler:
                     exp = (dhaka_now() + timedelta(days=30)).isoformat(timespec="seconds") if mem_plan != "free" else ""
                     conn.execute("UPDATE users SET membership_plan = ?, membership_since = ?, membership_expires_at = ? WHERE id = ?", (mem_plan, now_iso(), exp, uid))
                 log_audit(conn, s.get("user_id"), "admin", s["username"], "USER_UPDATED", "user", uid, f"{u['username']} -> role={eff_role}")
-                return self.send_json({"user": sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())})
+                updated_user = sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
+            if is_susp or eff_role != u["role"]:
+                invalidate_user_sessions(uid)
+            return self.send_json({"user": updated_user})
 
         match_shop_pricing = re.match(r"^/api/admin/shops/(\d+)/pricing-permission$", path)
         if match_shop_pricing:

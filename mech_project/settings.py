@@ -5,7 +5,7 @@ import urllib.parse
 from pathlib import Path
 
 from core.db import BASE_DIR as MECH_ROOT_DIR
-from core.db import DATABASE_URL, DB_PATH, USE_POSTGRES
+from core.db import DATABASE_URL, DB_PATH, USE_POSTGRES, is_production_env
 
 BASE_DIR = Path(MECH_ROOT_DIR)
 
@@ -90,7 +90,40 @@ else:
         }
     }
 
-AUTH_PASSWORD_VALIDATORS = []
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "core.hashers.MechScryptPasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+]
+
+AUTHENTICATION_BACKENDS = [
+    "core.auth.MechAuthBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
+    },
+    {
+        "NAME": "core.validators.MechPasswordPolicyValidator",
+    },
+]
+
+_IS_PROD_COOKIE = is_production_env()
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_NAME = "gc_session"
+SESSION_COOKIE_AGE = 7 * 24 * 60 * 60
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Strict"
+SESSION_COOKIE_SECURE = _IS_PROD_COOKIE
+
+CSRF_COOKIE_NAME = "gc_csrf"
+CSRF_HEADER_NAME = "HTTP_X_CSRF_TOKEN"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Strict"
+CSRF_COOKIE_SECURE = _IS_PROD_COOKIE
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Dhaka"
 USE_I18N = True

@@ -286,14 +286,24 @@ def now_iso():
 
 
 def hash_password(password):
+    from django.conf import settings as dj_settings
+    if dj_settings.configured:
+        from django.contrib.auth.hashers import make_password
+        return make_password(password)
     salt = secrets.token_hex(16)
     dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=8, p=1, dklen=32)
     return f"scrypt${salt}${dk.hex()}"
 
 
 def verify_password(password, stored_hash):
-    """Strictly verify scrypt-hashed passwords using constant-time comparison (no plaintext fallback)."""
-    if not password or not stored_hash or not str(stored_hash).startswith("scrypt$"):
+    """Verify passwords via Django's configured hashers (PBKDF2 + legacy scrypt$)."""
+    if not password or not stored_hash:
+        return False
+    from django.conf import settings as dj_settings
+    if dj_settings.configured:
+        from django.contrib.auth.hashers import check_password
+        return bool(check_password(password, stored_hash))
+    if not str(stored_hash).startswith("scrypt$"):
         return False
     parts = str(stored_hash).split("$")
     if len(parts) != 3:
@@ -304,8 +314,20 @@ def verify_password(password, stored_hash):
 
 
 def validate_password_policy(raw_password, label="Password"):
-    """Enforce identical password rules across register, login, and password reset."""
+    """Enforce identical password rules across register, login, and password reset via Django validators."""
     pw = str(raw_password or "").strip()
+    from django.conf import settings as dj_settings
+    if dj_settings.configured:
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+        if len(pw) < 8 or len(pw) > 128:
+            return "", f"{label} must be between 8 and 128 characters."
+        try:
+            validate_password(pw)
+        except ValidationError as exc:
+            msg = "; ".join(exc.messages) if exc.messages else f"{label} does not meet password requirements."
+            return "", msg
+        return pw, ""
     if len(pw) < 8 or len(pw) > 128:
         return "", f"{label} must be between 8 and 128 characters."
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in pw):

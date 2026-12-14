@@ -7,6 +7,13 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
+from django.contrib.auth.password_validation import validate_password as dj_validate_password
+from django.contrib.sessions.models import Session as DjangoSession
+from django.core.exceptions import ValidationError as DjValidationError
+from django.core.management import call_command
+from django.db import connections
 from django.test import Client, SimpleTestCase
 
 os.environ.setdefault("MECH_SKIP_DOTENV", "1")
@@ -26,6 +33,7 @@ def _clear_rate_limits():
 
 class Phase0SecurityTests(SimpleTestCase):
     """Phase 0 security & correctness regression tests (no production DB touched)."""
+    databases = {"default"}
 
     @classmethod
     def setUpClass(cls):
@@ -33,14 +41,20 @@ class Phase0SecurityTests(SimpleTestCase):
         cls._orig_data_dir = mech_db.DATA_DIR
         cls._orig_db_path = mech_db.DB_PATH
         cls._orig_use_pg = mech_db.USE_POSTGRES
+        cls._orig_dj_name = connections["default"].settings_dict["NAME"]
         cls._tmpdir = tempfile.TemporaryDirectory(prefix="mech_phase0_test_")
         mech_db.DATA_DIR = cls._tmpdir.name
         mech_db.DB_PATH = os.path.join(cls._tmpdir.name, "test_mech.db")
         mech_db.USE_POSTGRES = False
         mech_db.init_db()
+        connections["default"].close()
+        connections["default"].settings_dict["NAME"] = mech_db.DB_PATH
+        call_command("migrate", "--fake-initial", "--noinput", verbosity=0)
 
     @classmethod
     def tearDownClass(cls):
+        connections.close_all()
+        connections["default"].settings_dict["NAME"] = cls._orig_dj_name
         mech_db.DATA_DIR = cls._orig_data_dir
         mech_db.DB_PATH = cls._orig_db_path
         mech_db.USE_POSTGRES = cls._orig_use_pg
@@ -482,3 +496,179 @@ class Phase0SecurityTests(SimpleTestCase):
             "DJANGO_ENV": "production",
             "DATABASE_URL": "postgresql://user:pass@localhost:5432/neondb?sslmode=require",
         })
+
+
+class Phase2AuthTests(SimpleTestCase):
+    """Phase 2 tests: Django users, sessions, CSRF, password validators & legacy scrypt$ hasher."""
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._orig_data_dir = mech_db.DATA_DIR
+        cls._orig_db_path = mech_db.DB_PATH
+        cls._orig_use_pg = mech_db.USE_POSTGRES
+        cls._orig_dj_name = connections["default"].settings_dict["NAME"]
+        cls._tmpdir = tempfile.TemporaryDirectory(prefix="mech_phase2_test_")
+        mech_db.DATA_DIR = cls._tmpdir.name
+        mech_db.DB_PATH = os.path.join(cls._tmpdir.name, "test_mech.db")
+        mech_db.USE_POSTGRES = False
+        mech_db.init_db()
+        connections["default"].close()
+        connections["default"].settings_dict["NAME"] = mech_db.DB_PATH
+        call_command("migrate", "--fake-initial", "--noinput", verbosity=0)
+
+    @classmethod
+    def tearDownClass(cls):
+        connections.close_all()
+        connections["default"].settings_dict["NAME"] = cls._orig_dj_name
+        mech_db.DATA_DIR = cls._orig_data_dir
+        mech_db.DB_PATH = cls._orig_db_path
+        mech_db.USE_POSTGRES = cls._orig_use_pg
+        cls._tmpdir.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        _clear_rate_limits()
+
+    def _post_json(self, client, path, payload, **extra):
+        return client.post(path, data=json.dumps(payload), content_type="application/json", **extra)
+
+    def _patch_json(self, client, path, payload, **extra):
+        return client.patch(path, data=json.dumps(payload), content_type="application/json", **extra)
+
+    def test_1_legacy_scrypt_hash_verifies_and_upgrades_into_django_user(self):
+        from core.hashers import MechScryptPasswordHasher
+
+        legacy_pw = "LegacySecret123"
+        legacy_hash = MechScryptPasswordHasher().encode(legacy_pw, "0123456789abcdef0123456789abcdef")
+        self.assertTrue(legacy_hash.startswith("scrypt$"))
+        self.assertTrue(check_password(legacy_pw, legacy_hash))
+        self.assertFalse(check_password("WrongPass123", legacy_hash))
+
+        email = f"scrypt_{uuid.uuid4().hex[:6]}@example.com"
+        with mech_db.get_conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, phone, email, email_verified, username, role, password_hash, default_zone, created_at)
+                VALUES (?, ?, ?, 1, ?, 'customer', ?, 'bashundhara', ?)
+                """,
+                ("Scrypt User", "01711223344", email, email, legacy_hash, mech_db.now_iso()),
+            )
+            uid = cur.lastrowid
+
+        c = Client(enforce_csrf_checks=True)
+        r_login = self._post_json(c, "/api/login", {"username": email, "password": legacy_pw}, REMOTE_ADDR="10.20.0.1")
+        self.assertEqual(r_login.status_code, 200, r_login.content)
+        self.assertIn("gc_session", r_login.cookies)
+        self.assertIn("gc_csrf", r_login.cookies)
+
+        # Password upgraded in users table AND auth_user provisioned in Django
+        with mech_db.get_conn(readonly=True) as conn:
+            u_row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (uid,)).fetchone()
+            self.assertTrue(str(u_row["password_hash"]).startswith("pbkdf2_sha256$"))
+            self.assertTrue(check_password(legacy_pw, u_row["password_hash"]))
+
+        UserModel = get_user_model()
+        dj_user = UserModel.objects.get(username=f"mech_{uid}")
+        self.assertTrue(dj_user.is_active)
+        self.assertEqual(dj_user.email, email)
+        self.assertTrue(DjangoSession.objects.filter(session_key=r_login.cookies["gc_session"].value).exists())
+
+    def test_2_django_session_csrf_enforcement_and_logout(self):
+        email = f"csrf_{uuid.uuid4().hex[:6]}@example.com"
+        with mech_db.get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO users (name, phone, email, email_verified, username, role, password_hash, default_zone, created_at)
+                VALUES (?, ?, ?, 1, ?, 'customer', ?, 'bashundhara', ?)
+                """,
+                ("CSRF User", "01711223355", email, email, mech_db.hash_password("ValidPass123"), mech_db.now_iso()),
+            )
+
+        c = Client(enforce_csrf_checks=True)
+        r_login = self._post_json(c, "/api/login", {"username": email, "password": "ValidPass123"}, REMOTE_ADDR="10.20.0.2")
+        self.assertEqual(r_login.status_code, 200)
+        csrf_token = r_login.json()["csrf_token"]
+        sess_key = r_login.cookies["gc_session"].value
+
+        # Missing or invalid X-CSRF-Token must fail with 403
+        r_missing = self._patch_json(
+            c,
+            "/api/customer/profile",
+            {"name": "CSRF User", "phone": "01711223355", "email": email, "default_zone": "bashundhara"},
+            REMOTE_ADDR="10.20.0.2",
+        )
+        self.assertEqual(r_missing.status_code, 403, r_missing.content)
+
+        r_bad = self._patch_json(
+            c,
+            "/api/customer/profile",
+            {"name": "CSRF User", "phone": "01711223355", "email": email, "default_zone": "bashundhara"},
+            HTTP_X_CSRF_TOKEN="invalid-token",
+            REMOTE_ADDR="10.20.0.2",
+        )
+        self.assertEqual(r_bad.status_code, 403)
+
+        # Valid Django CSRF token from login passes cleanly
+        r_ok = self._patch_json(
+            c,
+            "/api/customer/profile",
+            {"name": "CSRF Updated", "phone": "01711223355", "email": email, "default_zone": "bashundhara"},
+            HTTP_X_CSRF_TOKEN=csrf_token,
+            REMOTE_ADDR="10.20.0.2",
+        )
+        self.assertEqual(r_ok.status_code, 200, r_ok.content)
+        self.assertEqual(r_ok.json()["user"]["name"], "CSRF Updated")
+
+        # Logout clears Django session in DB & client
+        r_out = self._post_json(c, "/api/logout", {}, HTTP_X_CSRF_TOKEN=csrf_token, REMOTE_ADDR="10.20.0.2")
+        self.assertEqual(r_out.status_code, 200)
+        self.assertFalse(DjangoSession.objects.filter(session_key=sess_key).exists())
+        r_me_after = c.get("/api/me", REMOTE_ADDR="10.20.0.2")
+        self.assertEqual(r_me_after.status_code, 200)
+        self.assertFalse(r_me_after.json()["authenticated"])
+
+    def test_3_django_password_validators_and_session_invalidation(self):
+        # Django AUTH_PASSWORD_VALIDATORS enforces length 8..128 and no control chars
+        with self.assertRaises(DjValidationError):
+            dj_validate_password("short")
+        with self.assertRaises(DjValidationError):
+            dj_validate_password("A" * 129)
+        with self.assertRaises(DjValidationError):
+            dj_validate_password("BadPass\x07123")
+        dj_validate_password("ValidPass123")
+
+        # Workshop password change works for valid password & invalidates other sessions
+        ws_email = f"ws_p2_{uuid.uuid4().hex[:6]}@example.com"
+        with mech_db.get_conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, phone, email, email_verified, username, role, password_hash, default_zone, created_at)
+                VALUES (?, ?, ?, 1, ?, 'workshop', ?, 'bashundhara', ?)
+                """,
+                ("Workshop P2", "01711223366", ws_email, ws_email, mech_db.hash_password("WorkshopOld123"), mech_db.now_iso()),
+            )
+            ws_uid = cur.lastrowid
+
+        c1 = Client()
+        c2 = Client()
+        r1 = self._post_json(c1, "/api/login", {"username": ws_email, "password": "WorkshopOld123"}, REMOTE_ADDR="10.20.0.3")
+        r2 = self._post_json(c2, "/api/login", {"username": ws_email, "password": "WorkshopOld123"}, REMOTE_ADDR="10.20.0.4")
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r2.status_code, 200)
+        c1_sess_key = r1.cookies["gc_session"].value
+        c2_csrf = r2.json()["csrf_token"]
+
+        r_pw = self._post_json(
+            c2,
+            "/api/workshop/password",
+            {"current_password": "WorkshopOld123", "new_password": "WorkshopNew123"},
+            HTTP_X_CSRF_TOKEN=c2_csrf,
+            REMOTE_ADDR="10.20.0.4",
+        )
+        self.assertEqual(r_pw.status_code, 200, r_pw.content)
+        self.assertFalse(DjangoSession.objects.filter(session_key=c1_sess_key).exists())
+        self.assertTrue(c1.get("/api/me", REMOTE_ADDR="10.20.0.3").json()["authenticated"] is False)
+        self.assertTrue(c2.get("/api/me", REMOTE_ADDR="10.20.0.4").json()["authenticated"] is True)
+        self.assertIsNotNone(ws_uid)

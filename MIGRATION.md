@@ -12,6 +12,9 @@
 - Phase 1 (Models: `inspectdb` -> Django-managed + `--fake-initial` copy test): done (`python manage.py check` + 10/10 tests OK)
   - Mapped all 33 SQLite/PostgreSQL tables to Django-managed models with 24 indexes (`core/models.py`, `core/migrations/0001_initial.py`)
   - Verified zero migration drift, clean fresh `migrate`, and `migrate --fake-initial` on DB copy (`core/tests.py`)
-- Phase 2 (Auth: Django users, sessions, CSRF, custom `scrypt$` hasher): pending
+- Phase 2 (Auth: Django users, sessions, CSRF, custom `scrypt$` hasher): done (`python manage.py check` + 13/13 tests OK)
+  - Custom `MechScryptPasswordHasher` (`core/hashers.py`) + `PBKDF2PasswordHasher` primary (`mech_project/settings.py`)
+  - Django `AUTH_PASSWORD_VALIDATORS` (`MinimumLengthValidator` + `core/validators.py`), `MechAuthBackend` + `django.contrib.auth` sync (`core/auth.py`)
+  - Django DB sessions (`gc_session`) & `CsrfViewMiddleware` (`gc_csrf` / `X-CSRF-Token`) wired through `core/http.py` & `marketplace/django_handler.py`
 - Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): pending
 - Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending

@@ -7,7 +7,9 @@ import os
 import secrets
 from datetime import datetime, timedelta
 from http import HTTPStatus
+from django.contrib.auth import logout as django_logout
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.middleware.csrf import CsrfViewMiddleware, RejectRequest, get_token
 
 from core.db import dhaka_now, get_conn, now_iso
 from core.middleware import is_https_request
@@ -78,6 +80,9 @@ def json_response(payload, status=HTTPStatus.OK):
 
 def json_with_cookie(request, payload, token, csrf_token, status=HTTPStatus.OK):
     resp = json_response(payload, status=status)
+    if request is not None and hasattr(request, "session") and request.session.get("mech_role"):
+        get_token(request)
+        return resp
     sec = is_https_request(request)
     resp.set_cookie("gc_session", token, httponly=True, path="/", samesite="Strict", secure=sec)
     resp.set_cookie("gc_csrf", csrf_token, httponly=False, path="/", samesite="Strict", secure=sec)
@@ -92,6 +97,20 @@ def read_json_body(request):
 
 
 def get_session(request):
+    dj_sess = getattr(request, "session", None)
+    if dj_sess is not None:
+        role = dj_sess.get("mech_role")
+        if role in VALID_ROLES:
+            return {
+                "token": dj_sess.session_key or "",
+                "user_id": dj_sess.get("mech_user_id"),
+                "role": role,
+                "shop_id": dj_sess.get("mech_shop_id"),
+                "technician_id": None,
+                "username": dj_sess.get("mech_username", ""),
+                "csrf_token": get_token(request),
+            }
+
     token = (request.COOKIES.get("gc_session") or "").strip()
     if not token:
         return None
@@ -108,11 +127,23 @@ def get_session(request):
             _cache_session_del(token=token)
             return None
         sess_dict = dict(row)
+        sess_dict["_legacy_csrf"] = True
         _cache_session_set(token, sess_dict)
         return sess_dict
 
 
-def create_session(role, user_id=None, shop_id=None, username="", conn=None):
+def create_session(role, user_id=None, shop_id=None, username="", conn=None, request=None):
+    if request is not None and hasattr(request, "session"):
+        from core.auth import login_mech_session
+        return login_mech_session(
+            request,
+            role=role,
+            user_id=user_id,
+            shop_id=shop_id,
+            username=username,
+            conn=conn,
+        )
+
     token = secrets.token_hex(32)
     csrf_token = secrets.token_hex(24)
     exp = (dhaka_now() + timedelta(days=7)).isoformat(timespec="seconds")
@@ -139,6 +170,7 @@ def create_session(role, user_id=None, shop_id=None, username="", conn=None):
             "csrf_token": csrf_token,
             "expires_at": exp,
             "created_at": created_at,
+            "_legacy_csrf": True,
         },
     )
     return token, csrf_token
@@ -150,13 +182,24 @@ def clear_session(request):
         _cache_session_del(token=token)
         with get_conn() as conn:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    if hasattr(request, "session"):
+        django_logout(request)
 
 
 def check_csrf_if_authenticated(request, sess):
     if not sess:
         return None
-    sent = (request.META.get("HTTP_X_CSRF_TOKEN") or "").strip()
-    if not sent or not hmac.compare_digest(sent, sess["csrf_token"]):
+    if sess.get("_legacy_csrf"):
+        sent = (request.META.get("HTTP_X_CSRF_TOKEN") or "").strip()
+        if not sent or not hmac.compare_digest(sent, sess["csrf_token"]):
+            return json_response(
+                {"error": "Invalid or missing CSRF token. Refresh the page and retry."},
+                HTTPStatus.FORBIDDEN,
+            )
+        return None
+    try:
+        CsrfViewMiddleware(lambda r: None)._check_token(request)
+    except RejectRequest:
         return json_response(
             {"error": "Invalid or missing CSRF token. Refresh the page and retry."},
             HTTPStatus.FORBIDDEN,
