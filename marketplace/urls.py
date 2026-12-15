@@ -5,10 +5,28 @@ from core.services import ADMIN_PATH
 from marketplace.views_api import (
     admin_api_view,
     api_fallback_view,
-    auth_api_view,
     booking_api_view,
-    customer_api_view,
     workshop_api_view,
+)
+from marketplace.views_auth import (
+    auth_config_view,
+    email_otp_send_view,
+    email_otp_verify_view,
+    google_auth_view,
+    login_view,
+    logout_view,
+    me_view,
+    register_view,
+    reset_password_view,
+)
+from marketplace.views_customer import (
+    customer_membership_view,
+    customer_profile_view,
+    customer_vehicle_detail_view,
+    customer_vehicles_view,
+    notifications_read_view,
+    notifications_view,
+    vouchers_validate_view,
 )
 from marketplace.views_pages import serve_public_asset, serve_robots, serve_upload
 from marketplace.views_public import (
@@ -61,25 +79,25 @@ urlpatterns = [
     path("api/ads", ads_collection_view),
     re_path(r"^api/ads/\d+$", admin_api_view),
 
-    # ── Authentication & Profile APIs ────────────────────────────────────────
-    path("api/auth/config", auth_api_view),
-    path("api/auth/google", auth_api_view),
-    path("api/auth/email-otp/send", auth_api_view),
-    path("api/auth/email-otp/verify", auth_api_view),
-    path("api/auth/reset-password", auth_api_view),
-    path("api/register", auth_api_view),
-    path("api/login", auth_api_view),
-    path("api/logout", auth_api_view),
-    path("api/me", auth_api_view),
+    # ── Authentication & Profile APIs (ORM, no csrf_exempt) ──────────────────
+    path("api/auth/config", auth_config_view),
+    path("api/auth/google", google_auth_view),
+    path("api/auth/email-otp/send", email_otp_send_view),
+    path("api/auth/email-otp/verify", email_otp_verify_view),
+    path("api/auth/reset-password", reset_password_view),
+    path("api/register", register_view),
+    path("api/login", login_view),
+    path("api/logout", logout_view),
+    path("api/me", me_view),
 
-    # ── Notifications, Customer Garage, Vouchers & Bookings ──────────────────
-    path("api/notifications", customer_api_view),
-    path("api/notifications/read", customer_api_view),
-    path("api/customer/profile", customer_api_view),
-    path("api/customer/vehicles", customer_api_view),
-    re_path(r"^api/customer/vehicles/\d+$", customer_api_view),
-    path("api/customer/membership", customer_api_view),
-    path("api/vouchers/validate", customer_api_view),
+    # ── Notifications, Customer Garage, Vouchers (ORM, no csrf_exempt) ───────
+    path("api/notifications", notifications_view),
+    path("api/notifications/read", notifications_read_view),
+    path("api/customer/profile", customer_profile_view),
+    path("api/customer/vehicles", customer_vehicles_view),
+    path("api/customer/vehicles/<int:vehicle_id>", customer_vehicle_detail_view),
+    path("api/customer/membership", customer_membership_view),
+    path("api/vouchers/validate", vouchers_validate_view),
     path("api/bookings", booking_api_view),
     path("api/bookings/quick", booking_api_view),
     path("api/bookings/whatsapp", booking_api_view),

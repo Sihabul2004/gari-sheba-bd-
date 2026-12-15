@@ -788,6 +788,14 @@ def get_google_client_id(conn):
     return saved or DEFAULT_GOOGLE_CLIENT_ID
 
 
+def orm_get_google_client_id():
+    env_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    if env_cid:
+        return env_cid
+    saved = str(orm_get_setting("google_client_id", "") or "").strip()
+    return saved or DEFAULT_GOOGLE_CLIENT_ID
+
+
 def derive_unique_username(conn, raw_hint):
     base = re.sub(r"[^a-z0-9_.-]", "", str(raw_hint or "").lower().split("@")[0])[:24]
     if len(base) < 3 or base == ADMIN_USER.lower():
@@ -950,6 +958,44 @@ def verify_and_consume_email_otp(conn, email_addr, raw_code, purposes, max_attem
     next_att = cur_att + 1
     burn = 1 if next_att >= max_attempts else 0
     conn.execute("UPDATE email_otp_codes SET attempts = ?, used = ? WHERE id = ?", (next_att, burn, latest["id"]))
+    if burn:
+        return False, "Too many wrong OTP attempts. Please request a fresh 6-digit code."
+    return False, f"Invalid or expired 6-digit OTP code ({max_attempts - next_att} attempts remaining)."
+
+
+def orm_verify_and_consume_email_otp(email_addr, raw_code, purposes, max_attempts=5):
+    """ORM version of verify_and_consume_email_otp with 5-attempt lockout."""
+    from core.models import EmailOtpCode
+    clean_code = re.sub(r"\s+", "", str(raw_code or "").strip())
+    if not email_addr or not re.match(r"^\d{6}$", clean_code):
+        return False, "Valid email and 6-digit OTP code are required."
+    p_tuple = tuple(purposes) if isinstance(purposes, (list, tuple, set)) else (purposes,)
+    now_str = now_iso()
+    rows = list(
+        EmailOtpCode.objects.filter(
+            email__iexact=str(email_addr).strip().lower(),
+            purpose__in=p_tuple,
+            used=0,
+        ).order_by("-id")[:5]
+    )
+    if not rows:
+        return False, "Invalid or expired 6-digit OTP code. Please request a fresh code."
+    matched = None
+    for r in rows:
+        att = int(r.attempts or 0)
+        if att >= max_attempts:
+            EmailOtpCode.objects.filter(id=r.id).update(used=1)
+            continue
+        if r.expires_at >= now_str and verify_password(clean_code, r.code_hash):
+            matched = r
+            break
+    if matched:
+        EmailOtpCode.objects.filter(id=matched.id).update(used=1)
+        return True, ""
+    latest = rows[0]
+    next_att = int(latest.attempts or 0) + 1
+    burn = 1 if next_att >= max_attempts else 0
+    EmailOtpCode.objects.filter(id=latest.id).update(attempts=next_att, used=burn)
     if burn:
         return False, "Too many wrong OTP attempts. Please request a fresh 6-digit code."
     return False, f"Invalid or expired 6-digit OTP code ({max_attempts - next_att} attempts remaining)."

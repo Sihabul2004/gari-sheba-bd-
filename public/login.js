@@ -27,6 +27,30 @@
     errBox.style.display = "block";
   }
 
+  function readCsrfCookie() {
+    const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  async function postAuthJson(url, payload) {
+    let csrf = readCsrfCookie();
+    if (!csrf) {
+      try {
+        const meRes = await fetch("/api/me", { credentials: "same-origin" });
+        const meData = await meRes.json();
+        csrf = meData.csrf_token || readCsrfCookie();
+      } catch (_) {}
+    }
+    const headers = { "Content-Type": "application/json" };
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+    return fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload || {}),
+      credentials: "same-origin",
+    });
+  }
+
   function clearErr() {
     errBox.style.display = "none";
     errBox.textContent = "";
@@ -115,12 +139,7 @@
         callback: async (resp) => {
           clearErr();
           try {
-            const res = await fetch("/api/auth/google", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ credential: resp.credential }),
-              credentials: "same-origin",
-            });
+            const res = await postAuthJson("/api/auth/google", { credential: resp.credential });
             const d = await res.json();
             if (res.ok) routeAfterAuth(d);
             else showErr(d.error || "Google sign-in failed.");
@@ -166,12 +185,7 @@
     btn.disabled = true;
     btn.textContent = "Signing in...";
     try {
-      const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-        credentials: "same-origin",
-      });
+      const res = await postAuthJson("/api/login", { username, password });
       const data = await res.json();
       if (res.ok && data.redirect) {
         routeAfterAuth(data);
@@ -200,12 +214,7 @@
       sendRegOtpBtn.disabled = true;
       sendRegOtpBtn.textContent = "Sending...";
       try {
-        const res = await fetch("/api/auth/email-otp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, purpose: "register" }),
-          credentials: "same-origin",
-        });
+        const res = await postAuthJson("/api/auth/email-otp/send", { email, purpose: "register" });
         const data = await res.json();
         if (!res.ok) {
           showErr(data.error || "Could not send registration OTP.");
@@ -260,12 +269,7 @@
     btn.disabled = true;
     btn.textContent = "Creating account...";
     try {
-      const res = await fetch("/api/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone: normPhone, default_zone, email, username, otp_code, require_otp: true, password }),
-        credentials: "same-origin",
-      });
+      const res = await postAuthJson("/api/register", { name, phone: normPhone, default_zone, email, username, otp_code, require_otp: true, password });
       const data = await res.json();
       if (res.ok) {
         routeAfterAuth(data);
@@ -320,12 +324,7 @@
       sendEmailOtpBtn.disabled = true;
       sendEmailOtpBtn.textContent = "Sending...";
       try {
-        const res = await fetch("/api/auth/email-otp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: val, purpose: "reset" }),
-          credentials: "same-origin",
-        });
+        const res = await postAuthJson("/api/auth/email-otp/send", { email: val, purpose: "reset" });
         const data = await res.json();
         resetMsg.className = res.ok ? "alert alert-green" : "alert alert-red";
         resetMsg.textContent = data.message || data.error || "Check your email inbox.";
@@ -371,12 +370,7 @@
       submitResetBtn.disabled = true;
       submitResetBtn.textContent = "Updating...";
       try {
-        const res = await fetch("/api/auth/reset-password", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, email, reset_code, new_password }),
-          credentials: "same-origin",
-        });
+        const res = await postAuthJson("/api/auth/reset-password", { phone, email, reset_code, new_password });
         const data = await res.json();
         if (res.ok) {
           resetMsg.className = "alert alert-green";

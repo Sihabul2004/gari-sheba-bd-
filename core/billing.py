@@ -379,6 +379,115 @@ def get_user_membership_summary(conn, user_id):
     }
 
 
+def orm_get_user_membership_summary(user_id):
+    """ORM membership summary matching get_user_membership_summary payload."""
+    from core.models import Booking, MembershipSubscription, User
+    from core.services import orm_get_setting
+
+    plans = orm_get_setting("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    free_cfg = plans.get("free", DEFAULT_MEMBERSHIP_PLANS["free"])
+    if not user_id:
+        return {
+            "effective_plan": "free",
+            "plan_name": free_cfg.get("name", "Basic (Free)"),
+            "discount_pct": 0,
+            "free_visits_total": 0,
+            "free_visits_used_this_month": 0,
+            "free_visits_remaining": 0,
+            "warranty_days": int(free_cfg.get("warranty_days", 3)),
+            "expires_at": "",
+            "is_expired": False,
+            "pending_subscription": None,
+        }
+
+    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    raw_plan = (u["membership_plan"] if u else "free") or "free"
+    exp = (u["membership_expires_at"] if u else "") or ""
+    today_str = dhaka_now().strftime("%Y-%m-%d")
+    is_expired = bool(raw_plan != "free" and exp and exp[:10] < today_str)
+    eff_plan = "free" if is_expired else raw_plan
+    cfg = plans.get(eff_plan, free_cfg)
+
+    month_prefix = dhaka_now().strftime("%Y-%m")
+    used_month = (
+        Booking.objects.filter(
+            user_id=user_id,
+            membership_free_visit_used=1,
+            created_at__startswith=month_prefix,
+        )
+        .exclude(status="CANCELLED")
+        .count()
+    )
+    total_fv = int(cfg.get("free_visits", 0))
+    rem_fv = max(0, total_fv - used_month)
+    pending_sub = (
+        MembershipSubscription.objects.filter(user_id=user_id, status="PENDING_VERIFICATION")
+        .order_by("-id")
+        .values()
+        .first()
+    )
+    return {
+        "effective_plan": eff_plan,
+        "stored_plan": raw_plan,
+        "plan_name": cfg.get("name", eff_plan.title()),
+        "discount_pct": int(cfg.get("discount_pct", 0)),
+        "free_visits_total": total_fv,
+        "free_visits_used_this_month": used_month,
+        "free_visits_remaining": rem_fv,
+        "warranty_days": int(cfg.get("warranty_days", 3)),
+        "expires_at": exp[:10] if exp else "",
+        "is_expired": is_expired,
+        "pending_subscription": pending_sub,
+    }
+
+
+def orm_validate_voucher(code, subtotal, user_id=None, phone="", exclude_booking_id=None):
+    """ORM voucher validation matching validate_voucher behavior."""
+    from core.models import Voucher, VoucherRedemption
+
+    clean_code = str(code or "").strip().upper()
+    if not clean_code:
+        return None, 0, "Voucher code required."
+    if len(clean_code) > 32 or not clean_code.replace("-", "").replace("_", "").isalnum():
+        return None, 0, "Invalid voucher code format."
+
+    v = Voucher.objects.filter(code__iexact=clean_code, is_active=1).values().first()
+    if not v:
+        return None, 0, "Invalid or inactive voucher code."
+
+    if v["expires_at"]:
+        today_str = dhaka_now().strftime("%Y-%m-%d")
+        if v["expires_at"][:10] < today_str:
+            return None, 0, "This voucher has expired."
+
+    if int(v["discount_value"] or 0) <= 0:
+        return None, 0, "Invalid voucher discount configuration."
+
+    if subtotal < int(v["min_bill"] or 0):
+        return None, 0, f"Minimum bill of ৳{v['min_bill']} required for {v['code']}."
+
+    base_qs = VoucherRedemption.objects.filter(voucher_id=v["id"])
+    if exclude_booking_id is not None:
+        base_qs = base_qs.exclude(booking_id=exclude_booking_id)
+
+    usage_limit = int(v["usage_limit"] or 0)
+    if usage_limit > 0 and base_qs.count() >= usage_limit:
+        return None, 0, "This voucher has reached its total usage limit."
+
+    per_user_limit = int(v["per_user_limit"] or 0)
+    if per_user_limit > 0:
+        norm = normalize_phone(phone)
+        if user_id:
+            if base_qs.filter(user_id=user_id).count() >= per_user_limit:
+                return None, 0, f"You have already used voucher {v['code']} the maximum number of times."
+        elif norm:
+            if base_qs.filter(phone_norm=norm).count() >= per_user_limit:
+                return None, 0, f"This phone number has already used voucher {v['code']}."
+
+    disc = compute_voucher_discount(v, subtotal)
+    return v, disc, ""
+
+
 def normalize_structured_quote_items(part_items=None, labor_items=None, raw_items=None):
     """
     Validate structured part_items ([{part_name, quantity, unit_price}]) and

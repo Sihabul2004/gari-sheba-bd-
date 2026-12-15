@@ -356,8 +356,8 @@ class Phase0SecurityTests(SimpleTestCase):
             def __exit__(self, *args):
                 return False
 
-        with patch("marketplace.django_handler.get_google_client_id", return_value="test-google-client-id"), patch(
-            "marketplace.django_handler.urllib.request.urlopen", return_value=_FakeResp(fake_token_payload)
+        with patch("marketplace.views_auth.orm_get_google_client_id", return_value="test-google-client-id"), patch(
+            "marketplace.views_auth.urllib.request.urlopen", return_value=_FakeResp(fake_token_payload)
         ):
             r_g = self._post_json(
                 Client(),
@@ -556,7 +556,14 @@ class Phase2AuthTests(SimpleTestCase):
             uid = cur.lastrowid
 
         c = Client(enforce_csrf_checks=True)
-        r_login = self._post_json(c, "/api/login", {"username": email, "password": legacy_pw}, REMOTE_ADDR="10.20.0.1")
+        init_csrf = c.get("/api/me", REMOTE_ADDR="10.20.0.1").json()["csrf_token"]
+        r_login = self._post_json(
+            c,
+            "/api/login",
+            {"username": email, "password": legacy_pw},
+            HTTP_X_CSRF_TOKEN=init_csrf,
+            REMOTE_ADDR="10.20.0.1",
+        )
         self.assertEqual(r_login.status_code, 200, r_login.content)
         self.assertIn("gc_session", r_login.cookies)
         self.assertIn("gc_csrf", r_login.cookies)
@@ -585,7 +592,14 @@ class Phase2AuthTests(SimpleTestCase):
             )
 
         c = Client(enforce_csrf_checks=True)
-        r_login = self._post_json(c, "/api/login", {"username": email, "password": "ValidPass123"}, REMOTE_ADDR="10.20.0.2")
+        init_csrf = c.get("/api/me", REMOTE_ADDR="10.20.0.2").json()["csrf_token"]
+        r_login = self._post_json(
+            c,
+            "/api/login",
+            {"username": email, "password": "ValidPass123"},
+            HTTP_X_CSRF_TOKEN=init_csrf,
+            REMOTE_ADDR="10.20.0.2",
+        )
         self.assertEqual(r_login.status_code, 200)
         csrf_token = r_login.json()["csrf_token"]
         sess_key = r_login.cookies["gc_session"].value
@@ -921,3 +935,252 @@ class Phase3PublicApiTests(SimpleTestCase):
             REMOTE_ADDR="10.30.0.5",
         )
         self.assertEqual(r_blk.status_code, 403)
+
+
+class Phase3CustomerAndAuthTests(SimpleTestCase):
+    """Phase 3 Group 2 (customer & auth APIs): ORM views, role decorators, no csrf_exempt."""
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _enter_isolated_mech_db(cls, "mech_phase3_cust_")
+
+    @classmethod
+    def tearDownClass(cls):
+        _exit_isolated_mech_db(cls)
+        super().tearDownClass()
+
+    def setUp(self):
+        _clear_rate_limits()
+
+    def _seed_user(self, *, role="customer", phone="", email="", shop_id=None, password="Password123"):
+        from core.models import User
+        uname = (email or phone or f"u_{uuid.uuid4().hex[:8]}").lower()
+        return User.objects.create(
+            name=f"User {uname[:8]}",
+            phone=phone,
+            email=email.lower(),
+            email_verified=1,
+            username=uname,
+            role=role,
+            shop_id=shop_id,
+            password_hash=mech_db.hash_password(password),
+            default_zone="bashundhara",
+            created_at=mech_db.now_iso(),
+        )
+
+    def test_1_no_csrf_exempt_and_role_permissions_on_customer_endpoints(self):
+        from marketplace import views_auth, views_customer
+
+        for mod in (views_auth, views_customer):
+            for name in dir(mod):
+                obj = getattr(mod, name)
+                if callable(obj) and name.endswith("_view"):
+                    self.assertFalse(getattr(obj, "csrf_exempt", False), f"{mod.__name__}.{name} must not be csrf_exempt")
+
+        c_anon = Client()
+        self.assertEqual(c_anon.get("/api/notifications").status_code, 401)
+        self.assertEqual(c_anon.post("/api/notifications/read", "{}", content_type="application/json").status_code, 401)
+        self.assertEqual(c_anon.patch("/api/customer/profile", "{}", content_type="application/json").status_code, 401)
+        self.assertEqual(c_anon.post("/api/customer/vehicles", "{}", content_type="application/json").status_code, 401)
+        self.assertEqual(c_anon.post("/api/customer/membership", "{}", content_type="application/json").status_code, 401)
+
+        # Workshop role cannot call customer-only routes -> 403
+        ws_u = self._seed_user(role="workshop", email=f"wscust_{uuid.uuid4().hex[:5]}@example.com")
+        c_ws = Client(enforce_csrf_checks=True)
+        ws_csrf0 = c_ws.get("/api/me", REMOTE_ADDR="10.40.0.1").json()["csrf_token"]
+        ws_csrf = c_ws.post(
+            "/api/login",
+            data=json.dumps({"username": ws_u.username, "password": "Password123"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=ws_csrf0,
+            REMOTE_ADDR="10.40.0.1",
+        ).json()["csrf_token"]
+        self.assertEqual(
+            c_ws.post(
+                "/api/customer/vehicles",
+                data=json.dumps({"vehicle_type": "car", "brand_model": "Toyota Axio"}),
+                content_type="application/json",
+                HTTP_X_CSRF_TOKEN=ws_csrf,
+                REMOTE_ADDR="10.40.0.1",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            c_ws.patch(
+                "/api/customer/profile",
+                data=json.dumps({"name": "X", "phone": "01711111111"}),
+                content_type="application/json",
+                HTTP_X_CSRF_TOKEN=ws_csrf,
+                REMOTE_ADDR="10.40.0.1",
+            ).status_code,
+            403,
+        )
+
+    def test_2_customer_vehicles_isolation_membership_voucher_and_notifications(self):
+        from core.models import Booking, Notification, User, VehicleProfile, Voucher
+
+        c1_u = self._seed_user(role="customer", phone="01777001101", email=f"cust1_{uuid.uuid4().hex[:5]}@example.com")
+        c2_u = self._seed_user(role="customer", phone="01777001102", email=f"cust2_{uuid.uuid4().hex[:5]}@example.com")
+
+        c1 = Client(enforce_csrf_checks=True)
+        csrf0 = c1.get("/api/me", REMOTE_ADDR="10.40.0.2").json()["csrf_token"]
+        c1_csrf = c1.post(
+            "/api/login",
+            data=json.dumps({"username": c1_u.username, "password": "Password123"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=csrf0,
+            REMOTE_ADDR="10.40.0.2",
+        ).json()["csrf_token"]
+
+        # Create vehicle via ORM view
+        r_v = c1.post(
+            "/api/customer/vehicles",
+            data=json.dumps({"vehicle_type": "car", "brand_model": "Toyota Corolla Axio", "year": "2019", "odometer_km": 42000}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c1_csrf,
+            REMOTE_ADDR="10.40.0.2",
+        )
+        self.assertEqual(r_v.status_code, 201, r_v.content)
+        vid = r_v.json()["vehicle"]["id"]
+
+        # Patch own vehicle
+        r_vp = c1.patch(
+            f"/api/customer/vehicles/{vid}",
+            data=json.dumps({"plate_number": "DHAKA METRO GA 12-3456", "odometer_km": 43000}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c1_csrf,
+            REMOTE_ADDR="10.40.0.2",
+        )
+        self.assertEqual(r_vp.status_code, 200, r_vp.content)
+        self.assertEqual(r_vp.json()["vehicle"]["odometer_km"], 43000)
+
+        # Customer 2 cannot patch or delete Customer 1's vehicle
+        c2 = Client(enforce_csrf_checks=True)
+        c2_csrf0 = c2.get("/api/me", REMOTE_ADDR="10.40.0.3").json()["csrf_token"]
+        c2_csrf = c2.post(
+            "/api/login",
+            data=json.dumps({"username": c2_u.username, "password": "Password123"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c2_csrf0,
+            REMOTE_ADDR="10.40.0.3",
+        ).json()["csrf_token"]
+        self.assertEqual(
+            c2.patch(
+                f"/api/customer/vehicles/{vid}",
+                data=json.dumps({"plate_number": "HACKED"}),
+                content_type="application/json",
+                HTTP_X_CSRF_TOKEN=c2_csrf,
+                REMOTE_ADDR="10.40.0.3",
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            c2.delete(
+                f"/api/customer/vehicles/{vid}",
+                HTTP_X_CSRF_TOKEN=c2_csrf,
+                REMOTE_ADDR="10.40.0.3",
+            ).status_code,
+            404,
+        )
+
+        # Delete own vehicle detaches booking FK cleanly
+        b_obj = Booking.objects.create(
+            user_id=c1_u.id,
+            vehicle_profile_id=vid,
+            booking_code=f"MECH-V-{uuid.uuid4().hex[:5]}",
+            customer_name=c1_u.name,
+            customer_phone=c1_u.phone,
+            zone="bashundhara",
+            service_mode="home",
+            vehicle_type="car",
+            issue_category="Service",
+            address_text="Block C",
+            created_at=mech_db.now_iso(),
+            updated_at=mech_db.now_iso(),
+        )
+        r_del = c1.delete(f"/api/customer/vehicles/{vid}", HTTP_X_CSRF_TOKEN=c1_csrf, REMOTE_ADDR="10.40.0.2")
+        self.assertEqual(r_del.status_code, 200)
+        self.assertFalse(VehicleProfile.objects.filter(id=vid).exists())
+        self.assertIsNone(Booking.objects.get(id=b_obj.id).vehicle_profile_id)
+
+        # Notifications read scoping (Customer 1 only reads Customer 1)
+        n1 = Notification.objects.create(user_id=c1_u.id, role="customer", title="Hi C1", message="Msg 1", is_read=0, created_at=mech_db.now_iso())
+        n2 = Notification.objects.create(user_id=c2_u.id, role="customer", title="Hi C2", message="Msg 2", is_read=0, created_at=mech_db.now_iso())
+        self.assertEqual(c1.get("/api/notifications", REMOTE_ADDR="10.40.0.2").json()["unread_count"], 1)
+        c1.post("/api/notifications/read", data=json.dumps({"id": n2.id}), content_type="application/json", HTTP_X_CSRF_TOKEN=c1_csrf, REMOTE_ADDR="10.40.0.2")
+        self.assertEqual(Notification.objects.get(id=n2.id).is_read, 0)
+        c1.post("/api/notifications/read", data=json.dumps({"id": n1.id}), content_type="application/json", HTTP_X_CSRF_TOKEN=c1_csrf, REMOTE_ADDR="10.40.0.2")
+        self.assertEqual(Notification.objects.get(id=n1.id).is_read, 1)
+
+        # Membership & voucher validate
+        r_mem = c1.post(
+            "/api/customer/membership",
+            data=json.dumps({"plan": "silver", "payment_method": "bKash_Manual", "transaction_ref": "TRX12345"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c1_csrf,
+            REMOTE_ADDR="10.40.0.2",
+        )
+        self.assertEqual(r_mem.status_code, 201, r_mem.content)
+        self.assertEqual(r_mem.json()["status"], "PENDING_VERIFICATION")
+        r_free = c1.post(
+            "/api/customer/membership",
+            data=json.dumps({"plan": "free"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c1_csrf,
+            REMOTE_ADDR="10.40.0.2",
+        )
+        self.assertEqual(r_free.status_code, 200)
+        self.assertEqual(r_free.json()["status"], "ACTIVE")
+
+        Voucher.objects.create(
+            code="SAVE100",
+            discount_type="flat",
+            discount_value=100,
+            min_bill=300,
+            is_active=1,
+            created_at=mech_db.now_iso(),
+        )
+        r_vch = c1.post(
+            "/api/vouchers/validate",
+            data=json.dumps({"code": "SAVE100", "subtotal": 500}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c1_csrf,
+            REMOTE_ADDR="10.40.0.2",
+        )
+        self.assertEqual(r_vch.status_code, 200, r_vch.content)
+        self.assertEqual(r_vch.json()["discount"], 100)
+
+        # Email OTP send + verify marks email_verified=1
+        unver_email = f"unver_p3_{uuid.uuid4().hex[:5]}@example.com"
+        User.objects.create(
+            name="Unver User",
+            phone="01777001199",
+            email=unver_email,
+            email_verified=0,
+            username=unver_email,
+            password_hash=mech_db.hash_password("Password123"),
+            role="customer",
+            created_at=mech_db.now_iso(),
+        )
+        c_pub = Client(enforce_csrf_checks=True)
+        pub_csrf = c_pub.get("/api/me", REMOTE_ADDR="10.40.0.4").json()["csrf_token"]
+        r_send = c_pub.post(
+            "/api/auth/email-otp/send",
+            data=json.dumps({"email": unver_email, "purpose": "verify"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=pub_csrf,
+            REMOTE_ADDR="10.40.0.4",
+        )
+        self.assertEqual(r_send.status_code, 200, r_send.content)
+        dev_otp = r_send.json()["dev_otp"]
+        r_ver = c_pub.post(
+            "/api/auth/email-otp/verify",
+            data=json.dumps({"email": unver_email, "otp_code": dev_otp}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=pub_csrf,
+            REMOTE_ADDR="10.40.0.4",
+        )
+        self.assertEqual(r_ver.status_code, 200, r_ver.content)
+        self.assertEqual(User.objects.get(email=unver_email).email_verified, 1)
