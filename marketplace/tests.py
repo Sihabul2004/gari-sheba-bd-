@@ -1939,3 +1939,31 @@ class Phase3AdminApiTests(SimpleTestCase):
         self.assertEqual(r_bak["Content-Type"], "application/zip")
         with zipfile.ZipFile(io.BytesIO(r_bak.content)) as zf:
             self.assertIn("data.db", zf.namelist())
+
+
+class Phase4CleanupTests(SimpleTestCase):
+    """Phase 4 cleanup: old handler deleted, zero csrf_exempt in URLs, WhiteNoise & CI present."""
+
+    def test_1_old_handler_deleted_and_no_csrf_exempt_routes(self):
+        from marketplace import urls as m_urls
+
+        self.assertFalse(os.path.exists(os.path.join(mech_db.BASE_DIR, "marketplace", "django_handler.py")))
+        self.assertFalse(os.path.exists(os.path.join(mech_db.BASE_DIR, "marketplace", "views_api.py")))
+        for pattern in m_urls.urlpatterns:
+            cb = getattr(pattern, "callback", None)
+            self.assertFalse(getattr(cb, "csrf_exempt", False), f"Route {pattern.pattern} must not be csrf_exempt")
+
+    def test_2_whitenoise_ci_workflow_and_api_fallback(self):
+        from django.conf import settings
+
+        self.assertIn("whitenoise.middleware.WhiteNoiseMiddleware", settings.MIDDLEWARE)
+        self.assertEqual(
+            settings.STORAGES["staticfiles"]["BACKEND"],
+            "whitenoise.storage.CompressedStaticFilesStorage",
+        )
+        self.assertTrue(os.path.isdir(settings.STATIC_ROOT))
+        self.assertTrue(os.path.isfile(os.path.join(mech_db.BASE_DIR, ".github", "workflows", "tests.yml")))
+
+        r_404 = Client().get("/api/does-not-exist")
+        self.assertEqual(r_404.status_code, 404)
+        self.assertEqual(r_404.json()["error"], "Endpoint not found.")

@@ -22,4 +22,6 @@
   - `bookings`: converted all 23 booking endpoints & batch serializer/billing to ORM without `csrf_exempt` (`marketplace/views_bookings.py`)
   - `workshop`: converted all 21 workshop endpoints to ORM + `@role_required("workshop")`, removed `csrf_exempt` (`marketplace/views_workshop.py`)
   - `admin`: converted all admin endpoints (`/api/shops`, `/api/ads*`, `/api/admin/*`) to ORM + `@role_required("admin", hide_as_not_found=True)` (`marketplace/views_admin.py`)
-- Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): in_progress
+- Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): done (`26/26` tests OK)
+  - Removed `marketplace/django_handler.py`, `marketplace/views_api.py`, and duplicate ORM block in `core/billing.py`
+  - Configured WhiteNoise `CompressedStaticFilesStorage` (`mech_project/settings.py`, `render.yaml`, `staticfiles/.gitkeep`) and added `.github/workflows/tests.yml`

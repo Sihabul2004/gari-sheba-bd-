@@ -46,7 +46,6 @@ from marketplace.views_admin import (
     admin_workshop_commission_payment_view,
     admin_workshop_commission_update_view,
 )
-from marketplace.views_api import api_fallback_view
 from marketplace.views_workshop import (
     workshop_accept_view,
     workshop_booking_status_view,
@@ -117,7 +116,7 @@ from marketplace.views_customer import (
     notifications_view,
     vouchers_validate_view,
 )
-from marketplace.views_pages import serve_public_asset, serve_robots, serve_upload
+from marketplace.views_pages import api_fallback_view, serve_public_asset, serve_robots, serve_upload
 from marketplace.views_public import (
     ads_collection_view,
     catalog_view,

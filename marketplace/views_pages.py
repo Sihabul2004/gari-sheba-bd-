@@ -196,3 +196,8 @@ def serve_public_asset(request, **_kwargs):
         resp["Cache-Control"] = "no-cache, no-store, must-revalidate"
         resp["Pragma"] = "no-cache"
     return resp
+
+
+def api_fallback_view(request, **_kwargs):
+    """Return consistent JSON 404 for unknown /api/* paths."""
+    return json_response({"error": "Endpoint not found."}, HTTPStatus.NOT_FOUND)

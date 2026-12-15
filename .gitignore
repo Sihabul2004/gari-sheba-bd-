@@ -14,3 +14,5 @@ __pycache__/
 .DS_Store
 .neon
 node_modules/
+staticfiles/*
+!staticfiles/.gitkeep
