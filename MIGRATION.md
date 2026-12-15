@@ -16,5 +16,7 @@
   - Custom `MechScryptPasswordHasher` (`core/hashers.py`) + `PBKDF2PasswordHasher` primary (`mech_project/settings.py`)
   - Django `AUTH_PASSWORD_VALIDATORS` (`MinimumLengthValidator` + `core/validators.py`), `MechAuthBackend` + `django.contrib.auth` sync (`core/auth.py`)
   - Django DB sessions (`gc_session`) & `CsrfViewMiddleware` (`gc_csrf` / `X-CSRF-Token`) wired through `core/http.py` & `marketplace/django_handler.py`
-- Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): pending
+- Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): in_progress (`public` done: 16/16 tests OK)
+  - `public`: converted 8 endpoints to plain Django ORM views without `csrf_exempt` (`marketplace/views_public.py`, `marketplace/urls.py`, `core/http.py`)
+  - Next groups: `customer`, `bookings`, `workshop`, `admin`
 - Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending

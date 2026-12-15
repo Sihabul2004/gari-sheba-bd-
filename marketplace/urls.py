@@ -8,10 +8,19 @@ from marketplace.views_api import (
     auth_api_view,
     booking_api_view,
     customer_api_view,
-    public_api_view,
     workshop_api_view,
 )
 from marketplace.views_pages import serve_public_asset, serve_robots, serve_upload
+from marketplace.views_public import (
+    ads_collection_view,
+    catalog_view,
+    health_view,
+    partners_apply_view,
+    reviews_view,
+    vehicle_specs_view,
+    workshop_detail_view,
+    workshops_discover_view,
+)
 
 _admin_slug = ADMIN_PATH.strip("/") or "admin"
 
@@ -41,15 +50,15 @@ urlpatterns = [
     path(_admin_slug, serve_public_asset),
     path("admin.js", serve_public_asset),
 
-    # ── Public Discovery & Marketplace APIs ──────────────────────────────────
-    path("api/health", public_api_view),
-    path("api/vehicles/specs", public_api_view),
-    path("api/catalog", public_api_view),
-    path("api/workshops/discover", public_api_view),
-    re_path(r"^api/workshops/\d+$", public_api_view),
-    path("api/reviews", public_api_view),
-    path("api/partners/apply", public_api_view),
-    path("api/ads", admin_api_view),
+    # ── Public Discovery & Marketplace APIs (ORM, no csrf_exempt) ──────────
+    path("api/health", health_view),
+    path("api/vehicles/specs", vehicle_specs_view),
+    path("api/catalog", catalog_view),
+    path("api/workshops/discover", workshops_discover_view),
+    path("api/workshops/<int:shop_id>", workshop_detail_view),
+    path("api/reviews", reviews_view),
+    path("api/partners/apply", partners_apply_view),
+    path("api/ads", ads_collection_view),
     re_path(r"^api/ads/\d+$", admin_api_view),
 
     # ── Authentication & Profile APIs ────────────────────────────────────────

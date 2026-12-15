@@ -3,6 +3,7 @@ import hashlib
 import os
 from http import HTTPStatus
 from django.http import HttpResponse, HttpResponsePermanentRedirect
+from django.middleware.csrf import get_token
 from django.views.decorators.http import require_GET
 
 from core.db import UPLOADS_DIR, get_conn, load_media_file
@@ -191,6 +192,7 @@ def serve_public_asset(request, **_kwargs):
     elif ext in (".css", ".js"):
         resp["Cache-Control"] = "public, max-age=60, must-revalidate"
     else:
+        get_token(request)
         resp["Cache-Control"] = "no-cache, no-store, must-revalidate"
         resp["Pragma"] = "no-cache"
     return resp

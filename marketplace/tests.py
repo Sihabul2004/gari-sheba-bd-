@@ -31,6 +31,36 @@ def _clear_rate_limits():
                 val.clear()
 
 
+def _enter_isolated_mech_db(cls, prefix):
+    cls._orig_data_dir = mech_db.DATA_DIR
+    cls._orig_db_path = mech_db.DB_PATH
+    cls._orig_use_pg = mech_db.USE_POSTGRES
+    cls._orig_dj_name = connections["default"].settings_dict["NAME"]
+    cls._tmpdir = tempfile.TemporaryDirectory(prefix=prefix)
+    mech_db.DATA_DIR = cls._tmpdir.name
+    mech_db.DB_PATH = os.path.join(cls._tmpdir.name, "test_mech.db")
+    mech_db.USE_POSTGRES = False
+    mech_db.init_db()
+    conn = connections["default"]
+    conn.settings_dict["NAME"] = mech_db.DB_PATH
+    if conn.connection is not None:
+        conn.connection.close()
+        conn.connection = None
+    call_command("migrate", "--fake-initial", "--noinput", verbosity=0)
+
+
+def _exit_isolated_mech_db(cls):
+    conn = connections["default"]
+    conn.settings_dict["NAME"] = cls._orig_dj_name
+    if conn.connection is not None:
+        conn.connection.close()
+        conn.connection = None
+    mech_db.DATA_DIR = cls._orig_data_dir
+    mech_db.DB_PATH = cls._orig_db_path
+    mech_db.USE_POSTGRES = cls._orig_use_pg
+    cls._tmpdir.cleanup()
+
+
 class Phase0SecurityTests(SimpleTestCase):
     """Phase 0 security & correctness regression tests (no production DB touched)."""
     databases = {"default"}
@@ -38,27 +68,11 @@ class Phase0SecurityTests(SimpleTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._orig_data_dir = mech_db.DATA_DIR
-        cls._orig_db_path = mech_db.DB_PATH
-        cls._orig_use_pg = mech_db.USE_POSTGRES
-        cls._orig_dj_name = connections["default"].settings_dict["NAME"]
-        cls._tmpdir = tempfile.TemporaryDirectory(prefix="mech_phase0_test_")
-        mech_db.DATA_DIR = cls._tmpdir.name
-        mech_db.DB_PATH = os.path.join(cls._tmpdir.name, "test_mech.db")
-        mech_db.USE_POSTGRES = False
-        mech_db.init_db()
-        connections["default"].close()
-        connections["default"].settings_dict["NAME"] = mech_db.DB_PATH
-        call_command("migrate", "--fake-initial", "--noinput", verbosity=0)
+        _enter_isolated_mech_db(cls, "mech_phase0_test_")
 
     @classmethod
     def tearDownClass(cls):
-        connections.close_all()
-        connections["default"].settings_dict["NAME"] = cls._orig_dj_name
-        mech_db.DATA_DIR = cls._orig_data_dir
-        mech_db.DB_PATH = cls._orig_db_path
-        mech_db.USE_POSTGRES = cls._orig_use_pg
-        cls._tmpdir.cleanup()
+        _exit_isolated_mech_db(cls)
         super().tearDownClass()
 
     def setUp(self):
@@ -505,27 +519,11 @@ class Phase2AuthTests(SimpleTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._orig_data_dir = mech_db.DATA_DIR
-        cls._orig_db_path = mech_db.DB_PATH
-        cls._orig_use_pg = mech_db.USE_POSTGRES
-        cls._orig_dj_name = connections["default"].settings_dict["NAME"]
-        cls._tmpdir = tempfile.TemporaryDirectory(prefix="mech_phase2_test_")
-        mech_db.DATA_DIR = cls._tmpdir.name
-        mech_db.DB_PATH = os.path.join(cls._tmpdir.name, "test_mech.db")
-        mech_db.USE_POSTGRES = False
-        mech_db.init_db()
-        connections["default"].close()
-        connections["default"].settings_dict["NAME"] = mech_db.DB_PATH
-        call_command("migrate", "--fake-initial", "--noinput", verbosity=0)
+        _enter_isolated_mech_db(cls, "mech_phase2_test_")
 
     @classmethod
     def tearDownClass(cls):
-        connections.close_all()
-        connections["default"].settings_dict["NAME"] = cls._orig_dj_name
-        mech_db.DATA_DIR = cls._orig_data_dir
-        mech_db.DB_PATH = cls._orig_db_path
-        mech_db.USE_POSTGRES = cls._orig_use_pg
-        cls._tmpdir.cleanup()
+        _exit_isolated_mech_db(cls)
         super().tearDownClass()
 
     def setUp(self):
@@ -672,3 +670,254 @@ class Phase2AuthTests(SimpleTestCase):
         self.assertTrue(c1.get("/api/me", REMOTE_ADDR="10.20.0.3").json()["authenticated"] is False)
         self.assertTrue(c2.get("/api/me", REMOTE_ADDR="10.20.0.4").json()["authenticated"] is True)
         self.assertIsNotNone(ws_uid)
+
+
+class Phase3PublicApiTests(SimpleTestCase):
+    """Phase 3 Group 1 (public APIs): ORM views, no @csrf_exempt, permission & privacy enforcement."""
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _enter_isolated_mech_db(cls, "mech_phase3_pub_")
+
+    @classmethod
+    def tearDownClass(cls):
+        _exit_isolated_mech_db(cls)
+        super().tearDownClass()
+
+    def setUp(self):
+        from core.services import _hot_cache_clear
+        _clear_rate_limits()
+        _hot_cache_clear()
+
+    def _seed_user(self, *, role="customer", phone="", email="", shop_id=None, password="Password123"):
+        from core.models import User
+        uname = (email or phone or f"u_{uuid.uuid4().hex[:8]}").lower()
+        return User.objects.create(
+            name=f"User {uname[:8]}",
+            phone=phone,
+            email=email.lower(),
+            email_verified=1,
+            username=uname,
+            role=role,
+            shop_id=shop_id,
+            password_hash=mech_db.hash_password(password),
+            default_zone="bashundhara",
+            created_at=mech_db.now_iso(),
+        )
+
+    def test_1_public_views_have_no_csrf_exempt_and_enforce_methods(self):
+        from marketplace import views_public
+        for fn in (
+            views_public.health_view,
+            views_public.vehicle_specs_view,
+            views_public.catalog_view,
+            views_public.workshops_discover_view,
+            views_public.workshop_detail_view,
+            views_public.ads_collection_view,
+            views_public.reviews_view,
+            views_public.partners_apply_view,
+        ):
+            self.assertFalse(getattr(fn, "csrf_exempt", False), f"{fn.__name__} must not be csrf_exempt")
+
+        c = Client()
+        self.assertEqual(c.post("/api/catalog", "{}", content_type="application/json").status_code, 405)
+        self.assertEqual(c.get("/api/partners/apply").status_code, 405)
+        self.assertEqual(c.get("/api/health").json()["brand"], "MECH")
+        self.assertIn("specs", c.get("/api/vehicles/specs?q=toyota").json())
+        cat = c.get("/api/catalog").json()
+        self.assertIn("services", cat)
+        self.assertIn("visit_fees", cat)
+
+    def test_2_discover_detail_ads_and_reviews_permissions_and_filtering(self):
+        from core.models import Ad, Booking, PartnerShop
+
+        t = mech_db.now_iso()
+        shop_pub = PartnerShop.objects.create(
+            shop_name="Apex Wiring Works",
+            owner_name="Karim",
+            phone="01711009901",
+            zone="bashundhara",
+            address="Plot 12, Bashundhara R/A",
+            supports_car=1,
+            supports_bike=1,
+            supports_sos=1,
+            supports_home=1,
+            supports_in_workshop=0,
+            capabilities_json='["general_repair","battery_electrical"]',
+            is_available=1,
+            is_online=1,
+            is_suspended=0,
+            verification_status="VERIFIED",
+            created_at=t,
+        )
+        shop_other = PartnerShop.objects.create(
+            shop_name="Hidden Suspended Garage",
+            owner_name="Suspended Owner",
+            phone="01711009902",
+            zone="dhanmondi",
+            address="Road 4, Dhanmondi",
+            is_suspended=1,
+            created_at=t,
+        )
+        shop_other_active = PartnerShop.objects.create(
+            shop_name="Dhanmondi Brakes",
+            owner_name="Rahim",
+            phone="01711009903",
+            zone="dhanmondi",
+            address="Road 7, Dhanmondi",
+            supports_in_workshop=1,
+            is_suspended=0,
+            created_at=t,
+        )
+
+        # Reviews: 1 public completed, 1 private completed (must stay hidden)
+        Booking.objects.create(
+            booking_code=f"MECH-PUB-{uuid.uuid4().hex[:6]}",
+            customer_name="Sajib Hasan",
+            customer_phone="01711009911",
+            zone="bashundhara",
+            service_mode="roadside",
+            vehicle_type="car",
+            issue_category="Wiring Repair",
+            address_text="Block C",
+            assigned_shop=shop_pub,
+            status="COMPLETED",
+            rating_score=5,
+            rating_comment="Fast electrical fix!",
+            rated_at="2026-12-10",
+            is_review_public=1,
+            created_at=t,
+            updated_at=t,
+        )
+        Booking.objects.create(
+            booking_code=f"MECH-PRIV-{uuid.uuid4().hex[:6]}",
+            customer_name="Secret Reviewer",
+            customer_phone="01711009912",
+            zone="bashundhara",
+            service_mode="roadside",
+            vehicle_type="car",
+            issue_category="Hidden",
+            address_text="Block D",
+            assigned_shop=shop_pub,
+            status="COMPLETED",
+            rating_score=1,
+            rating_comment="Must not appear",
+            rated_at="2026-12-10",
+            is_review_public=0,
+            created_at=t,
+            updated_at=t,
+        )
+
+        Ad.objects.create(badge="LIVE", title="Active Promo", subtitle="Visible to all", is_active=1, created_at=t)
+        Ad.objects.create(badge="DRAFT", title="Inactive Ad", subtitle="Admin only", is_active=0, created_at=t)
+
+        c = Client()
+        # Discover excludes suspended shops & supports capability/search filter without leaking password
+        r_disc = c.get("/api/workshops/discover?q=wiring&zone=bashundhara")
+        self.assertEqual(r_disc.status_code, 200)
+        ws_list = r_disc.json()["workshops"]
+        ws_ids = [w["id"] for w in ws_list]
+        self.assertIn(shop_pub.id, ws_ids)
+        self.assertNotIn(shop_other.id, ws_ids)
+        self.assertNotIn(shop_other_active.id, ws_ids)
+        self.assertNotIn("password", ws_list[0])
+
+        # Suspended shop detail -> 404
+        self.assertEqual(c.get(f"/api/workshops/{shop_other.id}").status_code, 404)
+
+        # Public detail masks workshop phone & non-in-workshop address
+        r_pub_det = c.get(f"/api/workshops/{shop_pub.id}")
+        self.assertEqual(r_pub_det.status_code, 200)
+        self.assertEqual(r_pub_det.json()["workshop"]["phone"], "Shared after booking confirmation")
+        self.assertNotEqual(r_pub_det.json()["workshop"]["address"], "Plot 12, Bashundhara R/A")
+
+        # Other workshop session also sees masked phone for shop_pub
+        other_ws_u = self._seed_user(role="workshop", email=f"wother_{uuid.uuid4().hex[:5]}@example.com", shop_id=shop_other_active.id)
+        c_other = Client()
+        r_lo = c_other.post("/api/login", data=json.dumps({"username": other_ws_u.username, "password": "Password123"}), content_type="application/json", REMOTE_ADDR="10.30.0.1")
+        self.assertEqual(r_lo.status_code, 200, r_lo.content)
+        self.assertEqual(
+            c_other.get(f"/api/workshops/{shop_pub.id}", REMOTE_ADDR="10.30.0.1").json()["workshop"]["phone"],
+            "Shared after booking confirmation",
+        )
+
+        # Own workshop session & admin see real phone & address
+        self_ws_u = self._seed_user(role="workshop", email=f"wself_{uuid.uuid4().hex[:5]}@example.com", shop_id=shop_pub.id)
+        c_self = Client()
+        r_ls = c_self.post("/api/login", data=json.dumps({"username": self_ws_u.username, "password": "Password123"}), content_type="application/json", REMOTE_ADDR="10.30.0.2")
+        self.assertEqual(r_ls.status_code, 200, r_ls.content)
+        self_det = c_self.get(f"/api/workshops/{shop_pub.id}", REMOTE_ADDR="10.30.0.2").json()["workshop"]
+        self.assertEqual(self_det["phone"], "01711009901")
+        self.assertEqual(self_det["address"], "Plot 12, Bashundhara R/A")
+
+        # Ads ?all=1 stays restricted to admin only
+        self.assertTrue(all(a["is_active"] == 1 for a in c.get("/api/ads?all=1").json()["ads"]))
+        self.assertTrue(all(a["is_active"] == 1 for a in c_self.get("/api/ads?all=1", REMOTE_ADDR="10.30.0.2").json()["ads"]))
+        admin_u = self._seed_user(role="admin", email=f"adm_{uuid.uuid4().hex[:5]}@example.com")
+        c_adm = Client()
+        r_la = c_adm.post("/api/login", data=json.dumps({"username": admin_u.username, "password": "Password123"}), content_type="application/json", REMOTE_ADDR="10.30.0.3")
+        self.assertEqual(r_la.status_code, 200, r_la.content)
+        adm_ads = c_adm.get("/api/ads?all=1", REMOTE_ADDR="10.30.0.3").json()["ads"]
+        self.assertTrue(any(a["is_active"] == 0 for a in adm_ads))
+        self.assertEqual(c_adm.get(f"/api/workshops/{shop_pub.id}", REMOTE_ADDR="10.30.0.3").json()["workshop"]["phone"], "01711009901")
+
+        # Public reviews exclude private reviews and abbreviate customer names
+        revs = c.get("/api/reviews").json()["reviews"]
+        self.assertTrue(any(r["customer_name"] == "Sajib H." for r in revs))
+        self.assertFalse(any(r["rating_comment"] == "Must not appear" for r in revs))
+
+    def test_3_partners_apply_requires_csrf_validates_policy_and_creates_orm_records(self):
+        from core.models import AuditLog, BlockedPhone, Notification, PartnerShop, User
+
+        payload = {
+            "shop_name": "Dhaka Auto Care",
+            "owner_name": "Tariqul Islam",
+            "phone": "01755667788",
+            "zone": "bashundhara",
+            "address": "House 10, Block F, Bashundhara R/A",
+            "password": "PartnerPass123",
+            "supports_car": True,
+            "supports_bike": True,
+        }
+
+        c = Client(enforce_csrf_checks=True)
+        # Missing CSRF token -> 403 because csrf_exempt was removed
+        r_no_csrf = c.post("/api/partners/apply", data=json.dumps(payload), content_type="application/json", REMOTE_ADDR="10.30.0.4")
+        self.assertEqual(r_no_csrf.status_code, 403)
+
+        # Fetch CSRF cookie + token via GET /api/me, then submit cleanly
+        r_me = c.get("/api/me", REMOTE_ADDR="10.30.0.4")
+        csrf_token = r_me.json()["csrf_token"]
+
+        r_ok = c.post(
+            "/api/partners/apply",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=csrf_token,
+            REMOTE_ADDR="10.30.0.4",
+        )
+        self.assertEqual(r_ok.status_code, 201, r_ok.content)
+        body = r_ok.json()
+        self.assertEqual(body["verification_status"], "PENDING_REVIEW")
+        shop_id = body["shop_id"]
+        username = body["username"]
+
+        self.assertTrue(PartnerShop.objects.filter(id=shop_id, shop_name="Dhaka Auto Care").exists())
+        u_obj = User.objects.get(username=username, role="workshop", shop_id=shop_id)
+        self.assertTrue(check_password("PartnerPass123", u_obj.password_hash))
+        self.assertTrue(Notification.objects.filter(role="admin", category="partner_apply", title__icontains="Dhaka Auto Care").exists())
+        self.assertTrue(AuditLog.objects.filter(action="PARTNER_APPLICATION", target_id=str(shop_id)).exists())
+
+        # Blocked phone must return 403
+        BlockedPhone.objects.create(phone="01755667799", reason="Spam", created_at=mech_db.now_iso())
+        bad_payload = dict(payload, phone="01755667799", shop_name="Blocked Garage")
+        r_blk = c.post(
+            "/api/partners/apply",
+            data=json.dumps(bad_payload),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=csrf_token,
+            REMOTE_ADDR="10.30.0.5",
+        )
+        self.assertEqual(r_blk.status_code, 403)

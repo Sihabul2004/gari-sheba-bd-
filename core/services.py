@@ -800,6 +800,86 @@ def derive_unique_username(conn, raw_hint):
     return cand
 
 
+def orm_get_setting(key, default_val):
+    from core.models import PlatformSetting
+    raw = PlatformSetting.objects.filter(key=key).values_list("value_json", flat=True).first()
+    if not raw:
+        return default_val
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default_val
+
+
+def orm_get_all_settings(defaults_map=None):
+    from core.models import PlatformSetting
+    out = dict(defaults_map or {})
+    for k, raw in PlatformSetting.objects.values_list("key", "value_json"):
+        if defaults_map is not None and k not in defaults_map:
+            continue
+        try:
+            out[k] = json.loads(raw)
+        except Exception:
+            pass
+    return out
+
+
+def orm_get_whatsapp_business_phone():
+    saved = str(orm_get_setting("whatsapp_business_phone", DEFAULT_WHATSAPP_PHONE) or "").strip()
+    valid, err = validate_bd_phone(saved)
+    return valid if not err and valid else DEFAULT_WHATSAPP_PHONE
+
+
+def orm_is_phone_blocked(raw_phone):
+    from core.models import BlockedPhone
+    norm = normalize_phone(raw_phone)
+    if not norm:
+        return False
+    return BlockedPhone.objects.filter(phone=norm).exists()
+
+
+def orm_derive_unique_username(raw_hint):
+    from core.models import User
+    base = re.sub(r"[^a-z0-9_.-]", "", str(raw_hint or "").lower().split("@")[0])[:24]
+    if len(base) < 3 or base == ADMIN_USER.lower():
+        base = f"user_{secrets.token_hex(3)}"
+    cand = base
+    suffix = 1
+    while User.objects.filter(username__iexact=cand).exists():
+        suffix += 1
+        cand = f"{base[:20]}_{suffix}"
+    return cand
+
+
+def orm_create_notification(user_id=None, role="customer", shop_id=None, booking_code="", category="booking", title="", message=""):
+    from core.models import Notification
+    Notification.objects.create(
+        user_id=user_id,
+        role=role,
+        shop_id=shop_id,
+        booking_code=booking_code,
+        category=category,
+        title=str(title)[:140],
+        message=str(message)[:400],
+        is_read=0,
+        created_at=now_iso(),
+    )
+
+
+def orm_log_audit(actor_user_id, actor_role, actor_name, action, target_type, target_id, details=""):
+    from core.models import AuditLog
+    AuditLog.objects.create(
+        actor_user_id=actor_user_id,
+        actor_role=actor_role,
+        actor_name=actor_name or "",
+        action=action,
+        target_type=target_type,
+        target_id=str(target_id),
+        details=details or "",
+        created_at=now_iso(),
+    )
+
+
 def record_status_change(conn, booking_id, from_status, to_status, actor_uid, actor_role, actor_name, note=""):
     conn.execute(
         """

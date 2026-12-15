@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 from datetime import datetime, timedelta
+from functools import wraps
 from http import HTTPStatus
 from django.contrib.auth import logout as django_logout
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
@@ -220,3 +221,50 @@ def require_role(request, allowed_roles, hide_as_not_found=False):
         {"error": "Authorisation required."},
         HTTPStatus.UNAUTHORIZED if not sess else HTTPStatus.FORBIDDEN,
     )
+
+
+def role_required(*allowed_roles, hide_as_not_found=False):
+    """Decorator enforcing MECH role permissions on plain Django view functions."""
+    allowed = set(allowed_roles)
+
+    def _decorator(view_func):
+        @wraps(view_func)
+        def _wrapped(request, *args, **kwargs):
+            sess, err = require_role(request, allowed, hide_as_not_found=hide_as_not_found)
+            if err is not None:
+                return err
+            request.mech_session = sess
+            return view_func(request, *args, **kwargs)
+
+        return _wrapped
+
+    return _decorator
+
+
+def rate_limit_api(bucket, max_requests, window_seconds, methods=None):
+    """Decorator applying MECH's trusted-IP rate limiter to a Django view."""
+    allowed_methods = {m.upper() for m in methods} if methods else None
+
+    def _decorator(view_func):
+        @wraps(view_func)
+        def _wrapped(request, *args, **kwargs):
+            if allowed_methods is None or request.method.upper() in allowed_methods:
+                rl = check_rate_limit(request, bucket, max_requests, window_seconds)
+                if rl is not None:
+                    return rl
+            return view_func(request, *args, **kwargs)
+
+        return _wrapped
+
+    return _decorator
+
+
+def parse_json_object_body(request):
+    """Read and validate a JSON object body, returning `(dict, None)` or `(None, error_response)`."""
+    try:
+        data = read_json_body(request)
+    except Exception:
+        return None, json_response({"error": "Invalid JSON body."}, HTTPStatus.BAD_REQUEST)
+    if data is None or not isinstance(data, dict):
+        return None, json_response({"error": "JSON object body required."}, HTTPStatus.BAD_REQUEST)
+    return data, None
