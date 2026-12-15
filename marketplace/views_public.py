@@ -40,7 +40,7 @@ from core.services import (
     validate_person_name,
 )
 from core.vehicle_specs import search_vehicle_specs
-from marketplace.views_api import admin_api_view
+from marketplace.views_admin import admin_ads_create_view
 
 TERMINAL_JOB_STATUSES = ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
 
@@ -518,7 +518,7 @@ def workshop_detail_view(request, shop_id):
 @require_http_methods(["GET", "POST"])
 def ads_collection_view(request):
     if request.method == "POST":
-        return admin_api_view(request)
+        return admin_ads_create_view(request)
 
     rl = rate_limit_api("api_get", 240, 60)(lambda req: None)(request)
     if rl is not None:

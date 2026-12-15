@@ -16,10 +16,10 @@
   - Custom `MechScryptPasswordHasher` (`core/hashers.py`) + `PBKDF2PasswordHasher` primary (`mech_project/settings.py`)
   - Django `AUTH_PASSWORD_VALIDATORS` (`MinimumLengthValidator` + `core/validators.py`), `MechAuthBackend` + `django.contrib.auth` sync (`core/auth.py`)
   - Django DB sessions (`gc_session`) & `CsrfViewMiddleware` (`gc_csrf` / `X-CSRF-Token`) wired through `core/http.py` & `marketplace/django_handler.py`
-- Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): in_progress
+- Phase 3 (APIs -> ORM + role decorators: public, customer, bookings, workshop, admin): done
   - `public`: converted 8 endpoints to plain Django ORM views without `csrf_exempt` (`marketplace/views_public.py`)
   - `customer` & `auth`: converted 16 endpoints to ORM + `@role_required`, removed `csrf_exempt`, aligned `public/login.js` CSRF (`marketplace/views_customer.py`, `marketplace/views_auth.py`)
   - `bookings`: converted all 23 booking endpoints & batch serializer/billing to ORM without `csrf_exempt` (`marketplace/views_bookings.py`)
   - `workshop`: converted all 21 workshop endpoints to ORM + `@role_required("workshop")`, removed `csrf_exempt` (`marketplace/views_workshop.py`)
-  - Next group: `admin`
-- Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending
+  - `admin`: converted all admin endpoints (`/api/shops`, `/api/ads*`, `/api/admin/*`) to ORM + `@role_required("admin", hide_as_not_found=True)` (`marketplace/views_admin.py`)
+- Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): in_progress

@@ -1725,3 +1725,217 @@ class Phase3WorkshopApiTests(SimpleTestCase):
         )
         self.assertEqual(r_rep.status_code, 200)
         self.assertEqual(Booking.objects.get(id=b_obj.id).workshop_reply, "Thank you for visiting Pro Bay!")
+
+
+class Phase3AdminApiTests(SimpleTestCase):
+    """Phase 3 Group 5 (admin APIs): ORM views, 404 stealth on non-admin, no csrf_exempt & admin ops."""
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _enter_isolated_mech_db(cls, "mech_phase3_adm_")
+
+    @classmethod
+    def tearDownClass(cls):
+        _exit_isolated_mech_db(cls)
+        super().tearDownClass()
+
+    def setUp(self):
+        from core.services import _hot_cache_clear
+        _clear_rate_limits()
+        _hot_cache_clear()
+
+    def _seed_user(self, *, role="customer", phone="", email="", shop_id=None, password="Password123"):
+        from core.models import User
+        uname = (email or phone or f"u_{uuid.uuid4().hex[:8]}").lower()
+        return User.objects.create(
+            name=f"User {uname[:8]}",
+            phone=phone,
+            email=email.lower(),
+            email_verified=1,
+            username=uname,
+            role=role,
+            shop_id=shop_id,
+            password_hash=mech_db.hash_password(password),
+            default_zone="bashundhara",
+            created_at=mech_db.now_iso(),
+        )
+
+    def _csrf_login(self, username, password="Password123", ip="10.70.0.1"):
+        c = Client(enforce_csrf_checks=True)
+        c0 = c.get("/api/me", REMOTE_ADDR=ip).json()["csrf_token"]
+        res = c.post(
+            "/api/login",
+            data=json.dumps({"username": username, "password": password}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c0,
+            REMOTE_ADDR=ip,
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        return c, res.json()["csrf_token"]
+
+    def test_1_no_csrf_exempt_and_hidden_admin_routes_return_404(self):
+        from marketplace import views_admin
+
+        for name in dir(views_admin):
+            obj = getattr(views_admin, name)
+            if callable(obj) and name.endswith("_view"):
+                self.assertFalse(getattr(obj, "csrf_exempt", False), f"{name} must not be csrf_exempt")
+
+        cust_u = self._seed_user(role="customer", phone="01755007701", email=f"admc_{uuid.uuid4().hex[:5]}@example.com")
+        ws_u = self._seed_user(role="workshop", email=f"admw_{uuid.uuid4().hex[:5]}@example.com")
+        c_cust, cust_csrf = self._csrf_login(cust_u.username, ip="10.70.0.2")
+        c_ws, ws_csrf = self._csrf_login(ws_u.username, ip="10.70.0.3")
+        c_anon = Client(enforce_csrf_checks=True)
+
+        for getter, ip in ((c_anon, "127.0.0.1"), (c_cust, "10.70.0.2"), (c_ws, "10.70.0.3")):
+            for ep in ("/api/admin/bootstrap", "/api/admin/analytics", "/api/admin/users", "/api/shops", "/api/admin/backup"):
+                self.assertEqual(getter.get(ep, REMOTE_ADDR=ip).status_code, 404, f"{ep} should be 404")
+
+        for actor, csrf, ip in ((c_cust, cust_csrf, "10.70.0.2"), (c_ws, ws_csrf, "10.70.0.3")):
+            self.assertEqual(
+                actor.post("/api/shops", data=json.dumps({"shop_name": "X"}), content_type="application/json", HTTP_X_CSRF_TOKEN=csrf, REMOTE_ADDR=ip).status_code,
+                404,
+            )
+            self.assertEqual(
+                actor.post("/api/ads", data=json.dumps({"title": "X", "subtitle": "Y"}), content_type="application/json", HTTP_X_CSRF_TOKEN=csrf, REMOTE_ADDR=ip).status_code,
+                404,
+            )
+            self.assertEqual(
+                actor.patch("/api/admin/settings/commission", data=json.dumps({"default_rate_pct": 12}), content_type="application/json", HTTP_X_CSRF_TOKEN=csrf, REMOTE_ADDR=ip).status_code,
+                404,
+            )
+
+    def test_2_admin_bootstrap_shops_catalog_settings_financials_and_exports(self):
+        import zipfile
+        from core.models import Booking, Complaint, MembershipSubscription, Payment, User, Voucher, WarrantyClaim
+
+        adm_u = self._seed_user(role="admin", email=f"admop_{uuid.uuid4().hex[:5]}@example.com")
+        cust_u = self._seed_user(role="customer", phone="01755007722", email=f"admc2_{uuid.uuid4().hex[:5]}@example.com")
+        c_adm, adm_csrf = self._csrf_login(adm_u.username, ip="10.70.0.4")
+
+        # Bootstrap + Analytics + Export CSV + Backup ZIP
+        r_boot = c_adm.get("/api/admin/bootstrap", REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_boot.status_code, 200, r_boot.content)
+        self.assertIn("analytics", r_boot.json())
+        self.assertIn("commission_ledger", r_boot.json())
+        self.assertEqual(c_adm.get("/api/admin/analytics", REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        # Create shop -> Verify -> Pricing Permission -> Commission Override -> Commission Payment
+        r_sh = c_adm.post(
+            "/api/shops",
+            data=json.dumps({
+                "shop_name": "Banani Auto Hub", "owner_name": "Hasan Mahmud", "phone": "01711889900",
+                "zone": "bashundhara", "address": "Plot 7, Block D", "username": f"banani_{uuid.uuid4().hex[:4]}",
+                "password": "ShopPass123",
+            }),
+            content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4",
+        )
+        self.assertEqual(r_sh.status_code, 201, r_sh.content)
+        sid = r_sh.json()["shop"]["id"]
+        self.assertEqual(
+            c_adm.patch(f"/api/admin/shops/{sid}/verify", data=json.dumps({"verification_status": "VERIFIED"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["shop"]["verification_status"],
+            "VERIFIED",
+        )
+        self.assertTrue(
+            c_adm.patch(f"/api/admin/shops/{sid}/pricing-permission", data=json.dumps({"allow_custom_pricing": True}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["shop"]["allow_custom_pricing"]
+        )
+        self.assertEqual(
+            c_adm.patch(f"/api/admin/workshops/{sid}/commission", data=json.dumps({"commission_rate_override": 12.5}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["shop"]["commission_rate_override"],
+            12.5,
+        )
+        self.assertEqual(
+            c_adm.post(f"/api/admin/workshops/{sid}/commission-payment", data=json.dumps({"amount": 500, "payment_method": "bKash", "reference": "BK99"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code,
+            201,
+        )
+
+        # Catalog CRUD + Ads CRUD + Vouchers CRUD + Settings updates
+        r_cat = c_adm.post(
+            "/api/admin/catalog",
+            data=json.dumps({"vehicle": "car", "title": "AC Gas Refill", "price": 1800}),
+            content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4",
+        )
+        self.assertEqual(r_cat.status_code, 200, r_cat.content)
+        cid = r_cat.json()["service"]["id"]
+        self.assertEqual(c_adm.patch(f"/api/admin/catalog/{cid}", data=json.dumps({"price": 1950}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["service"]["price"], 1950)
+        self.assertEqual(c_adm.delete(f"/api/admin/catalog/{cid}", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        r_ad = c_adm.post("/api/ads", data=json.dumps({"badge": "OFFER", "title": "20% Off", "subtitle": "Winter tune-up"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_ad.status_code, 201)
+        ad_id = r_ad.json()["ad"]["id"]
+        self.assertEqual(c_adm.patch(f"/api/ads/{ad_id}", data=json.dumps({"is_active": False}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["ad"]["is_active"], 0)
+        self.assertEqual(c_adm.delete(f"/api/ads/{ad_id}", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        r_v = c_adm.post("/api/admin/vouchers", data=json.dumps({"code": "WINTER15", "discount_type": "percent", "discount_value": 15}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_v.status_code, 201)
+        vid = r_v.json()["voucher"]["id"]
+        self.assertTrue(Voucher.objects.filter(id=vid, code="WINTER15").exists())
+        self.assertEqual(c_adm.delete(f"/api/admin/vouchers/{vid}", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        self.assertEqual(
+            c_adm.patch("/api/admin/settings/commission", data=json.dumps({"default_rate_pct": 10, "calculation_base": "labor_only"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["commission_config"]["calculation_base"],
+            "labor_only",
+        )
+        self.assertEqual(
+            c_adm.patch("/api/admin/settings/visit-fees", data=json.dumps({"home": {"car": 350}}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["visit_fees"]["home"]["car"],
+            350,
+        )
+
+        # Admin WhatsApp booking + bill correction + reset-otp + payment verify + settlement + refund
+        r_wa = c_adm.post(
+            "/api/admin/bookings/whatsapp",
+            data=json.dumps({"customer_name": "Tanvir Ahmed", "customer_phone": "01755007788", "zone": "bashundhara", "address_text": "Road 4, Bashundhara", "assigned_shop_id": sid}),
+            content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4",
+        )
+        self.assertEqual(r_wa.status_code, 201, r_wa.content)
+        b_code = r_wa.json()["booking"]["booking_code"]
+        b_id = Booking.objects.get(booking_code=b_code).id
+
+        r_corr = c_adm.post(
+            f"/api/admin/bookings/{b_code}/bill-correction",
+            data=json.dumps({"labor_cost": 600, "parts_cost": 400, "reason": "Verified extra hose replacement"}),
+            content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4",
+        )
+        self.assertEqual(r_corr.status_code, 200, r_corr.content)
+        self.assertEqual(c_adm.post(f"/api/admin/bookings/{b_code}/reset-otp", data=json.dumps({}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        p = Payment.objects.create(booking_id=b_id, invoice_number=f"INV-{b_code}", payment_method="bKash_Manual", transaction_ref="TX99", amount=1000, status="PAYMENT_VERIFICATION_PENDING", created_at=mech_db.now_iso())
+        r_pv = c_adm.patch(f"/api/admin/payments/{p.id}", data=json.dumps({"status": "PAID", "verification_note": "Checked"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_pv.status_code, 200)
+        self.assertEqual(Booking.objects.get(id=b_id).status, "COMPLETED")
+
+        st_id = c_adm.get("/api/admin/settlements", REMOTE_ADDR="10.70.0.4").json()["settlements"][0]["id"]
+        self.assertEqual(c_adm.patch(f"/api/admin/settlements/{st_id}", data=json.dumps({"status": "SETTLED", "payout_reference": "BANK-1"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["settlement"]["status"], "SETTLED")
+
+        r_rf = c_adm.post("/api/admin/refunds", data=json.dumps({"booking_code": b_code, "amount": 200, "reason": "Goodwill adjustment"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_rf.status_code, 201)
+        self.assertEqual(c_adm.patch(f"/api/admin/refunds/{r_rf.json()['refund']['id']}", data=json.dumps({}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["refund"]["status"], "REFUNDED")
+
+        # Complaints, warranty claims, membership verify, user role/suspend/reset-code, blocked phone, exports
+        comp = Complaint.objects.create(booking_id=b_id, user_id=cust_u.id, category="Billing", description="Check", created_at=mech_db.now_iso())
+        self.assertEqual(c_adm.patch(f"/api/admin/complaints/{comp.id}", data=json.dumps({"status": "RESOLVED", "admin_resolution": "Sorted"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["complaint"]["status"], "RESOLVED")
+        wc = WarrantyClaim.objects.create(booking_id=b_id, user_id=cust_u.id, issue_description="Leak", created_at=mech_db.now_iso())
+        self.assertEqual(c_adm.patch(f"/api/admin/warranty-claims/{wc.id}", data=json.dumps({"status": "APPROVED", "admin_note": "Fix"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["claim"]["status"], "APPROVED")
+
+        ms = MembershipSubscription.objects.create(user_id=cust_u.id, plan_id="gold", amount=500, created_at=mech_db.now_iso())
+        self.assertEqual(c_adm.patch(f"/api/admin/membership-subscriptions/{ms.id}", data=json.dumps({"status": "VERIFIED"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").json()["subscription"]["status"], "VERIFIED")
+        self.assertEqual(User.objects.get(id=cust_u.id).membership_plan, "gold")
+
+        r_rc = c_adm.post(f"/api/admin/users/{cust_u.id}/reset-code", data=json.dumps({}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_rc.status_code, 201)
+        self.assertEqual(len(r_rc.json()["reset_code"]), 6)
+
+        self.assertEqual(c_adm.post("/api/admin/blocked-phones", data=json.dumps({"phone": "01712345678"}), content_type="application/json", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 201)
+        self.assertEqual(c_adm.delete("/api/admin/blocked-phones/01712345678", HTTP_X_CSRF_TOKEN=adm_csrf, REMOTE_ADDR="10.70.0.4").status_code, 200)
+
+        for t_exp in ("bookings", "payments", "settlements"):
+            r_csv = c_adm.get(f"/api/admin/export/csv?type={t_exp}", REMOTE_ADDR="10.70.0.4")
+            self.assertEqual(r_csv.status_code, 200)
+            self.assertIn("text/csv", r_csv["Content-Type"])
+
+        r_bak = c_adm.get("/api/admin/backup", REMOTE_ADDR="10.70.0.4")
+        self.assertEqual(r_bak.status_code, 200)
+        self.assertEqual(r_bak["Content-Type"], "application/zip")
+        with zipfile.ZipFile(io.BytesIO(r_bak.content)) as zf:
+            self.assertIn("data.db", zf.namelist())
