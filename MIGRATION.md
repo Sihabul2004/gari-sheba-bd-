@@ -20,5 +20,6 @@
   - `public`: converted 8 endpoints to plain Django ORM views without `csrf_exempt` (`marketplace/views_public.py`)
   - `customer` & `auth`: converted 16 endpoints to ORM + `@role_required`, removed `csrf_exempt`, aligned `public/login.js` CSRF (`marketplace/views_customer.py`, `marketplace/views_auth.py`)
   - `bookings`: converted all 23 booking endpoints & batch serializer/billing to ORM without `csrf_exempt` (`marketplace/views_bookings.py`)
-  - Next groups: `workshop`, `admin`
+  - `workshop`: converted all 21 workshop endpoints to ORM + `@role_required("workshop")`, removed `csrf_exempt` (`marketplace/views_workshop.py`)
+  - Next group: `admin`
 - Phase 4 (Cleanup: delete old handler/unused code, WhiteNoise static, GitHub Actions tests): pending

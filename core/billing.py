@@ -506,10 +506,11 @@ def orm_create_quotation_version(
     additional_visit_fee=None,
     diagnosis_fee=None,
     is_admin_correction=False,
+    for_second_visit=False,
 ):
     from django.db.models import Max
-    from core.models import QuotationItem, QuotationVersion, Voucher
-    from core.services import orm_log_audit
+    from core.models import Booking, BookingStatusHistory, QuotationItem, QuotationVersion, Voucher, VoucherRedemption
+    from core.services import orm_log_audit, orm_record_status_change
 
     approved_totals = compute_booking_approved_totals(booking_row)
     previous_total = approved_totals["total"]
@@ -632,6 +633,55 @@ def orm_create_quotation_version(
         )
         for li in line_items
     ])
+    if is_admin_correction:
+        was_waiting = booking_row["status"] == "AWAITING_CUSTOMER_APPROVAL"
+        new_booking_status = "IN_PROGRESS" if was_waiting else booking_row["status"]
+        new_repair_status = (
+            "QUOTE_APPROVED"
+            if booking_row["repair_status"] in ("QUOTE_PENDING", "SECOND_VISIT_APPROVAL_PENDING")
+            else booking_row["repair_status"]
+        )
+        Booking.objects.filter(id=booking_row["id"]).update(
+            current_quote_version=next_ver,
+            diagnosis_fee=totals["diagnosis_fee"],
+            additional_visit_fee=totals["additional_visit_fee"],
+            parts_cost=totals["parts_cost"],
+            labor_cost=totals["labor_cost"],
+            inspection_charge=totals["inspection_charge"],
+            other_charges=totals["other_charges"],
+            membership_discount=totals["membership_discount"],
+            voucher_discount=totals["voucher_discount"],
+            quote_note=clean_reason,
+            quote_status="APPROVED",
+            repair_status=new_repair_status,
+            status=new_booking_status,
+            updated_at=t,
+        )
+        if booking_row["voucher_code"]:
+            VoucherRedemption.objects.filter(booking_id=booking_row["id"]).update(
+                discount_applied=totals["voucher_discount"]
+            )
+    else:
+        new_booking_status = "AWAITING_CUSTOMER_APPROVAL"
+        new_repair_status = "SECOND_VISIT_APPROVAL_PENDING" if for_second_visit else "QUOTE_PENDING"
+        Booking.objects.filter(id=booking_row["id"]).update(
+            current_quote_version=next_ver,
+            quote_note=clean_reason,
+            quote_status="PENDING_CUSTOMER",
+            repair_status=new_repair_status,
+            status=new_booking_status,
+            updated_at=t,
+        )
+
+    orm_record_status_change(
+        booking_row["id"],
+        booking_row["status"],
+        new_booking_status,
+        actor_user_id,
+        actor_role,
+        actor_name,
+        f"Quotation V{next_ver} (৳{totals['total']}): {clean_reason}",
+    )
     orm_log_audit(
         actor_user_id,
         actor_role,
@@ -1120,10 +1170,11 @@ def orm_create_quotation_version(
     additional_visit_fee=None,
     diagnosis_fee=None,
     is_admin_correction=False,
+    for_second_visit=False,
 ):
     from django.db.models import Max
-    from core.models import QuotationItem, QuotationVersion, Voucher
-    from core.services import orm_log_audit
+    from core.models import Booking, BookingStatusHistory, QuotationItem, QuotationVersion, Voucher, VoucherRedemption
+    from core.services import orm_log_audit, orm_record_status_change
 
     approved_totals = compute_booking_approved_totals(booking_row)
     previous_total = approved_totals["total"]
@@ -1246,6 +1297,55 @@ def orm_create_quotation_version(
         )
         for li in line_items
     ])
+    if is_admin_correction:
+        was_waiting = booking_row["status"] == "AWAITING_CUSTOMER_APPROVAL"
+        new_booking_status = "IN_PROGRESS" if was_waiting else booking_row["status"]
+        new_repair_status = (
+            "QUOTE_APPROVED"
+            if booking_row["repair_status"] in ("QUOTE_PENDING", "SECOND_VISIT_APPROVAL_PENDING")
+            else booking_row["repair_status"]
+        )
+        Booking.objects.filter(id=booking_row["id"]).update(
+            current_quote_version=next_ver,
+            diagnosis_fee=totals["diagnosis_fee"],
+            additional_visit_fee=totals["additional_visit_fee"],
+            parts_cost=totals["parts_cost"],
+            labor_cost=totals["labor_cost"],
+            inspection_charge=totals["inspection_charge"],
+            other_charges=totals["other_charges"],
+            membership_discount=totals["membership_discount"],
+            voucher_discount=totals["voucher_discount"],
+            quote_note=clean_reason,
+            quote_status="APPROVED",
+            repair_status=new_repair_status,
+            status=new_booking_status,
+            updated_at=t,
+        )
+        if booking_row["voucher_code"]:
+            VoucherRedemption.objects.filter(booking_id=booking_row["id"]).update(
+                discount_applied=totals["voucher_discount"]
+            )
+    else:
+        new_booking_status = "AWAITING_CUSTOMER_APPROVAL"
+        new_repair_status = "SECOND_VISIT_APPROVAL_PENDING" if for_second_visit else "QUOTE_PENDING"
+        Booking.objects.filter(id=booking_row["id"]).update(
+            current_quote_version=next_ver,
+            quote_note=clean_reason,
+            quote_status="PENDING_CUSTOMER",
+            repair_status=new_repair_status,
+            status=new_booking_status,
+            updated_at=t,
+        )
+
+    orm_record_status_change(
+        booking_row["id"],
+        booking_row["status"],
+        new_booking_status,
+        actor_user_id,
+        actor_role,
+        actor_name,
+        f"Quotation V{next_ver} (৳{totals['total']}): {clean_reason}",
+    )
     orm_log_audit(
         actor_user_id,
         actor_role,

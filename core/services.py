@@ -1856,3 +1856,113 @@ def orm_compute_workshop_score(shop_row, dist_km, active_cnt=None):
     ver_bonus = 0 if shop_row["verification_status"] == "VERIFIED" else 8
     avail_bonus = 0 if shop_row["is_available"] else 15
     return dist_km + (active_cnt * 2.5) + ver_bonus + avail_bonus
+
+
+def orm_send_payment_receipt_email(booking_row, amount_bdt, payment_method):
+    """ORM version of send_payment_receipt_email without opening a raw sqlite connection."""
+    from core.models import PartnerShop, User
+    uid = booking_row.get("user_id") if isinstance(booking_row, dict) else booking_row["user_id"]
+    if not uid:
+        return False
+    u = User.objects.filter(id=uid).values("name", "email").first()
+    if not u or not u["email"]:
+        return False
+    shop_name = "MECH Partner Workshop"
+    sid = booking_row.get("assigned_shop_id") if isinstance(booking_row, dict) else booking_row["assigned_shop_id"]
+    if sid:
+        sh = PartnerShop.objects.filter(id=sid).values("shop_name").first()
+        if sh:
+            shop_name = sh["shop_name"]
+    code = booking_row["booking_code"]
+    inv = booking_row.get("invoice_number") or f"INV-{code}"
+    w_exp = booking_row.get("warranty_expires_at") or f"{booking_row.get('warranty_days', 0)} days"
+    subject = f"MECH Payment Receipt — {code} (৳{amount_bdt:,} Confirmed)"
+    veh = booking_row.get("vehicle_model") or booking_row.get("vehicle_type") or ""
+    text_body = (
+        f"Assalamu Alaikum {u['name']},\n\n"
+        f"Your payment has been confirmed on MECH Bangladesh.\n"
+        f"Booking Code: {code}\n"
+        f"Invoice Number: {inv}\n"
+        f"Partner Workshop: {shop_name}\n"
+        f"Vehicle: {veh}\n"
+        f"Confirmed Amount Paid: ৳{amount_bdt:,}\n"
+        f"Payment Method: {payment_method}\n"
+        f"Workmanship Warranty: Valid until {w_exp}\n\n"
+        f"ANTI-FRAUD CHECK: If you paid a different amount than ৳{amount_bdt:,}, please sign in at "
+        f"https://gari-sheba-bd.onrender.com and report it under Complaints & Support immediately.\n\n"
+        f"Thank you for trusting MECH Bangladesh."
+    )
+    html_body = f"""
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="background:#181e24;color:#ffffff;padding:20px 24px;">
+        <div style="font-size:12px;letter-spacing:1px;color:#ff8b5c;font-weight:700;">MECH BANGLADESH · OFFICIAL RECEIPT</div>
+        <h2 style="margin:6px 0 0;font-size:20px;">Payment Confirmed: ৳{amount_bdt:,}</h2>
+      </div>
+      <div style="padding:22px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
+        <p style="margin-top:0;">Assalamu Alaikum <strong>{u['name']}</strong>,</p>
+        <p><strong>{shop_name}</strong> has confirmed receipt of your payment for booking <strong>{code}</strong>.</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;">
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Invoice</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">{inv}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Vehicle</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{veh}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Payment Method</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{payment_method}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Warranty</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{w_exp}</td></tr>
+          <tr><td style="padding:10px 0;font-weight:700;">Confirmed Amount</td><td style="padding:10px 0;text-align:right;font-weight:700;color:#b84a1e;font-size:16px;">৳{amount_bdt:,}</td></tr>
+        </table>
+        <div style="background:#fef9ec;border:1px solid #f59e0b;border-radius:8px;padding:12px;font-size:12.5px;color:#78350f;">
+          <strong>Paid a different amount?</strong> If the workshop collected more or less than ৳{amount_bdt:,}, please open
+          <a href="https://gari-sheba-bd.onrender.com" style="color:#b84a1e;font-weight:600;">MECH Complaints &amp; Support</a> immediately.
+        </div>
+      </div>
+    </div>
+    """
+    sent = send_mech_email_async(u["email"], subject, text_body, html_body)
+    if sent:
+        orm_log_audit(uid, "system", "MECH Mailer", "PAYMENT_RECEIPT_EMAILED", "booking", code, f"Receipt emailed to {u['email']} (৳{amount_bdt})")
+    return sent
+
+
+def orm_set_setting(key, val):
+    from core.models import PlatformSetting
+    PlatformSetting.objects.update_or_create(
+        key=key,
+        defaults={
+            "value_json": json.dumps(val, ensure_ascii=False),
+            "updated_at": now_iso(),
+        },
+    )
+
+
+def orm_find_or_create_whatsapp_customer(customer_name, customer_phone, zone="bashundhara", address_text=""):
+    """ORM equivalent of find_or_create_whatsapp_customer."""
+    from core.models import User
+    norm = normalize_phone(customer_phone)
+    for row in User.objects.filter(role="customer").values("id", "phone", "default_address"):
+        if normalize_phone(row["phone"]) == norm:
+            if address_text and not row["default_address"]:
+                User.objects.filter(id=row["id"]).update(
+                    default_address=address_text[:250],
+                    default_zone=zone if zone in VALID_ZONES else "bashundhara",
+                )
+            return row["id"]
+    base_uname = f"wa_{norm}"
+    uname = base_uname
+    n = 1
+    while User.objects.filter(username__iexact=uname).exists():
+        uname = f"{base_uname}_{n}"
+        n += 1
+    t = now_iso()
+    u = User.objects.create(
+        name=customer_name,
+        phone=customer_phone,
+        email="",
+        default_zone=zone if zone in VALID_ZONES else "bashundhara",
+        default_address=address_text[:250],
+        default_landmark="",
+        username=uname,
+        password_hash=hash_password(secrets.token_hex(16)),
+        role="customer",
+        membership_plan="free",
+        membership_since=t,
+        created_at=t,
+    )
+    return u.id
