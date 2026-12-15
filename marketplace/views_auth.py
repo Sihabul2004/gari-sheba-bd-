@@ -18,7 +18,6 @@ from core.billing import orm_get_user_membership_summary
 from core.db import (
     DEFAULT_MEMBERSHIP_PLANS,
     dhaka_now,
-    get_conn,
     hash_password,
     normalize_phone,
     now_iso,
@@ -51,10 +50,10 @@ from core.services import (
     orm_get_whatsapp_business_phone,
     orm_is_phone_blocked,
     orm_log_audit,
+    orm_serialize_bookings_batch,
     orm_verify_and_consume_email_otp,
     sanitize_user,
     send_mech_email_async,
-    serialize_bookings_batch,
     validate_email_addr,
     validate_person_name,
 )
@@ -108,15 +107,11 @@ def me_view(request):
                     except Exception:
                         vd["specs"] = {}
                     vehicles.append(vd)
-                with get_conn(readonly=True) as conn:
-                    rows = conn.execute(
-                        "SELECT * FROM bookings WHERE user_id = ? ORDER BY id DESC LIMIT 120",
-                        (u["id"],),
-                    ).fetchall()
-                    history = serialize_bookings_batch(conn, rows, viewer_role=sess["role"], viewer_uid=u["id"])
-                    for r, sb in zip(rows, history):
-                        if not active_booking and not is_booking_fully_settled(r):
-                            active_booking = sb
+                rows = list(Booking.objects.filter(user_id=u["id"]).order_by("-id").values()[:120])
+                history = orm_serialize_bookings_batch(rows, viewer_role=sess["role"], viewer_uid=u["id"])
+                for r, sb in zip(rows, history):
+                    if not active_booking and not is_booking_fully_settled(r):
+                        active_booking = sb
 
     return json_response({
         "authenticated": True,

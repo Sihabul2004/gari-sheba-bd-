@@ -1768,7 +1768,15 @@ def init_db():
 def store_media_file(filename, mime_type, raw_bytes):
     """Persist uploaded media bytes in the database so images survive ephemeral disk restarts."""
     import base64
+    from django.conf import settings as dj_settings
     b64 = base64.b64encode(raw_bytes).decode("ascii")
+    if dj_settings.configured:
+        from core.models import MediaFile
+        MediaFile.objects.update_or_create(
+            filename=filename,
+            defaults={"mime_type": mime_type, "data_b64": b64, "created_at": now_iso()},
+        )
+        return
     with get_conn() as conn:
         conn.execute(
             "INSERT INTO media_files (filename, mime_type, data_b64, created_at) VALUES (?, ?, ?, ?) "
@@ -1780,6 +1788,13 @@ def store_media_file(filename, mime_type, raw_bytes):
 def load_media_file(filename):
     """Fetch persisted media bytes from DB if missing from local disk (ephemeral Render fallback)."""
     import base64
+    from django.conf import settings as dj_settings
+    if dj_settings.configured:
+        from core.models import MediaFile
+        row = MediaFile.objects.filter(filename=filename).values("mime_type", "data_b64").first()
+        if not row:
+            return None, None
+        return row["mime_type"], base64.b64decode(row["data_b64"])
     with get_conn() as conn:
         row = conn.execute("SELECT mime_type, data_b64 FROM media_files WHERE filename = ?", (filename,)).fetchone()
         if not row:

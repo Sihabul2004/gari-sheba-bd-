@@ -8,11 +8,6 @@ def _dispatch(request):
 
 
 @csrf_exempt
-def booking_api_view(request, **_kwargs):
-    return _dispatch(request)
-
-
-@csrf_exempt
 def workshop_api_view(request, **_kwargs):
     return _dispatch(request)
 

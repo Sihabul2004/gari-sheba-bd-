@@ -1184,3 +1184,284 @@ class Phase3CustomerAndAuthTests(SimpleTestCase):
         )
         self.assertEqual(r_ver.status_code, 200, r_ver.content)
         self.assertEqual(User.objects.get(email=unver_email).email_verified, 1)
+
+
+class Phase3BookingsApiTests(SimpleTestCase):
+    """Phase 3 Group 3 (bookings APIs): ORM views, role/owner permissions, CSRF enforcement & lifecycle."""
+    databases = {"default"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _enter_isolated_mech_db(cls, "mech_phase3_bk_")
+
+    @classmethod
+    def tearDownClass(cls):
+        _exit_isolated_mech_db(cls)
+        super().tearDownClass()
+
+    def setUp(self):
+        _clear_rate_limits()
+
+    def _seed_user(self, *, role="customer", phone="", email="", shop_id=None, password="Password123"):
+        from core.models import User
+        uname = (email or phone or f"u_{uuid.uuid4().hex[:8]}").lower()
+        return User.objects.create(
+            name=f"User {uname[:8]}",
+            phone=phone,
+            email=email.lower(),
+            email_verified=1,
+            username=uname,
+            role=role,
+            shop_id=shop_id,
+            password_hash=mech_db.hash_password(password),
+            default_zone="bashundhara",
+            created_at=mech_db.now_iso(),
+        )
+
+    def _csrf_login(self, username, password="Password123", ip="10.50.0.1"):
+        c = Client(enforce_csrf_checks=True)
+        c0 = c.get("/api/me", REMOTE_ADDR=ip).json()["csrf_token"]
+        res = c.post(
+            "/api/login",
+            data=json.dumps({"username": username, "password": password}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c0,
+            REMOTE_ADDR=ip,
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        return c, res.json()["csrf_token"]
+
+    def test_1_no_csrf_exempt_and_booking_role_isolation(self):
+        from marketplace import views_bookings
+        from core.models import PartnerShop
+
+        for name in dir(views_bookings):
+            obj = getattr(views_bookings, name)
+            if callable(obj) and name.endswith("_view"):
+                self.assertFalse(getattr(obj, "csrf_exempt", False), f"{name} must not be csrf_exempt")
+
+        t = mech_db.now_iso()
+        shop = PartnerShop.objects.create(
+            shop_name="Booking Test Garage",
+            owner_name="Owner",
+            phone="01711005501",
+            zone="bashundhara",
+            address="Road 1",
+            supports_car=1,
+            supports_bike=1,
+            supports_home=1,
+            is_online=1,
+            is_available=1,
+            created_at=t,
+        )
+        c1_u = self._seed_user(role="customer", phone="01788005501", email=f"bkc1_{uuid.uuid4().hex[:5]}@example.com")
+        c2_u = self._seed_user(role="customer", phone="01788005502", email=f"bkc2_{uuid.uuid4().hex[:5]}@example.com")
+        ws_u = self._seed_user(role="workshop", email=f"bkws_{uuid.uuid4().hex[:5]}@example.com", shop_id=shop.id)
+        adm_u = self._seed_user(role="admin", email=f"bkadm_{uuid.uuid4().hex[:5]}@example.com")
+
+        c_anon = Client(enforce_csrf_checks=True)
+        self.assertEqual(c_anon.get("/api/bookings").status_code, 404)
+        self.assertEqual(c_anon.post("/api/bookings", "{}", content_type="application/json").status_code, 403)
+        self.assertEqual(c_anon.patch("/api/bookings/MECH-9999", "{}", content_type="application/json").status_code, 403)
+
+        c1, csrf1 = self._csrf_login(c1_u.username, ip="10.50.0.2")
+        c2, csrf2 = self._csrf_login(c2_u.username, ip="10.50.0.3")
+        c_ws, ws_csrf = self._csrf_login(ws_u.username, ip="10.50.0.4")
+        c_adm, adm_csrf = self._csrf_login(adm_u.username, ip="10.50.0.5")
+
+        # Customer & workshop see 404 on admin GET /api/bookings and PATCH /api/bookings/<code>
+        self.assertEqual(c1.get("/api/bookings", REMOTE_ADDR="10.50.0.2").status_code, 404)
+        self.assertEqual(c_ws.get("/api/bookings", REMOTE_ADDR="10.50.0.4").status_code, 404)
+        self.assertEqual(
+            c_ws.post(
+                "/api/bookings",
+                data=json.dumps({"zone": "bashundhara"}),
+                content_type="application/json",
+                HTTP_X_CSRF_TOKEN=ws_csrf,
+                REMOTE_ADDR="10.50.0.4",
+            ).status_code,
+            403,
+        )
+
+        # Customer 1 creates a diagnosis booking with idempotency key
+        payload = {
+            "booking_type": "diagnosis",
+            "zone": "bashundhara",
+            "service_mode": "home",
+            "vehicle_type": "car",
+            "vehicle_model": "Toyota Premio",
+            "address_text": "House 5, Block C, Bashundhara R/A",
+            "preferred_shop_id": shop.id,
+            "bill_condition_accepted": True,
+            "client_request_id": f"idem-{uuid.uuid4().hex[:8]}",
+        }
+        r_bk = c1.post(
+            "/api/bookings",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=csrf1,
+            REMOTE_ADDR="10.50.0.2",
+        )
+        self.assertEqual(r_bk.status_code, 201, r_bk.content)
+        b_code = r_bk.json()["booking"]["booking_code"]
+
+        # Idempotent replay returns 200 without duplicating
+        r_rep = c1.post(
+            "/api/bookings",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=csrf1,
+            REMOTE_ADDR="10.50.0.2",
+        )
+        self.assertEqual(r_rep.status_code, 200)
+        self.assertTrue(r_rep.json().get("idempotent_replay"))
+
+        # Customer 2 cannot inspect invoice, chat, cancel, or rate Customer 1's booking
+        self.assertEqual(c2.get(f"/api/bookings/{b_code}/invoice", REMOTE_ADDR="10.50.0.3").status_code, 403)
+        self.assertEqual(
+            c2.post(f"/api/bookings/{b_code}/messages", data=json.dumps({"message": "Hi"}), content_type="application/json", HTTP_X_CSRF_TOKEN=csrf2, REMOTE_ADDR="10.50.0.3").status_code,
+            403,
+        )
+        self.assertEqual(
+            c2.post(f"/api/bookings/{b_code}/cancel", data=json.dumps({"reason": "Spoof"}), content_type="application/json", HTTP_X_CSRF_TOKEN=csrf2, REMOTE_ADDR="10.50.0.3").status_code,
+            403,
+        )
+
+        # Admin sees bookings list and can PATCH booking status/assigned_shop_id
+        self.assertEqual(c_adm.get("/api/bookings", REMOTE_ADDR="10.50.0.5").status_code, 200)
+        r_patch = c_adm.patch(
+            f"/api/bookings/{b_code}",
+            data=json.dumps({"assigned_shop_id": shop.id, "assigned_mechanic_name": "Kamal"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=adm_csrf,
+            REMOTE_ADDR="10.50.0.5",
+        )
+        self.assertEqual(r_patch.status_code, 200, r_patch.content)
+        self.assertEqual(r_patch.json()["booking"]["status"], "ACCEPTED")
+
+        # Cancel & WhatsApp booking ORM check
+        r_wa = c_anon.post(
+            "/api/bookings/whatsapp",
+            data=json.dumps({
+                "customer_name": "WA Rider",
+                "customer_phone": "01788005599",
+                "zone": "bashundhara",
+                "service_mode": "home",
+                "vehicle_type": "bike",
+                "address_text": "Road 2, Bashundhara",
+            }),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=c_anon.get("/api/me", REMOTE_ADDR="10.50.0.6").json()["csrf_token"],
+            REMOTE_ADDR="10.50.0.6",
+        )
+        self.assertEqual(r_wa.status_code, 201, r_wa.content)
+        self.assertIn("wa.me", r_wa.json()["whatsapp_url"])
+
+        # Share link rejects invalid secret & returns summary with valid secret
+        self.assertEqual(c_anon.get(f"/api/bookings/share?code={b_code}&secret=BAD").status_code, 404)
+        self.assertEqual(
+            c_anon.get(f"/api/bookings/share?code={b_code}&secret={r_bk.json()['tracking_secret']}").json()["share"]["booking_code"],
+            b_code,
+        )
+
+    def test_2_completion_otp_cash_payment_and_rating_orm(self):
+        import base64
+        from core.models import Booking, PartnerShop, WorkshopSettlement
+
+        # Tiny 1x1 valid PNG
+        png_1x1 = (
+            "data:image/png;base64,"
+            + base64.b64encode(
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+                b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01"
+                b"\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+            ).decode("ascii")
+        )
+
+        t = mech_db.now_iso()
+        shop = PartnerShop.objects.create(
+            shop_name="Complete Garage",
+            owner_name="Jamal",
+            phone="01711005522",
+            zone="dhanmondi",
+            address="Dhanmondi 27",
+            is_online=1,
+            is_available=1,
+            created_at=t,
+        )
+        cust_u = self._seed_user(role="customer", phone="01788005533", email=f"compc_{uuid.uuid4().hex[:5]}@example.com")
+        ws_u = self._seed_user(role="workshop", email=f"compws_{uuid.uuid4().hex[:5]}@example.com", shop_id=shop.id)
+
+        c_cust, cust_csrf = self._csrf_login(cust_u.username, ip="10.50.0.7")
+        c_ws, ws_csrf = self._csrf_login(ws_u.username, ip="10.50.0.8")
+
+        b_code = f"MECH-C-{uuid.uuid4().hex[:5].upper()}"
+        b_obj = Booking.objects.create(
+            user_id=cust_u.id,
+            booking_code=b_code,
+            tracking_secret="sec123456",
+            completion_code="4321",
+            customer_name=cust_u.name,
+            customer_phone=cust_u.phone,
+            zone="dhanmondi",
+            service_mode="home",
+            vehicle_type="bike",
+            issue_category="Brake Service",
+            address_text="Road 9, Dhanmondi",
+            assigned_shop=shop,
+            status="IN_PROGRESS",
+            repair_status="REPAIR_IN_PROGRESS",
+            visit_fee=250,
+            labor_cost=500,
+            workshop_cash_received=1,
+            created_at=t,
+            updated_at=t,
+        )
+
+        # Customer cannot verify completion OTP -> 403
+        self.assertEqual(
+            c_cust.post(
+                f"/api/bookings/{b_code}/submit-completion",
+                data=json.dumps({"otp": "4321", "completion_notes": "Done", "after_photo_data": png_1x1}),
+                content_type="application/json",
+                HTTP_X_CSRF_TOKEN=cust_csrf,
+                REMOTE_ADDR="10.50.0.7",
+            ).status_code,
+            403,
+        )
+
+        # Workshop verifies completion OTP + photo
+        r_comp = c_ws.post(
+            f"/api/bookings/{b_code}/submit-completion",
+            data=json.dumps({"otp": "4321", "completion_notes": "Replaced brake pads", "after_photo_data": png_1x1}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=ws_csrf,
+            REMOTE_ADDR="10.50.0.8",
+        )
+        self.assertEqual(r_comp.status_code, 200, r_comp.content)
+        self.assertEqual(r_comp.json()["booking"]["status"], "REPAIR_COMPLETED")
+
+        # Customer confirms Cash payment -> immediate PAID + COMPLETED + WorkshopSettlement
+        r_pay = c_cust.post(
+            f"/api/bookings/{b_code}/submit-payment",
+            data=json.dumps({"payment_method": "Cash"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=cust_csrf,
+            REMOTE_ADDR="10.50.0.7",
+        )
+        self.assertEqual(r_pay.status_code, 200, r_pay.content)
+        self.assertEqual(r_pay.json()["booking"]["status"], "COMPLETED")
+        self.assertEqual(r_pay.json()["booking"]["payment_status"], "PAID")
+        self.assertTrue(WorkshopSettlement.objects.filter(booking_id=b_obj.id, gross_amount=750).exists())
+
+        # Customer submits verified 5-star review
+        r_rate = c_cust.post(
+            f"/api/bookings/{b_code}/rate",
+            data=json.dumps({"rating": 5, "comment": "Super clean repair!"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=cust_csrf,
+            REMOTE_ADDR="10.50.0.7",
+        )
+        self.assertEqual(r_rate.status_code, 200, r_rate.content)
+        self.assertEqual(Booking.objects.get(id=b_obj.id).rating_score, 5)

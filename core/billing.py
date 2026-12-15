@@ -259,6 +259,391 @@ def validate_voucher(conn, code, subtotal, user_id=None, phone="", exclude_booki
     return v, disc, ""
 
 
+def orm_get_commission_config():
+    from core.services import orm_get_setting
+    cfg = orm_get_setting("commission_config", DEFAULT_COMMISSION_CONFIG)
+    if not isinstance(cfg, dict):
+        cfg = dict(DEFAULT_COMMISSION_CONFIG)
+    try:
+        rate = float(cfg.get("default_rate_pct", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        rate = 0.0
+    rate = max(0.0, min(50.0, round(rate, 2)))
+    base = str(cfg.get("calculation_base") or "labor_and_parts").strip().lower()
+    if base not in VALID_COMMISSION_BASES:
+        base = "labor_and_parts"
+    cycle = str(cfg.get("settlement_cycle") or "weekly").strip().lower()
+    if cycle not in ("weekly", "biweekly", "monthly"):
+        cycle = "weekly"
+    return {
+        "default_rate_pct": rate,
+        "calculation_base": base,
+        "settlement_cycle": cycle,
+        "configured": bool(cfg.get("configured", False)),
+    }
+
+
+def orm_resolve_shop_commission_rule(shop_id=None):
+    from core.models import PartnerShop
+    cfg = orm_get_commission_config()
+    rate = cfg["default_rate_pct"]
+    base = cfg["calculation_base"]
+    if shop_id:
+        override = PartnerShop.objects.filter(id=shop_id).values_list("commission_rate_override", flat=True).first()
+        if override is not None:
+            try:
+                rate = max(0.0, min(50.0, round(float(override), 2)))
+            except (TypeError, ValueError):
+                pass
+    return rate, base
+
+
+def orm_compute_booking_commission(booking_row, totals=None):
+    t_map = totals if totals is not None else compute_booking_approved_totals(booking_row)
+    keys = booking_row.keys() if hasattr(booking_row, "keys") else booking_row
+    snap_rate = booking_row["commission_rate_snapshot"] if "commission_rate_snapshot" in keys else None
+    snap_base = booking_row["commission_base_snapshot"] if "commission_base_snapshot" in keys else ""
+    if snap_rate is not None and str(snap_base or "").strip() in VALID_COMMISSION_BASES:
+        rate = max(0.0, min(50.0, float(snap_rate)))
+        base = str(snap_base).strip()
+    else:
+        shop_id = booking_row["assigned_shop_id"] if "assigned_shop_id" in keys else None
+        rate, base = orm_resolve_shop_commission_rule(shop_id=shop_id)
+    if rate <= 0:
+        return 0, rate, base
+    if base == "labor_only":
+        eligible = int(t_map.get("labor_cost", 0) or 0)
+    elif base == "parts_only":
+        eligible = int(t_map.get("parts_cost", 0) or 0)
+    elif base == "labor_and_parts":
+        eligible = int(t_map.get("labor_cost", 0) or 0) + int(t_map.get("parts_cost", 0) or 0)
+    else:
+        eligible = int(t_map.get("total", 0) or 0)
+    comm_bdt = max(0, int(round(eligible * (rate / 100.0))))
+    comm_bdt = min(comm_bdt, int(t_map.get("total", 0) or 0))
+    return comm_bdt, rate, base
+
+
+def orm_get_diagnosis_pricing(vehicle_type, service_mode, zone):
+    from core.services import orm_get_all_settings
+    vtype = "car" if str(vehicle_type).lower() == "car" else "bike"
+    smode = str(service_mode or "home").lower()
+    if smode not in ("roadside", "home", "in_workshop"):
+        smode = "home"
+    zn = str(zone or "bashundhara").lower()
+    cfg = orm_get_all_settings({
+        "diagnosis_config": DEFAULT_DIAGNOSIS_CONFIG,
+        "visit_fees": DEFAULT_VISIT_FEES,
+    })
+    diag_cfg = cfg["diagnosis_config"]
+    visit_fees_cfg = cfg["visit_fees"]
+    veh_block = diag_cfg.get(vtype) or DEFAULT_DIAGNOSIS_CONFIG[vtype]
+    mode_block = veh_block.get(smode) or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]
+    zone_adj_map = diag_cfg.get("zone_adjustments") or DEFAULT_DIAGNOSIS_CONFIG["zone_adjustments"]
+    zone_adj = max(0, int(zone_adj_map.get(zn, 0) or 0))
+    raw_visit = mode_block.get("visit_fee")
+    if raw_visit is None:
+        raw_visit = (visit_fees_cfg.get(smode) or DEFAULT_VISIT_FEES[smode]).get(vtype, 0)
+    base_visit = max(0, int(raw_visit or 0))
+    visit_fee = 0 if smode == "in_workshop" else (base_visit + zone_adj if base_visit > 0 else 0)
+    return {
+        "visit_fee": visit_fee,
+        "diagnosis_fee": max(0, int(mode_block.get("diagnosis_fee", 0) or 0)),
+        "included_minutes": max(10, int(mode_block.get("included_minutes", 30) or 30)),
+        "inspection_scope": str(mode_block.get("inspection_scope") or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]["inspection_scope"]),
+    }
+
+
+def orm_sync_voucher_used_count(voucher_id):
+    from core.models import Voucher, VoucherRedemption
+    if not voucher_id:
+        return
+    cnt = VoucherRedemption.objects.filter(voucher_id=voucher_id).count()
+    Voucher.objects.filter(id=voucher_id).update(used_count=cnt)
+
+
+def orm_compute_membership_labor_discount(user_id, labor_and_service_cost, fallback_discount=0):
+    from core.models import User
+    from core.services import orm_get_setting
+    if not user_id:
+        return max(0, int(fallback_discount or 0))
+    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    if not u:
+        return max(0, int(fallback_discount or 0))
+    plan_id = u["membership_plan"] or "free"
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
+        plan_id = "free"
+    plans = orm_get_setting("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
+    discount_pct = int(plan_cfg.get("discount_pct", 0))
+    return round(max(0, int(labor_and_service_cost or 0)) * (discount_pct / 100.0)) if discount_pct > 0 else 0
+
+
+def orm_get_membership_benefits(user_id, base_visit_fee, labor_and_service_cost):
+    from core.models import Booking, User
+    from core.services import orm_get_setting
+    if not user_id:
+        return {"plan_id": "free", "visit_fee": base_visit_fee, "free_visit_used": 0, "membership_discount": 0, "warranty_days": 3}
+    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    if not u:
+        return {"plan_id": "free", "visit_fee": base_visit_fee, "free_visit_used": 0, "membership_discount": 0, "warranty_days": 3}
+    plan_id = u["membership_plan"] or "free"
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
+        plan_id = "free"
+    plans = orm_get_setting("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
+    month_prefix = dhaka_now().strftime("%Y-%m")
+    used_visits_month = (
+        Booking.objects.filter(user_id=user_id, membership_free_visit_used=1, created_at__startswith=month_prefix)
+        .exclude(status="CANCELLED")
+        .count()
+    )
+    free_visit_limit = int(plan_cfg.get("free_visits", 0))
+    free_visit_used = 0
+    final_visit_fee = int(base_visit_fee or 0)
+    if final_visit_fee > 0 and free_visit_limit > 0 and used_visits_month < free_visit_limit:
+        final_visit_fee = 0
+        free_visit_used = 1
+    discount_pct = int(plan_cfg.get("discount_pct", 0))
+    mem_discount = round(max(0, int(labor_and_service_cost or 0)) * (discount_pct / 100.0)) if discount_pct > 0 else 0
+    return {
+        "plan_id": plan_id,
+        "visit_fee": final_visit_fee,
+        "free_visit_used": free_visit_used,
+        "free_visits_remaining": max(0, free_visit_limit - used_visits_month - free_visit_used),
+        "membership_discount": mem_discount,
+        "warranty_days": int(plan_cfg.get("warranty_days", 3)),
+    }
+
+
+def orm_approve_pending_quotation(booking_row, actor_user_id, actor_name, note=""):
+    from core.models import Booking, BookingStatusHistory, QuotationVersion, VoucherRedemption
+    from core.services import orm_log_audit
+
+    qv = (
+        QuotationVersion.objects.filter(
+            booking_id=booking_row["id"],
+            status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"),
+        )
+        .order_by("-version_num")
+        .values()
+        .first()
+    )
+    if not qv:
+        return None
+    t = now_iso()
+    QuotationVersion.objects.filter(id=qv["id"]).update(
+        status="APPROVED",
+        customer_consent_accepted=1,
+        customer_action_by=actor_user_id,
+        customer_action_at=t,
+        customer_note=note,
+    )
+    if booking_row["otp_verified"] or booking_row["repair_status"] == "REPAIR_COMPLETED":
+        next_repair = "REPAIR_COMPLETED"
+        next_status = "COMPLETED" if booking_row["payment_status"] == "PAID" else "REPAIR_COMPLETED"
+    elif booking_row["repair_status"] == "SECOND_VISIT_APPROVAL_PENDING":
+        next_repair = "SECOND_VISIT_SCHEDULED"
+        next_status = "IN_PROGRESS"
+    else:
+        next_repair = "QUOTE_APPROVED"
+        next_status = "IN_PROGRESS"
+
+    Booking.objects.filter(id=booking_row["id"]).update(
+        current_quote_version=qv["version_num"],
+        visit_fee=qv["visit_fee"],
+        diagnosis_fee=qv["diagnosis_fee"],
+        additional_visit_fee=qv["additional_visit_fee"],
+        parts_cost=qv["parts_cost"],
+        labor_cost=qv["labor_cost"],
+        inspection_charge=qv["inspection_charge"],
+        other_charges=qv["other_charges"],
+        membership_discount=qv["membership_discount"],
+        voucher_discount=qv["voucher_discount"],
+        quote_note=qv["reason"],
+        quote_status="APPROVED",
+        repair_status=next_repair,
+        status=next_status,
+        updated_at=t,
+    )
+    if booking_row["voucher_code"]:
+        VoucherRedemption.objects.filter(booking_id=booking_row["id"]).update(discount_applied=qv["voucher_discount"])
+    BookingStatusHistory.objects.create(
+        booking_id=booking_row["id"],
+        from_status=booking_row["status"],
+        to_status=next_status,
+        changed_by_user_id=actor_user_id,
+        changed_by_role="customer",
+        changed_by_name=actor_name,
+        note=f"Customer approved Quotation V{qv['version_num']} (৳{qv['new_total']}) {note}".strip(),
+        created_at=t,
+    )
+    orm_log_audit(
+        actor_user_id,
+        "customer",
+        actor_name,
+        "QUOTATION_CONSENT_APPROVED",
+        "booking",
+        booking_row["booking_code"],
+        f"Approved V{qv['version_num']} total ৳{qv['new_total']}",
+    )
+    return qv
+
+
+def orm_create_quotation_version(
+    booking_row,
+    actor_user_id,
+    actor_role,
+    actor_name,
+    parts_cost=0,
+    labor_cost=0,
+    inspection_charge=0,
+    other_charges=0,
+    reason="",
+    items=None,
+    part_items=None,
+    labor_items=None,
+    additional_visit_fee=None,
+    diagnosis_fee=None,
+    is_admin_correction=False,
+):
+    from django.db.models import Max
+    from core.models import QuotationItem, QuotationVersion, Voucher
+    from core.services import orm_log_audit
+
+    approved_totals = compute_booking_approved_totals(booking_row)
+    previous_total = approved_totals["total"]
+
+    visit_fee = int(booking_row["visit_fee"] or 0)
+    b_diag = int(booking_row.get("diagnosis_fee") or 0)
+    b_add_visit = int(booking_row.get("additional_visit_fee") or 0)
+
+    df = b_diag if diagnosis_fee is None else parse_bdt_amount(diagnosis_fee, "Diagnosis fee", max_val=100_000)
+    avf = b_add_visit if additional_visit_fee is None else parse_bdt_amount(additional_visit_fee, "Additional visit/transport fee", max_val=200_000)
+    ic = parse_bdt_amount(inspection_charge, "Inspection charge", max_val=200_000)
+    oc = parse_bdt_amount(other_charges, "Other charges", max_val=500_000)
+
+    structured_items, items_parts_sum, items_labor_sum = normalize_structured_quote_items(
+        part_items=part_items,
+        labor_items=labor_items,
+        raw_items=items,
+    )
+    has_part_rows = bool(isinstance(part_items, list) and len(part_items) > 0) or any(x["item_type"] == "parts" for x in structured_items)
+    has_labor_rows = bool(isinstance(labor_items, list) and len(labor_items) > 0) or any(x["item_type"] == "labor" for x in structured_items)
+
+    pc = items_parts_sum if has_part_rows else parse_bdt_amount(parts_cost, "Parts cost", max_val=5_000_000)
+    lc = items_labor_sum if has_labor_rows else parse_bdt_amount(labor_cost, "Labour charge", max_val=2_000_000)
+
+    clean_reason = str(reason or "").strip()
+    if not clean_reason or len(clean_reason) < 4:
+        raise ValueError("Please provide a clear explanation for this quotation (at least 4 characters).")
+
+    mem_disc = orm_compute_membership_labor_discount(
+        booking_row["user_id"],
+        lc,
+        fallback_discount=booking_row["membership_discount"],
+    )
+
+    voucher_disc = int(booking_row["voucher_discount"] or 0)
+    if booking_row["voucher_code"]:
+        v_row = Voucher.objects.filter(code__iexact=booking_row["voucher_code"]).values().first()
+        if v_row:
+            sub_before_v = max(0, visit_fee + df + avf + pc + lc + ic + oc - mem_disc)
+            voucher_disc = compute_voucher_discount(v_row, sub_before_v)
+        else:
+            voucher_disc = 0
+
+    totals = compute_totals(
+        visit_fee=visit_fee,
+        diagnosis_fee=df,
+        additional_visit_fee=avf,
+        parts_cost=pc,
+        labor_cost=lc,
+        inspection_charge=ic,
+        other_charges=oc,
+        membership_discount=mem_disc,
+        voucher_discount=voucher_disc,
+    )
+
+    QuotationVersion.objects.filter(
+        booking_id=booking_row["id"],
+        status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"),
+    ).update(status="SUPERSEDED")
+
+    last_ver = QuotationVersion.objects.filter(booking_id=booking_row["id"]).aggregate(m=Max("version_num"))["m"] or 0
+    next_ver = int(last_ver) + 1
+    q_status = "ADMIN_CORRECTION" if is_admin_correction else "PENDING_CUSTOMER"
+    t = now_iso()
+
+    qv = QuotationVersion.objects.create(
+        booking_id=booking_row["id"],
+        version_num=next_ver,
+        previous_total=previous_total,
+        visit_fee=totals["visit_fee"],
+        diagnosis_fee=totals["diagnosis_fee"],
+        additional_visit_fee=totals["additional_visit_fee"],
+        parts_cost=totals["parts_cost"],
+        labor_cost=totals["labor_cost"],
+        inspection_charge=totals["inspection_charge"],
+        other_charges=totals["other_charges"],
+        membership_discount=totals["membership_discount"],
+        voucher_discount=totals["voucher_discount"],
+        new_total=totals["total"],
+        reason=clean_reason,
+        status=q_status,
+        created_by_user_id=actor_user_id,
+        created_by_role=actor_role,
+        created_by_name=actor_name,
+        customer_consent_accepted=1 if is_admin_correction else 0,
+        created_at=t,
+    )
+
+    line_items = []
+    if totals["visit_fee"] > 0:
+        line_items.append({"item_type": "visit", "description": "Initial Service Visit Charge", "quantity": 1, "unit_price": totals["visit_fee"], "amount": totals["visit_fee"]})
+    if totals["diagnosis_fee"] > 0:
+        line_items.append({"item_type": "diagnosis", "description": "Preliminary Diagnosis / Inspection Fee", "quantity": 1, "unit_price": totals["diagnosis_fee"], "amount": totals["diagnosis_fee"]})
+    if totals["additional_visit_fee"] > 0:
+        line_items.append({"item_type": "transport", "description": "Additional Visit / Transport Charge", "quantity": 1, "unit_price": totals["additional_visit_fee"], "amount": totals["additional_visit_fee"]})
+    if totals["inspection_charge"] > 0:
+        line_items.append({"item_type": "inspection", "description": "Inspection / Diagnostic Fee", "quantity": 1, "unit_price": totals["inspection_charge"], "amount": totals["inspection_charge"]})
+    if structured_items:
+        line_items.extend(structured_items)
+    else:
+        if totals["parts_cost"] > 0:
+            line_items.append({"item_type": "parts", "description": "Spare Parts & Consumables", "quantity": 1, "unit_price": totals["parts_cost"], "amount": totals["parts_cost"]})
+        if totals["labor_cost"] > 0:
+            line_items.append({"item_type": "labor", "description": "Mechanic Service & Labor", "quantity": 1, "unit_price": totals["labor_cost"], "amount": totals["labor_cost"]})
+    if totals["other_charges"] > 0:
+        line_items.append({"item_type": "other", "description": "Other Approved Charges", "quantity": 1, "unit_price": totals["other_charges"], "amount": totals["other_charges"]})
+    if totals["membership_discount"] > 0:
+        line_items.append({"item_type": "discount", "description": "MECH Membership Discount", "quantity": 1, "unit_price": -totals["membership_discount"], "amount": -totals["membership_discount"]})
+    if totals["voucher_discount"] > 0:
+        line_items.append({"item_type": "discount", "description": "Promo Voucher Discount", "quantity": 1, "unit_price": -totals["voucher_discount"], "amount": -totals["voucher_discount"]})
+
+    QuotationItem.objects.bulk_create([
+        QuotationItem(
+            quotation_version_id=qv.id,
+            item_type=li["item_type"],
+            description=li["description"],
+            quantity=int(li["quantity"]),
+            unit_price=int(li["unit_price"]),
+            amount=int(li["amount"]),
+        )
+        for li in line_items
+    ])
+    orm_log_audit(
+        actor_user_id,
+        actor_role,
+        actor_name,
+        "QUOTATION_REVISED" if not is_admin_correction else "ADMIN_BILL_CORRECTION",
+        "booking",
+        booking_row["booking_code"],
+        f"V{next_ver}: ৳{previous_total} -> ৳{totals['total']} | Reason: {clean_reason}",
+    )
+    return next_ver, totals, qv.id
+
+
 def compute_membership_labor_discount(conn, user_id, labor_and_service_cost, fallback_discount=0):
     """Recalculate labor discount for active member when labor cost changes."""
     if not user_id:
@@ -486,6 +871,391 @@ def orm_validate_voucher(code, subtotal, user_id=None, phone="", exclude_booking
 
     disc = compute_voucher_discount(v, subtotal)
     return v, disc, ""
+
+
+def orm_get_commission_config():
+    from core.services import orm_get_setting
+    cfg = orm_get_setting("commission_config", DEFAULT_COMMISSION_CONFIG)
+    if not isinstance(cfg, dict):
+        cfg = dict(DEFAULT_COMMISSION_CONFIG)
+    try:
+        rate = float(cfg.get("default_rate_pct", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        rate = 0.0
+    rate = max(0.0, min(50.0, round(rate, 2)))
+    base = str(cfg.get("calculation_base") or "labor_and_parts").strip().lower()
+    if base not in VALID_COMMISSION_BASES:
+        base = "labor_and_parts"
+    cycle = str(cfg.get("settlement_cycle") or "weekly").strip().lower()
+    if cycle not in ("weekly", "biweekly", "monthly"):
+        cycle = "weekly"
+    return {
+        "default_rate_pct": rate,
+        "calculation_base": base,
+        "settlement_cycle": cycle,
+        "configured": bool(cfg.get("configured", False)),
+    }
+
+
+def orm_resolve_shop_commission_rule(shop_id=None):
+    from core.models import PartnerShop
+    cfg = orm_get_commission_config()
+    rate = cfg["default_rate_pct"]
+    base = cfg["calculation_base"]
+    if shop_id:
+        override = PartnerShop.objects.filter(id=shop_id).values_list("commission_rate_override", flat=True).first()
+        if override is not None:
+            try:
+                rate = max(0.0, min(50.0, round(float(override), 2)))
+            except (TypeError, ValueError):
+                pass
+    return rate, base
+
+
+def orm_compute_booking_commission(booking_row, totals=None):
+    t_map = totals if totals is not None else compute_booking_approved_totals(booking_row)
+    keys = booking_row.keys() if hasattr(booking_row, "keys") else booking_row
+    snap_rate = booking_row["commission_rate_snapshot"] if "commission_rate_snapshot" in keys else None
+    snap_base = booking_row["commission_base_snapshot"] if "commission_base_snapshot" in keys else ""
+    if snap_rate is not None and str(snap_base or "").strip() in VALID_COMMISSION_BASES:
+        rate = max(0.0, min(50.0, float(snap_rate)))
+        base = str(snap_base).strip()
+    else:
+        shop_id = booking_row["assigned_shop_id"] if "assigned_shop_id" in keys else None
+        rate, base = orm_resolve_shop_commission_rule(shop_id=shop_id)
+    if rate <= 0:
+        return 0, rate, base
+    if base == "labor_only":
+        eligible = int(t_map.get("labor_cost", 0) or 0)
+    elif base == "parts_only":
+        eligible = int(t_map.get("parts_cost", 0) or 0)
+    elif base == "labor_and_parts":
+        eligible = int(t_map.get("labor_cost", 0) or 0) + int(t_map.get("parts_cost", 0) or 0)
+    else:
+        eligible = int(t_map.get("total", 0) or 0)
+    comm_bdt = max(0, int(round(eligible * (rate / 100.0))))
+    comm_bdt = min(comm_bdt, int(t_map.get("total", 0) or 0))
+    return comm_bdt, rate, base
+
+
+def orm_get_diagnosis_pricing(vehicle_type, service_mode, zone):
+    from core.services import orm_get_all_settings
+    vtype = "car" if str(vehicle_type).lower() == "car" else "bike"
+    smode = str(service_mode or "home").lower()
+    if smode not in ("roadside", "home", "in_workshop"):
+        smode = "home"
+    zn = str(zone or "bashundhara").lower()
+    cfg = orm_get_all_settings({
+        "diagnosis_config": DEFAULT_DIAGNOSIS_CONFIG,
+        "visit_fees": DEFAULT_VISIT_FEES,
+    })
+    diag_cfg = cfg["diagnosis_config"]
+    visit_fees_cfg = cfg["visit_fees"]
+    veh_block = diag_cfg.get(vtype) or DEFAULT_DIAGNOSIS_CONFIG[vtype]
+    mode_block = veh_block.get(smode) or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]
+    zone_adj_map = diag_cfg.get("zone_adjustments") or DEFAULT_DIAGNOSIS_CONFIG["zone_adjustments"]
+    zone_adj = max(0, int(zone_adj_map.get(zn, 0) or 0))
+    raw_visit = mode_block.get("visit_fee")
+    if raw_visit is None:
+        raw_visit = (visit_fees_cfg.get(smode) or DEFAULT_VISIT_FEES[smode]).get(vtype, 0)
+    base_visit = max(0, int(raw_visit or 0))
+    visit_fee = 0 if smode == "in_workshop" else (base_visit + zone_adj if base_visit > 0 else 0)
+    return {
+        "visit_fee": visit_fee,
+        "diagnosis_fee": max(0, int(mode_block.get("diagnosis_fee", 0) or 0)),
+        "included_minutes": max(10, int(mode_block.get("included_minutes", 30) or 30)),
+        "inspection_scope": str(mode_block.get("inspection_scope") or DEFAULT_DIAGNOSIS_CONFIG[vtype][smode]["inspection_scope"]),
+    }
+
+
+def orm_sync_voucher_used_count(voucher_id):
+    from core.models import Voucher, VoucherRedemption
+    if not voucher_id:
+        return
+    cnt = VoucherRedemption.objects.filter(voucher_id=voucher_id).count()
+    Voucher.objects.filter(id=voucher_id).update(used_count=cnt)
+
+
+def orm_compute_membership_labor_discount(user_id, labor_and_service_cost, fallback_discount=0):
+    from core.models import User
+    from core.services import orm_get_setting
+    if not user_id:
+        return max(0, int(fallback_discount or 0))
+    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    if not u:
+        return max(0, int(fallback_discount or 0))
+    plan_id = u["membership_plan"] or "free"
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
+        plan_id = "free"
+    plans = orm_get_setting("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
+    discount_pct = int(plan_cfg.get("discount_pct", 0))
+    return round(max(0, int(labor_and_service_cost or 0)) * (discount_pct / 100.0)) if discount_pct > 0 else 0
+
+
+def orm_get_membership_benefits(user_id, base_visit_fee, labor_and_service_cost):
+    from core.models import Booking, User
+    from core.services import orm_get_setting
+    if not user_id:
+        return {"plan_id": "free", "visit_fee": base_visit_fee, "free_visit_used": 0, "membership_discount": 0, "warranty_days": 3}
+    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    if not u:
+        return {"plan_id": "free", "visit_fee": base_visit_fee, "free_visit_used": 0, "membership_discount": 0, "warranty_days": 3}
+    plan_id = u["membership_plan"] or "free"
+    if u["membership_expires_at"] and u["membership_expires_at"][:10] < dhaka_now().strftime("%Y-%m-%d"):
+        plan_id = "free"
+    plans = orm_get_setting("membership_plans", DEFAULT_MEMBERSHIP_PLANS)
+    plan_cfg = plans.get(plan_id, DEFAULT_MEMBERSHIP_PLANS["free"])
+    month_prefix = dhaka_now().strftime("%Y-%m")
+    used_visits_month = (
+        Booking.objects.filter(user_id=user_id, membership_free_visit_used=1, created_at__startswith=month_prefix)
+        .exclude(status="CANCELLED")
+        .count()
+    )
+    free_visit_limit = int(plan_cfg.get("free_visits", 0))
+    free_visit_used = 0
+    final_visit_fee = int(base_visit_fee or 0)
+    if final_visit_fee > 0 and free_visit_limit > 0 and used_visits_month < free_visit_limit:
+        final_visit_fee = 0
+        free_visit_used = 1
+    discount_pct = int(plan_cfg.get("discount_pct", 0))
+    mem_discount = round(max(0, int(labor_and_service_cost or 0)) * (discount_pct / 100.0)) if discount_pct > 0 else 0
+    return {
+        "plan_id": plan_id,
+        "visit_fee": final_visit_fee,
+        "free_visit_used": free_visit_used,
+        "free_visits_remaining": max(0, free_visit_limit - used_visits_month - free_visit_used),
+        "membership_discount": mem_discount,
+        "warranty_days": int(plan_cfg.get("warranty_days", 3)),
+    }
+
+
+def orm_approve_pending_quotation(booking_row, actor_user_id, actor_name, note=""):
+    from core.models import Booking, BookingStatusHistory, QuotationVersion, VoucherRedemption
+    from core.services import orm_log_audit
+
+    qv = (
+        QuotationVersion.objects.filter(
+            booking_id=booking_row["id"],
+            status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"),
+        )
+        .order_by("-version_num")
+        .values()
+        .first()
+    )
+    if not qv:
+        return None
+    t = now_iso()
+    QuotationVersion.objects.filter(id=qv["id"]).update(
+        status="APPROVED",
+        customer_consent_accepted=1,
+        customer_action_by=actor_user_id,
+        customer_action_at=t,
+        customer_note=note,
+    )
+    if booking_row["otp_verified"] or booking_row["repair_status"] == "REPAIR_COMPLETED":
+        next_repair = "REPAIR_COMPLETED"
+        next_status = "COMPLETED" if booking_row["payment_status"] == "PAID" else "REPAIR_COMPLETED"
+    elif booking_row["repair_status"] == "SECOND_VISIT_APPROVAL_PENDING":
+        next_repair = "SECOND_VISIT_SCHEDULED"
+        next_status = "IN_PROGRESS"
+    else:
+        next_repair = "QUOTE_APPROVED"
+        next_status = "IN_PROGRESS"
+
+    Booking.objects.filter(id=booking_row["id"]).update(
+        current_quote_version=qv["version_num"],
+        visit_fee=qv["visit_fee"],
+        diagnosis_fee=qv["diagnosis_fee"],
+        additional_visit_fee=qv["additional_visit_fee"],
+        parts_cost=qv["parts_cost"],
+        labor_cost=qv["labor_cost"],
+        inspection_charge=qv["inspection_charge"],
+        other_charges=qv["other_charges"],
+        membership_discount=qv["membership_discount"],
+        voucher_discount=qv["voucher_discount"],
+        quote_note=qv["reason"],
+        quote_status="APPROVED",
+        repair_status=next_repair,
+        status=next_status,
+        updated_at=t,
+    )
+    if booking_row["voucher_code"]:
+        VoucherRedemption.objects.filter(booking_id=booking_row["id"]).update(discount_applied=qv["voucher_discount"])
+    BookingStatusHistory.objects.create(
+        booking_id=booking_row["id"],
+        from_status=booking_row["status"],
+        to_status=next_status,
+        changed_by_user_id=actor_user_id,
+        changed_by_role="customer",
+        changed_by_name=actor_name,
+        note=f"Customer approved Quotation V{qv['version_num']} (৳{qv['new_total']}) {note}".strip(),
+        created_at=t,
+    )
+    orm_log_audit(
+        actor_user_id,
+        "customer",
+        actor_name,
+        "QUOTATION_CONSENT_APPROVED",
+        "booking",
+        booking_row["booking_code"],
+        f"Approved V{qv['version_num']} total ৳{qv['new_total']}",
+    )
+    return qv
+
+
+def orm_create_quotation_version(
+    booking_row,
+    actor_user_id,
+    actor_role,
+    actor_name,
+    parts_cost=0,
+    labor_cost=0,
+    inspection_charge=0,
+    other_charges=0,
+    reason="",
+    items=None,
+    part_items=None,
+    labor_items=None,
+    additional_visit_fee=None,
+    diagnosis_fee=None,
+    is_admin_correction=False,
+):
+    from django.db.models import Max
+    from core.models import QuotationItem, QuotationVersion, Voucher
+    from core.services import orm_log_audit
+
+    approved_totals = compute_booking_approved_totals(booking_row)
+    previous_total = approved_totals["total"]
+
+    visit_fee = int(booking_row["visit_fee"] or 0)
+    b_diag = int(booking_row.get("diagnosis_fee") or 0)
+    b_add_visit = int(booking_row.get("additional_visit_fee") or 0)
+
+    df = b_diag if diagnosis_fee is None else parse_bdt_amount(diagnosis_fee, "Diagnosis fee", max_val=100_000)
+    avf = b_add_visit if additional_visit_fee is None else parse_bdt_amount(additional_visit_fee, "Additional visit/transport fee", max_val=200_000)
+    ic = parse_bdt_amount(inspection_charge, "Inspection charge", max_val=200_000)
+    oc = parse_bdt_amount(other_charges, "Other charges", max_val=500_000)
+
+    structured_items, items_parts_sum, items_labor_sum = normalize_structured_quote_items(
+        part_items=part_items,
+        labor_items=labor_items,
+        raw_items=items,
+    )
+    has_part_rows = bool(isinstance(part_items, list) and len(part_items) > 0) or any(x["item_type"] == "parts" for x in structured_items)
+    has_labor_rows = bool(isinstance(labor_items, list) and len(labor_items) > 0) or any(x["item_type"] == "labor" for x in structured_items)
+
+    pc = items_parts_sum if has_part_rows else parse_bdt_amount(parts_cost, "Parts cost", max_val=5_000_000)
+    lc = items_labor_sum if has_labor_rows else parse_bdt_amount(labor_cost, "Labour charge", max_val=2_000_000)
+
+    clean_reason = str(reason or "").strip()
+    if not clean_reason or len(clean_reason) < 4:
+        raise ValueError("Please provide a clear explanation for this quotation (at least 4 characters).")
+
+    mem_disc = orm_compute_membership_labor_discount(
+        booking_row["user_id"],
+        lc,
+        fallback_discount=booking_row["membership_discount"],
+    )
+
+    voucher_disc = int(booking_row["voucher_discount"] or 0)
+    if booking_row["voucher_code"]:
+        v_row = Voucher.objects.filter(code__iexact=booking_row["voucher_code"]).values().first()
+        if v_row:
+            sub_before_v = max(0, visit_fee + df + avf + pc + lc + ic + oc - mem_disc)
+            voucher_disc = compute_voucher_discount(v_row, sub_before_v)
+        else:
+            voucher_disc = 0
+
+    totals = compute_totals(
+        visit_fee=visit_fee,
+        diagnosis_fee=df,
+        additional_visit_fee=avf,
+        parts_cost=pc,
+        labor_cost=lc,
+        inspection_charge=ic,
+        other_charges=oc,
+        membership_discount=mem_disc,
+        voucher_discount=voucher_disc,
+    )
+
+    QuotationVersion.objects.filter(
+        booking_id=booking_row["id"],
+        status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED"),
+    ).update(status="SUPERSEDED")
+
+    last_ver = QuotationVersion.objects.filter(booking_id=booking_row["id"]).aggregate(m=Max("version_num"))["m"] or 0
+    next_ver = int(last_ver) + 1
+    q_status = "ADMIN_CORRECTION" if is_admin_correction else "PENDING_CUSTOMER"
+    t = now_iso()
+
+    qv = QuotationVersion.objects.create(
+        booking_id=booking_row["id"],
+        version_num=next_ver,
+        previous_total=previous_total,
+        visit_fee=totals["visit_fee"],
+        diagnosis_fee=totals["diagnosis_fee"],
+        additional_visit_fee=totals["additional_visit_fee"],
+        parts_cost=totals["parts_cost"],
+        labor_cost=totals["labor_cost"],
+        inspection_charge=totals["inspection_charge"],
+        other_charges=totals["other_charges"],
+        membership_discount=totals["membership_discount"],
+        voucher_discount=totals["voucher_discount"],
+        new_total=totals["total"],
+        reason=clean_reason,
+        status=q_status,
+        created_by_user_id=actor_user_id,
+        created_by_role=actor_role,
+        created_by_name=actor_name,
+        customer_consent_accepted=1 if is_admin_correction else 0,
+        created_at=t,
+    )
+
+    line_items = []
+    if totals["visit_fee"] > 0:
+        line_items.append({"item_type": "visit", "description": "Initial Service Visit Charge", "quantity": 1, "unit_price": totals["visit_fee"], "amount": totals["visit_fee"]})
+    if totals["diagnosis_fee"] > 0:
+        line_items.append({"item_type": "diagnosis", "description": "Preliminary Diagnosis / Inspection Fee", "quantity": 1, "unit_price": totals["diagnosis_fee"], "amount": totals["diagnosis_fee"]})
+    if totals["additional_visit_fee"] > 0:
+        line_items.append({"item_type": "transport", "description": "Additional Visit / Transport Charge", "quantity": 1, "unit_price": totals["additional_visit_fee"], "amount": totals["additional_visit_fee"]})
+    if totals["inspection_charge"] > 0:
+        line_items.append({"item_type": "inspection", "description": "Inspection / Diagnostic Fee", "quantity": 1, "unit_price": totals["inspection_charge"], "amount": totals["inspection_charge"]})
+    if structured_items:
+        line_items.extend(structured_items)
+    else:
+        if totals["parts_cost"] > 0:
+            line_items.append({"item_type": "parts", "description": "Spare Parts & Consumables", "quantity": 1, "unit_price": totals["parts_cost"], "amount": totals["parts_cost"]})
+        if totals["labor_cost"] > 0:
+            line_items.append({"item_type": "labor", "description": "Mechanic Service & Labor", "quantity": 1, "unit_price": totals["labor_cost"], "amount": totals["labor_cost"]})
+    if totals["other_charges"] > 0:
+        line_items.append({"item_type": "other", "description": "Other Approved Charges", "quantity": 1, "unit_price": totals["other_charges"], "amount": totals["other_charges"]})
+    if totals["membership_discount"] > 0:
+        line_items.append({"item_type": "discount", "description": "MECH Membership Discount", "quantity": 1, "unit_price": -totals["membership_discount"], "amount": -totals["membership_discount"]})
+    if totals["voucher_discount"] > 0:
+        line_items.append({"item_type": "discount", "description": "Promo Voucher Discount", "quantity": 1, "unit_price": -totals["voucher_discount"], "amount": -totals["voucher_discount"]})
+
+    QuotationItem.objects.bulk_create([
+        QuotationItem(
+            quotation_version_id=qv.id,
+            item_type=li["item_type"],
+            description=li["description"],
+            quantity=int(li["quantity"]),
+            unit_price=int(li["unit_price"]),
+            amount=int(li["amount"]),
+        )
+        for li in line_items
+    ])
+    orm_log_audit(
+        actor_user_id,
+        actor_role,
+        actor_name,
+        "QUOTATION_REVISED" if not is_admin_correction else "ADMIN_BILL_CORRECTION",
+        "booking",
+        booking_row["booking_code"],
+        f"V{next_ver}: ৳{previous_total} -> ৳{totals['total']} | Reason: {clean_reason}",
+    )
+    return next_ver, totals, qv.id
 
 
 def normalize_structured_quote_items(part_items=None, labor_items=None, raw_items=None):
