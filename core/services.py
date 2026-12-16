@@ -205,6 +205,44 @@ def _cache_session_del(token=None, user_id=None):
                 _SESSION_CACHE.pop(k, None)
 
 VALID_ZONES = {"bashundhara", "300ft", "100ft", "dhanmondi"}
+
+
+def normalize_area_value(raw, default=""):
+    """Normalize any free-form service area (e.g. Mirpur, Uttara, Bashundhara R/A)."""
+    clean = re.sub(r"\s+", " ", str(raw or "").strip())[:60]
+    if len(clean) < 2:
+        return default
+    low = clean.lower()
+    if low in ZONE_COORDS:
+        return low
+    for k, lbl in ZONE_LABELS.items():
+        if low == lbl.lower():
+            return k
+    return low
+
+
+def format_area_label(raw):
+    """Display-friendly area label for known slugs or custom workshop areas."""
+    s = str(raw or "").strip()
+    if not s:
+        return "Dhaka"
+    low = s.lower()
+    if low in ZONE_LABELS:
+        return ZONE_LABELS[low]
+    return s.title() if s == low else s
+
+
+def lookup_area_coords(raw):
+    """Best-effort coordinates for known area keywords; None if unknown."""
+    low = str(raw or "").strip().lower()
+    if not low:
+        return None
+    if low in ZONE_COORDS:
+        return ZONE_COORDS[low]
+    for k, coords in ZONE_COORDS.items():
+        if k in low or ZONE_LABELS.get(k, "").lower() in low:
+            return coords
+    return None
 VALID_MODES = {"home", "roadside", "in_workshop"}
 VALID_VEHICLES = {"car", "bike"}
 # Strictly 3 portals only: customer, workshop, admin (NO separate technician portal/role)

@@ -600,7 +600,19 @@
     "Nearby requests, itemized quotes & repairs": "কাছাকাছি অনুরোধ, বিস্তারিত কোটেশন ও মেরামত",
     "In-Home Parking Service": "বাসায় পার্কিং সার্ভিস",
     "In-Workshop Bay Service": "ওয়ার্কশপ বে সার্ভিস",
-    "Register with Bangladesh mobile and Email OTP to save vehicles & book faster.": "গাড়ি সংরক্ষণ ও দ্রুত বুকিংয়ের জন্য বাংলাদেশি মোবাইল ও ইমেইল ওটিপি দিয়ে নিবন্ধন করুন।"
+    "Register with Bangladesh mobile and Email OTP to save vehicles & book faster.": "গাড়ি সংরক্ষণ ও দ্রুত বুকিংয়ের জন্য বাংলাদেশি মোবাইল ও ইমেইল ওটিপি দিয়ে নিবন্ধন করুন।",
+    "Operating Hours: 8:00 AM – 11:00 PM · Open across verified workshop locations": "সেবার সময়: সকাল ৮:০০টা – রাত ১১:০০টা · সকল যাচাইকৃত ওয়ার্কশপ এলাকায় চালু",
+    "Verified local workshops | 8:00 AM – 11:00 PM": "যাচাইকৃত স্থানীয় ওয়ার্কশপ | সকাল ৮:০০টা – রাত ১১:০০টা",
+    "All areas": "সকল এলাকা",
+    "Open workshop search": "উন্মুক্ত ওয়ার্কশপ অনুসন্ধান",
+    "Your service area": "আপনার সেবার এলাকা",
+    "e.g. Mirpur, Uttara, Bashundhara": "যেমন: মিরপুর, উত্তরা, বসুন্ধরা",
+    "Choose your workshop directly": "সরাসরি আপনার পছন্দের ওয়ার্কশপ বেছে নিন",
+    "8:00 AM – 11:00 PM · Verified local garages": "সকাল ৮:০০টা – রাত ১১:০০টা · যাচাইকৃত স্থানীয় গ্যারেজ",
+    "Service Area / City": "সেবার এলাকা / শহর",
+    "Default Service Area": "প্রধান সেবার এলাকা",
+    "Service Area *": "সেবার এলাকা *",
+    "Service area": "সেবার এলাকা"
   };
 
   const origTextMap = new WeakMap();

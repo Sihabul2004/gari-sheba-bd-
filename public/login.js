@@ -59,9 +59,50 @@
     }
   }
 
+  function clearRegFieldErrors() {
+    ["regNameErr", "regPhoneErr", "regZoneErr", "regEmailErr", "regOtpErr", "regPasswordErr"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = "";
+    });
+    document.querySelectorAll("#registerForm .field.has-error").forEach((f) => f.classList.remove("has-error"));
+  }
+
+  function showRegFieldError(inputId, errId, msg) {
+    clearRegFieldErrors();
+    const errEl = document.getElementById(errId);
+    const inpEl = document.getElementById(inputId);
+    if (errEl) errEl.textContent = msg;
+    if (inpEl) {
+      inpEl.closest(".field")?.classList.add("has-error");
+      inpEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      try { inpEl.focus({ preventScroll: true }); } catch (_) {}
+    } else {
+      showErr(msg);
+    }
+  }
+
+  [
+    ["regName", "regNameErr"],
+    ["regPhone", "regPhoneErr"],
+    ["regZone", "regZoneErr"],
+    ["regEmail", "regEmailErr"],
+    ["regOtpCode", "regOtpErr"],
+    ["regPassword", "regPasswordErr"],
+  ].forEach(([inpId, errId]) => {
+    const inp = document.getElementById(inpId);
+    if (inp) {
+      inp.addEventListener("input", () => {
+        const errEl = document.getElementById(errId);
+        if (errEl) errEl.textContent = "";
+        inp.closest(".field")?.classList.remove("has-error");
+      });
+    }
+  });
+
   function clearErr() {
     errBox.style.display = "none";
     errBox.textContent = "";
+    clearRegFieldErrors();
   }
 
   function isSafeRelativeRedirect(url) {
@@ -142,6 +183,8 @@
 
       window.google.accounts.id.initialize({
         client_id: cfg.google_client_id,
+        ux_mode: "popup",
+        use_fedcm_for_prompt: true,
         auto_select: false,
         cancel_on_tap_outside: true,
         callback: async (resp) => {
@@ -226,23 +269,23 @@
       clearErr();
       const email = document.getElementById("regEmail").value.trim();
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-        showErr("Please enter a valid Email / Gmail first so we can send your 6-digit OTP.");
+        showRegFieldError("regEmail", "regEmailErr", "Please enter a valid Email / Gmail first so we can send your 6-digit OTP.");
         return;
       }
       sendRegOtpBtn.disabled = true;
       sendRegOtpBtn.textContent = "Sending...";
       try {
         const res = await postAuthJson("/api/auth/email-otp/send", { email, purpose: "register" });
-        const data = await res.json();
+        const data = await parseJsonSafe(res);
         if (!res.ok) {
-          showErr(data.error || "Could not send registration OTP.");
+          showRegFieldError("regEmail", "regEmailErr", data.error || "Could not send registration OTP.");
         } else if (regOtpInfo) {
           regOtpInfo.innerHTML = data.dev_otp
             ? `<strong style="color:#15803d;">Local Dev OTP:</strong> <span class="mono" style="font-weight:700;">${data.dev_otp}</span> (auto-ready for local testing)`
             : `<span style="color:#15803d;">${data.message || "6-digit OTP sent to your email. Check inbox/spam."}</span>`;
         }
       } catch {
-        showErr("Network error while sending OTP.");
+        showRegFieldError("regEmail", "regEmailErr", "Network error while sending OTP.");
       } finally {
         sendRegOtpBtn.disabled = false;
         sendRegOtpBtn.textContent = "Resend OTP";
@@ -256,30 +299,33 @@
     const name = document.getElementById("regName").value.trim();
     const rawPhone = document.getElementById("regPhone").value.trim();
     const normPhone = normalizeBdPhoneClient(rawPhone);
-    const default_zone = document.getElementById("regZone").value;
+    const default_zone = document.getElementById("regZone").value.trim();
     const email = document.getElementById("regEmail").value.trim();
-    const username = document.getElementById("regUsername").value.trim();
     const otp_code = (document.getElementById("regOtpCode")?.value || "").replace(/\s+/g, "");
     const password = document.getElementById("regPassword").value;
 
     if (name.length < 2) {
-      showErr("Please enter your full name (at least 2 characters).");
+      showRegFieldError("regName", "regNameErr", "Please enter your full name (at least 2 characters).");
       return;
     }
     if (!normPhone) {
-      showErr("Please enter a valid Bangladesh mobile number (013–019, 11 digits) / অনুগ্রহ করে সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (01XXXXXXXXX)।");
+      showRegFieldError("regPhone", "regPhoneErr", "Please enter a valid Bangladesh mobile number (013–019, 11 digits).");
+      return;
+    }
+    if (default_zone.length < 2) {
+      showRegFieldError("regZone", "regZoneErr", "Please enter your area (e.g. Mirpur, Uttara, Bashundhara).");
       return;
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      showErr("Please enter a valid Email / Gmail address for OTP verification.");
+      showRegFieldError("regEmail", "regEmailErr", "Please enter a valid Email / Gmail address for OTP verification.");
       return;
     }
     if (!/^\d{6}$/.test(otp_code)) {
-      showErr("Please click 'Send OTP' and enter the 6-digit verification code sent to your email.");
+      showRegFieldError("regOtpCode", "regOtpErr", "Please click 'Send OTP' and enter the 6-digit verification code sent to your email.");
       return;
     }
     if (password.length < 8) {
-      showErr("Password must be at least 8 characters.");
+      showRegFieldError("regPassword", "regPasswordErr", "Password must be at least 8 characters.");
       return;
     }
 
@@ -287,12 +333,19 @@
     btn.disabled = true;
     btn.textContent = "Creating account...";
     try {
-      const res = await postAuthJson("/api/register", { name, phone: normPhone, default_zone, email, username, otp_code, require_otp: true, password });
-      const data = await res.json();
+      const res = await postAuthJson("/api/register", { name, phone: normPhone, default_zone, email, otp_code, require_otp: true, password });
+      const data = await parseJsonSafe(res);
       if (res.ok) {
         routeAfterAuth(data);
       } else {
-        showErr(data.error || "Registration failed.");
+        const msg = data.error || "Registration failed.";
+        const low = msg.toLowerCase();
+        if (low.includes("name")) showRegFieldError("regName", "regNameErr", msg);
+        else if (low.includes("phone") || low.includes("mobile") || low.includes("number")) showRegFieldError("regPhone", "regPhoneErr", msg);
+        else if (low.includes("otp") || low.includes("code")) showRegFieldError("regOtpCode", "regOtpErr", msg);
+        else if (low.includes("email") || low.includes("gmail")) showRegFieldError("regEmail", "regEmailErr", msg);
+        else if (low.includes("password")) showRegFieldError("regPassword", "regPasswordErr", msg);
+        else showErr(msg);
         btn.disabled = false;
         btn.textContent = "Create customer account";
       }

@@ -4,8 +4,12 @@
 
   const ZONE_COORDS = {
     bashundhara: { label: "Bashundhara R/A", lat: 23.8191, lng: 90.4368 },
-    "300ft": { label: "300 Feet Corridor", lat: 23.8355, lng: 90.4712 },
-    "100ft": { label: "100 Feet Corridor", lat: 23.7979, lng: 90.4495 },
+    mirpur: { label: "Mirpur", lat: 23.8069, lng: 90.3687 },
+    uttara: { label: "Uttara", lat: 23.8759, lng: 90.3795 },
+    banani: { label: "Banani", lat: 23.7937, lng: 90.4066 },
+    gulshan: { label: "Gulshan", lat: 23.7925, lng: 90.4078 },
+    mohammadpur: { label: "Mohammadpur", lat: 23.7662, lng: 90.3589 },
+    motijheel: { label: "Motijheel", lat: 23.7330, lng: 90.4172 },
     dhanmondi: { label: "Dhanmondi", lat: 23.7465, lng: 90.3760 },
   };
 
@@ -24,9 +28,10 @@
     trackedBooking: null,
     sharedSummary: null,
     favoriteShopIds: loadFavoriteShopIds(),
+    availableAreas: [],
     heroTicketMode: "home",
     heroFinderVehicle: "car",
-    heroFinderZone: "bashundhara",
+    heroFinderZone: "all",
     heroFinderQuery: "",
     heroFinderProblemId: "",
     heroFinderUnknown: false,
@@ -372,7 +377,7 @@
       `;
     }
     return `
-      <div class="mech-ticket-price-lbl">Dhaka 20 km search</div>
+      <div class="mech-ticket-price-lbl">Open workshop search</div>
       <div class="mech-finder-summary">Open 8 AM – 11 PM daily</div>
     `;
   }
@@ -385,7 +390,10 @@
     };
     const meta = modeMeta[mode] || modeMeta.home;
     const veh = state.heroFinderVehicle || "car";
-    const zone = state.heroFinderZone || "bashundhara";
+    const zone = state.heroFinderZone || "all";
+    const areaOpts = state.availableAreas && state.availableAreas.length
+      ? state.availableAreas
+      : [];
     return `
       <div class="mech-ticket-wrap">
         <div class="mech-ticket" id="v3HeroTicket">
@@ -409,8 +417,9 @@
                   ${icon("bike", 14)} <span>Motorcycle</span>
                 </button>
               </div>
-              <select id="v3HeroZoneSel" class="mech-finder-select" aria-label="Dhaka area">
-                ${Object.entries(ZONE_COORDS).map(([k, info]) => `<option value="${k}" ${zone === k ? "selected" : ""}>${esc(info.label)}</option>`).join("")}
+              <select id="v3HeroZoneSel" class="mech-finder-select" aria-label="Service area">
+                <option value="all" ${zone === "all" ? "selected" : ""}>All areas</option>
+                ${areaOpts.map((a) => `<option value="${esc(a)}" ${zone === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
               </select>
             </div>
 
@@ -451,9 +460,9 @@
         <div class="v3-scene-copy">
           <div class="v3-scene-meta">
             <span class="v3-scene-dot"></span>
-            <span>Dhaka · 8:00 AM – 11:00 PM · Verified garages</span>
+            <span>8:00 AM – 11:00 PM · Verified local garages</span>
           </div>
-          <h1 class="v3-hero-title">Choose your Dhaka workshop directly</h1>
+          <h1 class="v3-hero-title">Choose your workshop directly</h1>
           <p class="v3-hero-sub">
             ${state.me?.authenticated
               ? `<span data-i18n-skip="1">${esc(u.name || state.me.username)}</span> · ${vCount} saved vehicle(s) ready for booking.`
@@ -528,7 +537,7 @@
             <h3 style="margin:0;font-size:16px;">Own a Dhaka garage</h3>
             <span class="v3-tag v3-tag-green">Zero listing fee</span>
           </div>
-          <p style="margin:0 0 12px;font-size:13.5px;color:#4B5660;">Receive direct car and motorcycle service bookings across Bashundhara R/A, 300ft, 100ft, and Dhanmondi.</p>
+          <p style="margin:0 0 12px;font-size:13.5px;color:#4B5660;">Receive direct car and motorcycle service bookings from verified customers in your area.</p>
           <button type="button" class="btn btn-secondary btn-sm" id="v3HomePartnerBtn">Apply as partner workshop</button>
         </div>
       </section>
@@ -860,14 +869,12 @@
 
         <div class="form-grid-2" style="margin-bottom:16px;">
           <div class="field">
-            <label for="v3WizZone">Dhaka Service Area</label>
-            <select id="v3WizZone">
-              ${Object.entries(ZONE_COORDS).map(([k, info]) => `<option value="${k}" ${w.zone === k ? "selected" : ""}>${info.label}</option>`).join("")}
-            </select>
+            <label for="v3WizZone">Service Area / City</label>
+            <input id="v3WizZone" type="text" placeholder="e.g. Mirpur, Uttara, Bashundhara (or leave blank for All)" value="${esc(w.zone && w.zone !== "all" ? (ZONE_COORDS[w.zone]?.label || w.zone) : "")}" />
           </div>
           <div class="field">
             <label for="v3WizAddr">Exact Road / House / Pinpoint Landmark</label>
-            <input id="v3WizAddr" type="text" placeholder="e.g. House 14, Road 6, Block C, Bashundhara R/A" value="${esc(w.address_text)}" required />
+            <input id="v3WizAddr" type="text" placeholder="e.g. House 14, Road 6, Mirpur 10" value="${esc(w.address_text)}" required />
           </div>
         </div>
 
@@ -1470,8 +1477,8 @@
           <div class="field"><label for="v3ProfPhone">Mobile Number</label><input id="v3ProfPhone" type="tel" value="${esc(u.phone || "")}" /></div>
           <div class="field"><label for="v3ProfEmail">Email</label><input id="v3ProfEmail" type="email" value="${esc(u.email || "")}" /></div>
           <div class="field">
-            <label for="v3ProfZone">Default Dhaka Area</label>
-            <select id="v3ProfZone">${Object.entries(ZONE_COORDS).map(([k, i]) => `<option value="${k}" ${u.default_zone === k ? "selected" : ""}>${i.label}</option>`).join("")}</select>
+            <label for="v3ProfZone">Default Service Area</label>
+            <input id="v3ProfZone" type="text" placeholder="e.g. Mirpur, Uttara, Bashundhara" value="${esc(ZONE_COORDS[u.default_zone]?.label || u.default_zone || "")}" />
           </div>
           <div class="field"><label for="v3ProfAddr">Default Address</label><input id="v3ProfAddr" type="text" value="${esc(u.default_address || "")}" /></div>
           <div class="field"><label for="v3ProfHomeLabel">Quick Saved Tag (e.g. Home, Office)</label><input id="v3ProfHomeLabel" type="text" value="${esc(addrs[0]?.label || "Home")}" /></div>
@@ -1506,18 +1513,22 @@
     w.workshops_loading = true;
     render();
     try {
-      const zc = ZONE_COORDS[w.zone] || ZONE_COORDS.bashundhara;
-      const lat = w.lat != null ? w.lat : zc.lat;
-      const lng = w.lng != null ? w.lng : zc.lng;
+      const zKey = String(w.zone || "").trim();
+      const zc = ZONE_COORDS[zKey.toLowerCase()] || null;
+      const lat = w.lat != null ? w.lat : (zc ? zc.lat : null);
+      const lng = w.lng != null ? w.lng : (zc ? zc.lng : null);
       const params = new URLSearchParams({
         service_mode: w.service_mode,
         vehicle: w.vehicle_type,
         open_only: "1",
-        radius_km: String(w.radius_km || 0),
-        lat: String(lat),
-        lng: String(lng),
+        radius_km: (lat != null && lng != null) ? String(w.radius_km || 0) : "0",
         sort: w.shop_sort || "nearest",
       });
+      if (zKey && zKey !== "all") params.set("zone", zKey);
+      if (lat != null && lng != null) {
+        params.set("lat", String(lat));
+        params.set("lng", String(lng));
+      }
       if (w.selected_issues.length === 1) params.set("problem_id", w.selected_issues[0]);
       const data = await api(`/api/workshops/discover?${params.toString()}`);
       w.workshops = data.workshops || [];
@@ -1650,8 +1661,8 @@
           <select id="v3WaVehicle"><option value="car">Car / SUV</option><option value="bike">Motorcycle</option></select>
         </div>
         <div class="field">
-          <label for="v3WaZone">Dhaka Area</label>
-          <select id="v3WaZone">${Object.entries(ZONE_COORDS).map(([k, i]) => `<option value="${k}" ${u.default_zone === k ? "selected" : ""}>${i.label}</option>`).join("")}</select>
+          <label for="v3WaZone">Service Area</label>
+          <input id="v3WaZone" type="text" placeholder="e.g. Mirpur, Uttara, Bashundhara" value="${esc(ZONE_COORDS[u.default_zone]?.label || u.default_zone || "")}" />
         </div>
         <div class="field"><label for="v3WaModel">Vehicle Model</label><input id="v3WaModel" type="text" placeholder="e.g. Toyota Axio / R15" /></div>
       </div>
@@ -1700,7 +1711,7 @@
         <div class="field"><label for="v3ApplyShopName">Workshop Name *</label><input id="v3ApplyShopName" type="text" placeholder="e.g. Dhaka Pro Motors" /></div>
         <div class="field"><label for="v3ApplyOwner">Owner Name *</label><input id="v3ApplyOwner" type="text" placeholder="Owner Full Name" /></div>
         <div class="field"><label for="v3ApplyPhone">Mobile Number (01XXXXXXXXX) *</label><input id="v3ApplyPhone" type="tel" placeholder="017XXXXXXXX" /></div>
-        <div class="field"><label for="v3ApplyZone">Dhaka Zone *</label><select id="v3ApplyZone">${Object.entries(ZONE_COORDS).map(([k, i]) => `<option value="${k}">${i.label}</option>`).join("")}</select></div>
+        <div class="field"><label for="v3ApplyZone">Service Area *</label><input id="v3ApplyZone" type="text" placeholder="e.g. Mirpur 10, Uttara, Bashundhara" /></div>
         <div class="field"><label for="v3ApplyAddr">Garage Address *</label><input id="v3ApplyAddr" type="text" placeholder="Road, Block, Area" /></div>
         <div class="field"><label for="v3ApplyBkash">bKash Number (optional)</label><input id="v3ApplyBkash" type="tel" placeholder="017XXXXXXXX" /></div>
         <div class="field"><label for="v3ApplyPass">Workshop Portal Password (8+ chars) *</label><input id="v3ApplyPass" type="password" placeholder="Minimum 8 characters" /></div>
@@ -1809,7 +1820,7 @@
     });
     if ($("v3HeroZoneSel")) {
       $("v3HeroZoneSel").onchange = (e) => {
-        state.heroFinderZone = e.target.value || "bashundhara";
+        state.heroFinderZone = e.target.value || "all";
       };
     }
     if ($("v3HeroProbSearch")) {
@@ -1822,13 +1833,13 @@
     if ($("v3HeroFindBtn")) {
       $("v3HeroFindBtn").onclick = () => {
         const w = state.wizard;
-        const zoneKey = $("v3HeroZoneSel")?.value || state.heroFinderZone || "bashundhara";
-        const zc = ZONE_COORDS[zoneKey] || ZONE_COORDS.bashundhara;
+        const zoneKey = $("v3HeroZoneSel")?.value || state.heroFinderZone || "all";
+        const zc = ZONE_COORDS[zoneKey.toLowerCase()] || null;
         w.service_mode = state.heroTicketMode || "home";
         w.vehicle_type = state.heroFinderVehicle || "car";
         w.zone = zoneKey;
-        w.lat = zc.lat;
-        w.lng = zc.lng;
+        w.lat = zc ? zc.lat : null;
+        w.lng = zc ? zc.lng : null;
         w.selected_shop = null;
         w.problem_search = state.heroFinderQuery || "";
         if (state.heroFinderUnknown) {
@@ -2678,18 +2689,20 @@
   }
 
   async function bootstrapData(skipInitialNav = false) {
-    const [meRes, catRes, adsRes, revRes, cfgRes] = await Promise.all([
+    const [meRes, catRes, adsRes, revRes, cfgRes, discRes] = await Promise.all([
       api("/api/me").catch(() => null),
       api("/api/catalog").catch(() => null),
       api("/api/ads").catch(() => null),
       api("/api/reviews").catch(() => null),
       api("/api/auth/config").catch(() => null),
+      api("/api/workshops/discover?radius_km=0").catch(() => null),
     ]);
     state.me = meRes;
     state.catalog = catRes;
     state.ads = adsRes?.ads || [];
     state.reviewsData = revRes || null;
     state.authConfig = cfgRes || null;
+    state.availableAreas = discRes?.available_areas || [];
     const bizPhone = String(state.authConfig?.whatsapp_business_phone || "01700000000").trim();
     const fPhoneTxt = $("v3FooterPhoneText");
     const fPhoneLink = $("v3FooterPhoneLink");

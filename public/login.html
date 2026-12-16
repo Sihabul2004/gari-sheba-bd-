@@ -460,35 +460,29 @@
         <form id="registerForm" style="display:none;" novalidate>
           <div class="field">
             <label for="regName">Full name <span style="color:#DC2626;">*</span></label>
+            <div class="field-error" id="regNameErr" role="alert"></div>
             <input id="regName" type="text" placeholder="Full name" required />
           </div>
           <div class="form-grid-2">
             <div class="field">
               <label for="regPhone">Bangladesh mobile <span style="color:#DC2626;">*</span></label>
+              <div class="field-error" id="regPhoneErr" role="alert"></div>
               <input id="regPhone" type="tel" placeholder="017XXXXXXXX" required />
             </div>
             <div class="field">
-              <label for="regZone">Default Dhaka area</label>
-              <select id="regZone">
-                <option value="bashundhara">Bashundhara R/A</option>
-                <option value="300ft">300 Feet Corridor</option>
-                <option value="100ft">100 Feet Corridor</option>
-                <option value="dhanmondi">Dhanmondi</option>
-              </select>
+              <label for="regZone">Your service area <span style="color:#DC2626;">*</span></label>
+              <div class="field-error" id="regZoneErr" role="alert"></div>
+              <input id="regZone" type="text" placeholder="e.g. Mirpur, Uttara, Bashundhara" required />
             </div>
           </div>
-          <div class="form-grid-2">
-            <div class="field">
-              <label for="regEmail">Email / Gmail (OTP) <span style="color:#DC2626;">*</span></label>
-              <input id="regEmail" type="email" placeholder="you@gmail.com" required />
-            </div>
-            <div class="field">
-              <label for="regUsername">Username (optional)</label>
-              <input id="regUsername" type="text" placeholder="username" />
-            </div>
+          <div class="field">
+            <label for="regEmail">Email / Gmail (OTP) <span style="color:#DC2626;">*</span></label>
+            <div class="field-error" id="regEmailErr" role="alert"></div>
+            <input id="regEmail" type="email" placeholder="you@gmail.com" required />
           </div>
           <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle,#f8fafc);margin-bottom:14px;">
             <label for="regOtpCode">Email Verification OTP (6 digits)</label>
+            <div class="field-error" id="regOtpErr" role="alert"></div>
             <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
               <input id="regOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1;min-width:0;" required />
               <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button" style="white-space:nowrap;">Send OTP</button>
@@ -497,6 +491,7 @@
           </div>
           <div class="field">
             <label for="regPassword">Password (minimum 8 characters) <span style="color:#DC2626;">*</span></label>
+            <div class="field-error" id="regPasswordErr" role="alert"></div>
             <div class="auth-pass-wrap">
               <input id="regPassword" type="password" placeholder="At least 8 characters" required />
               <button type="button" class="auth-eye-btn" id="toggleRegPassBtn" aria-label="Show password">

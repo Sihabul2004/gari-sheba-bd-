@@ -78,6 +78,8 @@ from core.services import (
     _send_email_sync,
     build_whatsapp_url,
     get_email_provider_status,
+    lookup_area_coords,
+    normalize_area_value,
     orm_create_notification,
     orm_find_or_create_whatsapp_customer,
     orm_generate_booking_code,
@@ -307,7 +309,8 @@ def admin_shops_collection_view(request):
         if isinstance(raw_caps, list) and raw_caps
         else list(ALL_WORKSHOP_CAPABILITIES)
     )
-    if len(shop_name) < 2 or zone not in VALID_ZONES or len(address) < 4:
+    zone = normalize_area_value(data.get("zone", ""))
+    if len(shop_name) < 2 or not zone or len(address) < 4:
         return json_response({"error": "Valid workshop name, operating zone, and address are required."}, HTTPStatus.BAD_REQUEST)
 
     z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
@@ -1711,8 +1714,8 @@ def admin_user_role_view(request, uid):
         eff_role = new_role or u["role"]
         shop_id_val = u["shop_id"]
         if eff_role == "workshop" and not shop_id_val:
-            eff_z = zone if zone in VALID_ZONES else "bashundhara"
-            z_lat, z_lng = ZONE_COORDS.get(eff_z, (23.8191, 90.4368))
+            eff_z = normalize_area_value(zone, default="bashundhara")
+            z_lat, z_lng = lookup_area_coords(eff_z) or (23.8191, 90.4368)
             sh_obj = PartnerShop.objects.create(
                 shop_name=f"{u['name']} Workshop",
                 owner_name=u["name"],
@@ -1815,9 +1818,9 @@ def admin_shop_verify_view(request, shop_id):
         for bcol in ("supports_car", "supports_bike", "supports_sos", "supports_home", "supports_in_workshop"):
             if bcol in data:
                 updates[bcol] = 1 if data[bcol] else 0
-        if "zone" in data and str(data["zone"]).lower() in VALID_ZONES:
-            zn = str(data["zone"]).lower()
-            z_lat, z_lng = ZONE_COORDS[zn]
+        if "zone" in data and normalize_area_value(data["zone"]):
+            zn = normalize_area_value(data["zone"])
+            z_lat, z_lng = lookup_area_coords(zn) or (23.8191, 90.4368)
             updates["zone"] = zn
             updates["lat"] = z_lat
             updates["lng"] = z_lng

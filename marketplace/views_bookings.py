@@ -71,6 +71,7 @@ from core.services import (
     _hot_cache_clear,
     build_whatsapp_url,
     is_shop_snoozed,
+    normalize_area_value,
     orm_create_notification,
     orm_find_active_unpaid_booking,
     orm_generate_booking_code,
@@ -275,7 +276,8 @@ def _bookings_customer_create_view(request):
             {"error": "Please enter a complete pickup/service address (at least 4 characters)."},
             HTTPStatus.BAD_REQUEST,
         )
-    if zone not in VALID_ZONES or service_mode not in VALID_MODES or vehicle_type not in VALID_VEHICLES:
+    zone = normalize_area_value(data.get("zone", ""))
+    if not zone or service_mode not in VALID_MODES or vehicle_type not in VALID_VEHICLES:
         return json_response(
             {"error": "Please select a valid operating area, service mode, and vehicle type."},
             HTTPStatus.BAD_REQUEST,
@@ -731,8 +733,7 @@ def bookings_quick_view(request):
             {"error": "Please enter your service location / address (at least 4 characters)."},
             HTTPStatus.BAD_REQUEST,
         )
-    if zone not in VALID_ZONES:
-        zone = "bashundhara"
+    zone = normalize_area_value(data.get("zone", ""), default="bashundhara")
     if service_mode not in VALID_MODES:
         service_mode = "home"
     if vehicle_type not in VALID_VEHICLES:
@@ -1033,8 +1034,7 @@ def bookings_whatsapp_view(request):
         return json_response({"error": ph_err}, HTTPStatus.BAD_REQUEST)
     if len(address_text) < 4:
         return json_response({"error": "Please enter your location/address (at least 4 characters)."}, HTTPStatus.BAD_REQUEST)
-    if zone not in VALID_ZONES:
-        zone = "bashundhara"
+    zone = normalize_area_value(data.get("zone", ""), default="bashundhara")
     if service_mode not in VALID_MODES:
         service_mode = "home"
     if vehicle_type not in VALID_VEHICLES:

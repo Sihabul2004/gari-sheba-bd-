@@ -96,16 +96,28 @@ DEFAULT_WHATSAPP_PHONE = os.environ.get("WHATSAPP_BUSINESS_PHONE", "01700000000"
 
 ZONE_COORDS = {
     "bashundhara": (23.8191, 90.4368),
+    "mirpur": (23.8069, 90.3687),
+    "uttara": (23.8759, 90.3795),
+    "banani": (23.7937, 90.4066),
+    "gulshan": (23.7925, 90.4078),
+    "mohammadpur": (23.7662, 90.3589),
+    "motijheel": (23.7330, 90.4172),
+    "dhanmondi": (23.7461, 90.3742),
     "300ft": (23.8286, 90.4570),
     "100ft": (23.7984, 90.4426),
-    "dhanmondi": (23.7461, 90.3742),
 }
 
 ZONE_LABELS = {
     "bashundhara": "Bashundhara R/A",
+    "mirpur": "Mirpur",
+    "uttara": "Uttara",
+    "banani": "Banani",
+    "gulshan": "Gulshan",
+    "mohammadpur": "Mohammadpur",
+    "motijheel": "Motijheel",
+    "dhanmondi": "Dhanmondi",
     "300ft": "300 Feet Corridor",
     "100ft": "100 Feet Corridor",
-    "dhanmondi": "Dhanmondi",
 }
 
 DEFAULT_VISIT_FEES = {

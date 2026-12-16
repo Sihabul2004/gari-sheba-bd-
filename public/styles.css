@@ -524,9 +524,21 @@ textarea:focus {
 }
 
 .field-error {
-  margin-top: 4px;
+  margin: 4px 0;
   font-size: 12px;
+  font-weight: 500;
   color: var(--sos);
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.field.has-error input,
+.field.has-error select,
+.field.has-error textarea {
+  border-color: var(--sos);
+  background: #fef2f2;
 }
 
 .field-hint {

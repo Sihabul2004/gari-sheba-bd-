@@ -28,7 +28,10 @@ from core.services import (
     VALID_ZONES,
     _hot_cache_get,
     _hot_cache_set,
+    format_area_label,
     haversine_km,
+    lookup_area_coords,
+    normalize_area_value,
     orm_create_notification,
     orm_derive_unique_username,
     orm_get_all_settings,
@@ -234,8 +237,8 @@ def _build_workshops_discover_cache():
             "shop_name": sh["shop_name"],
             "owner_name": sh["owner_name"],
             "zone": zone,
-            "zone_label": ZONE_LABELS.get(zone, zone),
-            "area_display": ZONE_LABELS.get(zone, zone),
+            "zone_label": format_area_label(zone),
+            "area_display": format_area_label(zone),
             "service_areas": sh_clean["service_areas"],
             "lat": sh["lat"],
             "lng": sh["lng"],
@@ -318,8 +321,10 @@ def workshops_discover_view(request):
             q_lng = float(request.GET["lng"])
     except Exception:
         q_lat, q_lng = None, None
-    if q_lat is None and q_zone in ZONE_COORDS:
-        q_lat, q_lng = ZONE_COORDS[q_zone]
+    if q_lat is None and q_zone and q_zone != "all":
+        coords = lookup_area_coords(q_zone)
+        if coords:
+            q_lat, q_lng = coords
 
     base_data = _hot_cache_get("workshops_discover_all")
     if base_data is None:
@@ -339,8 +344,10 @@ def workshops_discover_view(request):
             continue
         if q_mode == "in_workshop" and not raw_w["supports_in_workshop"]:
             continue
-        if q_zone and q_zone != "all" and raw_w["zone"] != q_zone and q_zone not in (raw_w.get("service_areas") or []):
-            continue
+        if q_zone and q_zone != "all":
+            z_hay = f"{raw_w['zone']} {raw_w['zone_label']} {raw_w.get('address', '')} {' '.join(str(sa) for sa in (raw_w.get('service_areas') or []))}".lower()
+            if q_zone not in z_hay:
+                continue
         if q_veh == "car" and not raw_w["supports_car"]:
             continue
         if q_veh == "bike" and not raw_w["supports_bike"]:
@@ -416,6 +423,7 @@ def workshops_discover_view(request):
         "radius_km": q_radius_km,
         "outside_radius_count": outside_radius_count,
         "zones": base_data["zones"],
+        "available_areas": sorted({w["zone_label"] for w in base_data["workshops"] if w.get("zone_label")}),
         "capabilities": base_data["capabilities"],
         "visit_fees": base_data["visit_fees"],
     })
@@ -601,11 +609,11 @@ def partners_apply_view(request):
     if ph_err:
         return json_response({"error": ph_err}, HTTPStatus.BAD_REQUEST)
 
-    zone = str(data.get("zone", "")).strip().lower()
+    zone = normalize_area_value(data.get("zone", ""))
     address = str(data.get("address", "")).strip()[:250]
-    if len(shop_name) < 2 or zone not in VALID_ZONES or len(address) < 4:
+    if len(shop_name) < 2 or not zone or len(address) < 4:
         return json_response(
-            {"error": "Workshop name, valid Dhaka area, and full address are required."},
+            {"error": "Workshop name, service area, and full address are required."},
             HTTPStatus.BAD_REQUEST,
         )
 
@@ -625,7 +633,7 @@ def partners_apply_view(request):
 
     bkash_no = str(data.get("bkash_number", "")).strip()[:20]
     nagad_no = str(data.get("nagad_number", "")).strip()[:20]
-    z_lat, z_lng = ZONE_COORDS.get(zone, (23.8191, 90.4368))
+    z_lat, z_lng = lookup_area_coords(zone) or (23.8191, 90.4368)
     caps = [c for c in (data.get("capabilities") or ALL_WORKSHOP_CAPABILITIES) if c in ALL_WORKSHOP_CAPABILITIES]
     if not caps:
         caps = list(ALL_WORKSHOP_CAPABILITIES)

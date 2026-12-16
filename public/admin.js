@@ -562,13 +562,8 @@
         <div class="form-grid-3">
           <div class="field"><label>Customer Name</label><input id="admWaName" type="text" placeholder="Full name" required /></div>
           <div class="field"><label>Customer Mobile (01XXXXXXXXX)</label><input id="admWaPhone" type="tel" placeholder="017XXXXXXXX" required /></div>
-          <div class="field"><label>Dhaka Area</label>
-            <select id="admWaZone">
-              <option value="bashundhara">Bashundhara R/A</option>
-              <option value="300ft">300 Feet Corridor</option>
-              <option value="100ft">100 Feet Corridor</option>
-              <option value="dhanmondi">Dhanmondi</option>
-            </select>
+          <div class="field"><label>Service Area</label>
+            <input id="admWaZone" type="text" placeholder="e.g. Mirpur, Uttara, Bashundhara" />
           </div>
         </div>
         <div class="form-grid-3">
@@ -790,10 +785,8 @@
           </div>
           <div class="form-grid-3">
             <div class="field">
-              <label>Dhaka operating zone</label>
-              <select name="zone">
-                ${Object.entries(ZONE_LABELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}
-              </select>
+              <label>Service area</label>
+              <input type="text" name="zone" required placeholder="e.g. Mirpur, Uttara, Bashundhara" />
             </div>
             <div class="field"><label>Login username</label><input type="text" name="username" placeholder="e.g. shop5" /></div>
             <div class="field"><label>Initial password (min 8 chars)</label><input type="password" name="password" minlength="8" required placeholder="Strong password (8+ chars)" /></div>
@@ -833,10 +826,8 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label>Operating zone</label>
-                  <select name="zone">
-                    ${Object.entries(ZONE_LABELS).map(([k, v]) => `<option value="${k}" ${sh.zone === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
-                  </select>
+                  <label>Service area</label>
+                  <input type="text" name="zone" value="${esc(ZONE_LABELS[sh.zone] || sh.zone || "")}" placeholder="e.g. Mirpur, Uttara" />
                 </div>
                 <div class="field" style="display:flex;gap:14px;align-items:center;padding-top:24px;">
                   <label style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" name="supports_car" ${sh.supports_car ? "checked" : ""}/> Cars</label>

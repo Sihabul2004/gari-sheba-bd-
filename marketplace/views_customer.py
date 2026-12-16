@@ -33,6 +33,7 @@ from core.models import (
 from core.services import (
     VALID_VEHICLES,
     VALID_ZONES,
+    normalize_area_value,
     orm_get_setting,
     orm_log_audit,
     orm_verify_and_consume_email_otp,
@@ -161,7 +162,7 @@ def customer_profile_view(request):
             "phone_verified": phone_verified_val,
             "email": email,
             "email_verified": email_verified_val,
-            "default_zone": def_zone if def_zone in VALID_ZONES else "bashundhara",
+            "default_zone": normalize_area_value(def_zone, default="bashundhara"),
             "default_address": def_addr,
             "default_landmark": def_land,
         }

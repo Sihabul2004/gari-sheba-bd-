@@ -44,6 +44,7 @@ from core.services import (
     VALID_ZONES,
     get_email_provider_status,
     is_booking_fully_settled,
+    normalize_area_value,
     orm_derive_unique_username,
     orm_get_all_settings,
     orm_get_google_client_id,
@@ -172,7 +173,7 @@ def register_view(request):
     if pw_err:
         return json_response({"error": pw_err}, HTTPStatus.BAD_REQUEST)
 
-    def_zone = str(data.get("default_zone", "bashundhara")).strip().lower()
+    def_zone = normalize_area_value(data.get("default_zone", ""), default="bashundhara")
     def_addr = str(data.get("default_address", "")).strip()[:250]
 
     if orm_is_phone_blocked(norm_phone):
@@ -221,7 +222,7 @@ def register_view(request):
             email=email,
             email_verified=otp_verified,
             phone_verified=0,
-            default_zone=def_zone if def_zone in VALID_ZONES else "bashundhara",
+            default_zone=def_zone,
             default_address=def_addr,
             username=username,
             password_hash=hash_password(password),

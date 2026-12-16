@@ -55,6 +55,7 @@ from core.services import (
     VALID_ZONES,
     WORKSHOP_FAULT_PARTIES,
     _hot_cache_clear,
+    normalize_area_value,
     haversine_km,
     orm_compute_workshop_score,
     orm_create_notification,
@@ -1467,7 +1468,7 @@ def workshop_profile_view(request):
             valid_caps = [str(c) for c in data["capabilities"] if c in ALL_WORKSHOP_CAPABILITIES]
             updates["capabilities_json"] = json.dumps(valid_caps or ["general_repair"])
         if "service_areas" in data and isinstance(data["service_areas"], list):
-            valid_areas = [str(z).lower() for z in data["service_areas"] if str(z).lower() in VALID_ZONES]
+            valid_areas = [normalize_area_value(z) for z in data["service_areas"] if normalize_area_value(z)]
             updates["service_areas_json"] = json.dumps(valid_areas or [shop["zone"]])
         if "holidays" in data and isinstance(data["holidays"], list):
             clean_hols = [str(h).strip()[:40] for h in data["holidays"] if str(h).strip()][:30]
