@@ -51,6 +51,14 @@
     });
   }
 
+  async function parseJsonSafe(res) {
+    try {
+      return await res.json();
+    } catch {
+      return { error: `Request failed (HTTP ${res.status}). Refresh the page and try again.` };
+    }
+  }
+
   function clearErr() {
     errBox.style.display = "none";
     errBox.textContent = "";
@@ -140,7 +148,7 @@
           clearErr();
           try {
             const res = await postAuthJson("/api/auth/google", { credential: resp.credential });
-            const d = await res.json();
+            const d = await parseJsonSafe(res);
             if (res.ok) routeAfterAuth(d);
             else showErr(d.error || "Google sign-in failed.");
           } catch {
@@ -196,7 +204,7 @@
     btn.textContent = "Signing in...";
     try {
       const res = await postAuthJson("/api/login", { username, password });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (res.ok && data.redirect) {
         routeAfterAuth(data);
       } else {

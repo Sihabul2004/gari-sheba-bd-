@@ -134,6 +134,20 @@ CSRF_HEADER_NAME = "HTTP_X_CSRF_TOKEN"
 CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = "Strict"
 CSRF_COOKIE_SECURE = _IS_PROD_COOKIE
+
+_raw_csrf_origins = os.environ.get("CSRF_TRUSTED_ORIGINS", "").strip()
+if _raw_csrf_origins:
+    CSRF_TRUSTED_ORIGINS = [o.strip().rstrip("/") for o in _raw_csrf_origins.split(",") if o.strip()]
+else:
+    CSRF_TRUSTED_ORIGINS = [
+        "https://gari-sheba-bd.onrender.com",
+        "https://*.onrender.com",
+        "http://localhost:8099",
+        "http://127.0.0.1:8099",
+    ]
+    _render_ext = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if _render_ext and _render_ext not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_ext)
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Dhaka"
 USE_I18N = True
