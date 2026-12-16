@@ -15,7 +15,17 @@ if not SECRET_KEY:
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "").strip().lower() in ("1", "true", "yes")
 
-ALLOWED_HOSTS = ["*"]
+_raw_hosts = os.environ.get("ALLOWED_HOSTS", "").strip()
+if _raw_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in _raw_hosts.split(",") if h.strip()]
+else:
+    ALLOWED_HOSTS = [
+        "gari-sheba-bd.onrender.com",
+        ".onrender.com",
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+    ]
 APPEND_SLASH = False
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024  # 12 MB max JSON/photo upload
 
@@ -146,3 +156,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Trust Render reverse proxy HTTPS header
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 X_FRAME_OPTIONS = "DENY"
+if is_production_env() and not DEBUG:
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True

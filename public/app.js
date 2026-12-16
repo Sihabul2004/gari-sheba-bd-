@@ -24,6 +24,12 @@
     trackedBooking: null,
     sharedSummary: null,
     favoriteShopIds: loadFavoriteShopIds(),
+    heroTicketMode: "home",
+    heroFinderVehicle: "car",
+    heroFinderZone: "bashundhara",
+    heroFinderQuery: "",
+    heroFinderProblemId: "",
+    heroFinderUnknown: false,
     wizard: {
       step: 1, // 1: vehicle+problems, 2: gps+location, 3: 20km workshops, 4: confirm
       service_mode: "home", // roadside | home | in_workshop
@@ -234,6 +240,12 @@
     $("v3ModalBackdrop").style.display = "none";
     $("v3ModalBody").innerHTML = "";
   }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const bd = $("v3ModalBackdrop");
+      if (bd && bd.style.display && bd.style.display !== "none") closeModal();
+    }
+  });
 
   function setActiveNav(view) {
     state.view = view;
@@ -311,57 +323,185 @@
     }
   }
 
+  function getHeroFinderServices() {
+    const q = (state.heroFinderQuery || "").trim().toLowerCase();
+    const list = (state.catalog?.services || []).filter((s) => {
+      if (s.vehicle !== state.heroFinderVehicle) return false;
+      if (!q) return true;
+      return String(s.title || "").toLowerCase().includes(q)
+        || String(s.description || "").toLowerCase().includes(q);
+    });
+    return list.slice(0, 4);
+  }
+
+  function renderHeroFinderChips() {
+    const items = getHeroFinderServices();
+    const isSos = state.heroTicketMode === "roadside";
+    const pickedId = state.heroFinderProblemId;
+    const unkActive = !!state.heroFinderUnknown;
+    return `
+      ${items.map((s) => {
+        const active = !unkActive && String(pickedId) === String(s.id);
+        return `
+          <button type="button" class="mech-finder-chip ${active ? (isSos ? "active-sos" : "active") : ""}" data-hero-prob="${esc(s.id)}">
+            <span>${esc(s.title)}</span>
+          </button>
+        `;
+      }).join("")}
+      <button type="button" class="mech-finder-chip mech-finder-chip-unk ${unkActive ? (isSos ? "active-sos" : "active") : ""}" id="v3HeroUnknownBtn">
+        ${icon("help-circle", 13)} <span>Not sure what's wrong</span>
+      </button>
+      ${items.length === 0 && state.heroFinderQuery.trim()
+        ? `<div class="mech-finder-empty">No matching catalog issue — pick inspection or browse all</div>`
+        : ""}
+    `;
+  }
+
+  function renderHeroFinderFooterStatus() {
+    const picked = (state.catalog?.services || []).find((s) => String(s.id) === String(state.heroFinderProblemId));
+    if (state.heroFinderUnknown) {
+      return `
+        <div class="mech-ticket-price-lbl">Selected option</div>
+        <div class="mech-finder-summary">Workshop inspection first</div>
+      `;
+    }
+    if (picked) {
+      return `
+        <div class="mech-ticket-price-lbl">Selected issue</div>
+        <div class="mech-finder-summary">${esc(picked.title)}</div>
+      `;
+    }
+    return `
+      <div class="mech-ticket-price-lbl">Dhaka 20 km search</div>
+      <div class="mech-finder-summary">Open 8 AM – 11 PM daily</div>
+    `;
+  }
+
+  function renderHeroTicket(mode) {
+    const modeMeta = {
+      roadside: { tag: "SOS rescue", cls: "sos", ctaLabel: "Find SOS garages" },
+      home: { tag: "In-home visit", cls: "home", ctaLabel: "Find workshops" },
+      in_workshop: { tag: "Workshop bay", cls: "", ctaLabel: "Browse garages" },
+    };
+    const meta = modeMeta[mode] || modeMeta.home;
+    const veh = state.heroFinderVehicle || "car";
+    const zone = state.heroFinderZone || "bashundhara";
+    return `
+      <div class="mech-ticket-wrap">
+        <div class="mech-ticket" id="v3HeroTicket">
+          <div class="mech-ticket-tabs" role="tablist" aria-label="Service category">
+            <button type="button" class="mech-ticket-tab ${mode === "roadside" ? "active" : ""}" data-ticket-mode="roadside">SOS</button>
+            <button type="button" class="mech-ticket-tab ${mode === "home" ? "active" : ""}" data-ticket-mode="home">In-Home</button>
+            <button type="button" class="mech-ticket-tab ${mode === "in_workshop" ? "active" : ""}" data-ticket-mode="in_workshop">In-Workshop</button>
+          </div>
+          <div class="mech-ticket-body">
+            <div class="mech-ticket-head">
+              <span class="mech-finder-title">Quick workshop finder</span>
+              <span class="mech-ticket-mode-tag ${meta.cls}">${meta.tag}</span>
+            </div>
+
+            <div class="mech-finder-row">
+              <div class="mech-finder-veh" role="group" aria-label="Vehicle type">
+                <button type="button" class="mech-veh-btn ${veh === "car" ? "active" : ""}" data-hero-veh="car">
+                  ${icon("car", 14)} <span>Car</span>
+                </button>
+                <button type="button" class="mech-veh-btn ${veh === "bike" ? "active" : ""}" data-hero-veh="bike">
+                  ${icon("bike", 14)} <span>Motorcycle</span>
+                </button>
+              </div>
+              <select id="v3HeroZoneSel" class="mech-finder-select" aria-label="Dhaka area">
+                ${Object.entries(ZONE_COORDS).map(([k, info]) => `<option value="${k}" ${zone === k ? "selected" : ""}>${esc(info.label)}</option>`).join("")}
+              </select>
+            </div>
+
+            <div class="mech-finder-search">
+              ${icon("search", 15)}
+              <input id="v3HeroProbSearch" type="search" placeholder="Search issue (brake, wiring, AC)" value="${esc(state.heroFinderQuery || "")}" autocomplete="off" />
+            </div>
+
+            <div class="mech-finder-chips" id="v3HeroChipsSlot">
+              ${renderHeroFinderChips()}
+            </div>
+          </div>
+          <div class="mech-ticket-perf">
+            <div id="v3HeroFooterStatus">
+              ${renderHeroFinderFooterStatus()}
+            </div>
+            <button type="button" class="btn ${mode === "roadside" ? "btn-sos-solid" : "btn-primary"} btn-sm" id="v3HeroFindBtn">
+              ${meta.ctaLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHome() {
     const u = state.me?.user || {};
     const vCount = (state.me?.vehicles || []).length;
     const ads = state.ads || [];
     const revSummary = state.reviewsData || {};
     const revList = revSummary.reviews || [];
+    const tMode = state.heroTicketMode || "home";
 
     return `
-      <section class="v3-hero-head">
-        <div class="v3-hero-pill">${icon("shield", 14)} Choose Your Verified Dhaka Workshop Directly</div>
-        <h1 class="v3-hero-title">Book a Trusted Garage in 4 Simple Steps</h1>
-        <p class="v3-hero-sub">
-          ${state.me?.authenticated
-            ? `Welcome back, <strong data-i18n-skip="1">${esc(u.name || state.me.username)}</strong>! You have <strong>${vCount}</strong> vehicle(s) in your garage for 1-tap booking.`
-            : `No login required for SOS or quick bookings. Compare verified car & motorcycle workshops within 20 km by rating, area, and transparent pricing.`}
-        </p>
+      <section class="v3-scene-hero">
+        <img src="/hero-bay.webp" alt="Dhaka automotive repair lift bay with sedan, motorcycle, and tool chest" class="v3-scene-bg" width="1344" height="756" fetchpriority="high" />
+        <div class="v3-scene-mask" aria-hidden="true"></div>
+        <div class="v3-scene-copy">
+          <div class="v3-scene-meta">
+            <span class="v3-scene-dot"></span>
+            <span>Dhaka · 8:00 AM – 11:00 PM · Verified garages</span>
+          </div>
+          <h1 class="v3-hero-title">Choose your Dhaka workshop directly</h1>
+          <p class="v3-hero-sub">
+            ${state.me?.authenticated
+              ? `<span data-i18n-skip="1">${esc(u.name || state.me.username)}</span> · ${vCount} saved vehicle(s) ready for booking.`
+              : `No account needed for SOS rescue or quick booking. Compare verified car and motorcycle workshops within 20 km by rating, distance, and upfront price.`}
+          </p>
+          <div class="v3-scene-actions">
+            <button type="button" class="btn btn-primary" data-start-mode="home">Book a workshop</button>
+            <button type="button" class="btn btn-sos-solid" data-start-mode="roadside">${icon("zap", 16)} SOS breakdown help</button>
+          </div>
+        </div>
+        <div class="v3-scene-stage" id="v3HeroTicketSlot">
+          ${renderHeroTicket(tMode)}
+        </div>
       </section>
 
       <section class="v3-mode-grid">
         <button type="button" class="v3-mode-card v3-mode-sos" data-start-mode="roadside">
           <div>
-            <span class="v3-mode-badge v3-badge-sos">${icon("zap", 13)} Instant SOS</span>
+            <span class="v3-mode-badge v3-badge-sos">${icon("zap", 14)}<span>Instant SOS</span></span>
             <h2 class="v3-mode-title">SOS Emergency Rescue</h2>
-            <p class="v3-mode-desc">Stuck on the road? No login needed. Share GPS, pick an open nearby workshop within 20 km, and request urgent mechanic dispatch.</p>
+            <p class="v3-mode-desc">Stranded on the road? Share GPS, select an open nearby workshop within 20 km, and request urgent dispatch</p>
           </div>
-          <div class="v3-mode-cta" style="color:#DC2626;">
-            <span>Get Immediate Help (8 AM–11 PM)</span>
+          <div class="v3-mode-cta" style="color:#B91C1C;">
+            <span>Get roadside help</span>
             ${icon("chevron-right", 16)}
           </div>
         </button>
 
         <button type="button" class="v3-mode-card v3-mode-home" data-start-mode="home">
           <div>
-            <span class="v3-mode-badge v3-badge-home">${icon("home", 13)} Doorstep Visit</span>
+            <span class="v3-mode-badge v3-badge-home">${icon("home", 14)}<span>Doorstep visit</span></span>
             <h2 class="v3-mode-title">In-Home / Parking Service</h2>
-            <p class="v3-mode-desc">Mechanic comes to your house, apartment basement, or office parking at your chosen Dhaka time slot.</p>
+            <p class="v3-mode-desc">Mechanic visits your home, apartment basement, or office parking at your chosen Dhaka slot</p>
           </div>
           <div class="v3-mode-cta" style="color:#B84218;">
-            <span>Choose Home Workshop</span>
+            <span>Choose home workshop</span>
             ${icon("chevron-right", 16)}
           </div>
         </button>
 
         <button type="button" class="v3-mode-card v3-mode-shop" data-start-mode="in_workshop">
           <div>
-            <span class="v3-mode-badge v3-badge-shop">${icon("wrench", 13)} ৳0 Visit Fee</span>
+            <span class="v3-mode-badge v3-badge-shop">${icon("wrench", 14)}<span>Free bay visit (৳0)</span></span>
             <h2 class="v3-mode-title">In-Workshop Bay Booking</h2>
-            <p class="v3-mode-desc">Drive directly to your selected Dhaka workshop bay with an upfront problem quote and reserved slot.</p>
+            <p class="v3-mode-desc">Drive straight to your chosen Dhaka workshop bay with an itemized quote and reserved slot</p>
           </div>
           <div class="v3-mode-cta" style="color:#232B32;">
-            <span>Reserve Workshop Bay</span>
+            <span>Reserve workshop bay</span>
             ${icon("chevron-right", 16)}
           </div>
         </button>
@@ -369,72 +509,78 @@
 
       <section class="v3-grid-2">
         <div class="v3-track-panel">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-            <h3 style="margin:0;font-size:16px;">Already Booked? Track Live Status</h3>
-            <span class="v3-tag">${icon("lock", 12)} 4-Digit OTP Protected</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:16px;">Track live order</h3>
+            <span class="v3-tag">${icon("lock", 12)} 4-digit OTP protected</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="v3HomeTrackCode" type="text" placeholder="Enter Booking Code (e.g. MECH-1001)" value="${esc(state.trackSearchInput)}" style="flex:1;min-width:180px;" />
-            <button type="button" class="btn btn-primary btn-sm" id="v3HomeTrackBtn">Track Now</button>
+            <input id="v3HomeTrackCode" type="text" placeholder="Booking code (e.g. MECH-1001)" value="${esc(state.trackSearchInput)}" style="flex:1;min-width:180px;" />
+            <button type="button" class="btn btn-primary btn-sm" id="v3HomeTrackBtn">Track</button>
           </div>
-          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F4;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:12.5px;color:#536B82;">Prefer WhatsApp coordination? Syncs straight to our database.</span>
+          <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(35,43,50,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:13px;color:#4B5660;">Book over WhatsApp with synced history</span>
             <button type="button" class="btn btn-secondary btn-xs" id="v3OpenWaBookBtn">Book via WhatsApp</button>
           </div>
         </div>
 
         <div class="v3-track-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-            <h3 style="margin:0;font-size:16px;">Own a Dhaka Garage? Join MECH</h3>
-            <span class="v3-tag v3-tag-green">Zero Listing Fee</span>
+            <h3 style="margin:0;font-size:16px;">Own a Dhaka garage</h3>
+            <span class="v3-tag v3-tag-green">Zero listing fee</span>
           </div>
-          <p style="margin:0 0 12px;font-size:13px;color:#536B82;">Receive direct Car &amp; Bike service bookings in Bashundhara R/A, 300ft, 100ft &amp; Dhanmondi with instant bKash/Nagad/Cash payouts.</p>
-          <button type="button" class="btn btn-secondary btn-sm" id="v3HomePartnerBtn">Apply as Partner Workshop</button>
+          <p style="margin:0 0 12px;font-size:13.5px;color:#4B5660;">Receive direct car and motorcycle service bookings across Bashundhara R/A, 300ft, 100ft, and Dhanmondi.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="v3HomePartnerBtn">Apply as partner workshop</button>
         </div>
       </section>
 
       ${ads.length > 0 ? `
         <section>
           <div class="v3-section-head">
-            <h3 style="margin:0;font-size:17px;">Featured Offers &amp; Partner Promotions</h3>
-            <span class="v3-tag">Verified Announcements</span>
+            <h3 style="margin:0;font-size:17px;">Featured offers &amp; partner updates</h3>
+            <span class="v3-tag">Verified announcements</span>
           </div>
           <div class="v3-ad-grid">
-            ${ads.map((ad) => `
-              <article class="v3-ad-card" data-i18n-skip="1">
+            ${ads.map((ad) => {
+              const adText = `${ad.title || ""} ${ad.cta_text || ""}`.toLowerCase();
+              const adVeh = (adText.includes("bike") || adText.includes("motorcycle"))
+                ? "bike"
+                : (adText.includes("car") ? "car" : "");
+              return `
+              <article class="v3-ad-card">
                 <div>
-                  ${ad.badge || ad.badge_text ? `<span class="v3-tag v3-tag-amber" style="margin-bottom:6px;">${esc(ad.badge || ad.badge_text)}</span>` : ""}
-                  <strong style="display:block;font-size:15px;margin-bottom:4px;">${esc(ad.title)}</strong>
-                  <p style="margin:0;font-size:13px;color:#536B82;">${esc(ad.subtitle || ad.description || "")}</p>
+                  ${ad.badge || ad.badge_text ? `<span class="v3-tag v3-tag-amber" style="margin-bottom:8px;">${esc(ad.badge || ad.badge_text)}</span>` : ""}
+                  <strong style="display:block;font-size:15px;font-weight:500;margin-bottom:4px;">${esc(ad.title)}</strong>
+                  <p style="margin:0;font-size:13.5px;color:#4B5660;">${esc(ad.subtitle || ad.description || "")}</p>
                 </div>
-                <button type="button" class="btn btn-secondary btn-xs" style="width:fit-content;" data-start-mode="home">${esc(ad.cta_text || "Book Service")}</button>
+                <button type="button" class="btn btn-secondary btn-xs" style="width:fit-content;" data-start-mode="home" data-start-veh="${adVeh}">${esc(ad.cta_text || "Book Service")}</button>
               </article>
-            `).join("")}
+            `;
+            }).join("")}
           </div>
         </section>
       ` : ""}
 
       <section>
         <div class="v3-section-head">
-          <h3 style="margin:0;font-size:17px;">How MECH Protects Customers</h3>
-          <span class="v3-tag v3-tag-green">${icon("shield", 12)} 100% Approval-First Billing</span>
+          <h3 style="margin:0;font-size:17px;">How MECH protects customers</h3>
+          <span class="v3-tag v3-tag-green">${icon("shield", 12)} Approval-first billing</span>
         </div>
         <div class="v3-trust-grid">
           <div class="v3-trust-card">
-            <strong style="font-size:14px;">1. Pick Your Own Workshop</strong>
-            <p style="margin:4px 0 0;font-size:12.5px;color:#536B82;">Compare verified workshops inside 20 km instead of blind mechanic assignment.</p>
+            <strong style="font-size:14px;font-weight:500;">1. Pick your workshop</strong>
+            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Compare verified workshops inside 20 km instead of blind mechanic assignment.</p>
           </div>
           <div class="v3-trust-card">
-            <strong style="font-size:14px;">2. Zero Surprise Billing</strong>
-            <p style="margin:4px 0 0;font-size:12.5px;color:#536B82;">Every revised quote &amp; second-visit request requires your explicit written approval.</p>
+            <strong style="font-size:14px;font-weight:500;">2. Zero surprise billing</strong>
+            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Every revised quote and second-visit request requires your explicit approval.</p>
           </div>
           <div class="v3-trust-card">
-            <strong style="font-size:14px;">3. Before &amp; After Evidence</strong>
-            <p style="margin:4px 0 0;font-size:12.5px;color:#536B82;">Handover checklist and before/after repair photos stay permanently in your Work History.</p>
+            <strong style="font-size:14px;font-weight:500;">3. Before &amp; after evidence</strong>
+            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Handover checklist and before/after repair photos stay permanently in your work history.</p>
           </div>
           <div class="v3-trust-card">
-            <strong style="font-size:14px;">4. 4-Digit OTP Closure</strong>
-            <p style="margin:4px 0 0;font-size:12.5px;color:#536B82;">Workshop closes your job only after entering your secret 4-digit completion OTP.</p>
+            <strong style="font-size:14px;font-weight:500;">4. 4-digit OTP closure</strong>
+            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Workshop closes your job only after entering your secret 4-digit completion OTP.</p>
           </div>
         </div>
       </section>
@@ -442,23 +588,134 @@
       ${revList.length > 0 ? `
         <section>
           <div class="v3-section-head">
-            <h3 style="margin:0;font-size:17px;">Genuine Customer Reviews (${revSummary.total_reviews || revList.length} verified)</h3>
-            <span class="v3-tag v3-tag-green">${revSummary.average_rating || 0} ★ Avg</span>
+            <h3 style="margin:0;font-size:17px;">Verified customer reviews (${revSummary.total_reviews || revList.length})</h3>
+            <span class="v3-tag v3-tag-green mono">${revSummary.average_rating || 0} avg</span>
           </div>
           <div class="v3-grid-2">
             ${revList.slice(0, 4).map((rv) => `
               <div class="v3-spec-card" style="margin:0;" data-i18n-skip="1">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                   <strong>${esc(rv.customer_name || "Customer")}</strong>
-                  <span class="v3-tag v3-tag-amber">${rv.rating_score} ★</span>
+                  <span class="v3-tag v3-tag-amber mono">${rv.rating_score} / 5</span>
                 </div>
-                <div style="font-size:12px;color:#536B82;margin:2px 0 6px;">${esc(rv.shop_name || "Partner Workshop")} · ${esc(rv.issue_category || "")}</div>
-                <div style="font-size:13px;">${esc(rv.rating_comment || "Satisfactory service.")}</div>
+                <div style="font-size:12px;color:#4B5660;margin:4px 0 8px;">${esc(rv.shop_name || "Partner Workshop")} · ${esc(rv.issue_category || "")}</div>
+                <div style="font-size:13.5px;">${esc(rv.rating_comment || "Verified completed repair")}</div>
               </div>
             `).join("")}
           </div>
         </section>
       ` : ""}
+    `;
+  }
+
+  function getWizardServices() {
+    const w = state.wizard;
+    const qTerm = (w.problem_search || "").trim().toLowerCase();
+    return (state.catalog?.services || []).filter((s) => {
+      if (s.vehicle !== w.vehicle_type) return false;
+      if (!qTerm) return true;
+      return String(s.title || "").toLowerCase().includes(qTerm) || String(s.description || "").toLowerCase().includes(qTerm);
+    });
+  }
+
+  function renderWizardStep1Chips() {
+    const w = state.wizard;
+    const services = getWizardServices();
+    if (services.length === 0) {
+      return `<div style="font-size:13px;color:#536B82;">No catalog issues match that filter — clear search or select unknown diagnosis above.</div>`;
+    }
+    return services.map((s) => {
+      const picked = w.selected_issues.includes(s.id);
+      return `
+        <button type="button" class="v3-chip ${picked ? "selected" : ""}" data-toggle-issue="${esc(s.id)}">
+          <span>${esc(s.title)}</span>
+          <span class="v3-chip-price" data-i18n-skip="1">${bdt(s.price)}</span>
+        </button>
+      `;
+    }).join("");
+  }
+
+  function getWizardFilteredShops() {
+    const w = state.wizard;
+    const sq = (w.shop_query || "").trim().toLowerCase();
+    let filteredShops = [...w.workshops];
+    if (sq) {
+      filteredShops = filteredShops.filter((sh) =>
+        String(sh.shop_name || "").toLowerCase().includes(sq) ||
+        String(sh.address || "").toLowerCase().includes(sq) ||
+        String(sh.zone_label || "").toLowerCase().includes(sq)
+      );
+    }
+    if (w.favorites_only) {
+      filteredShops = filteredShops.filter((sh) => state.favoriteShopIds.includes(Number(sh.id)));
+    }
+    return filteredShops;
+  }
+
+  function renderWizardStep3ShopList() {
+    const w = state.wizard;
+    const filteredShops = getWizardFilteredShops();
+    if (w.workshops_loading) {
+      return `<div class="v3-skel-grid"><div class="v3-skel v3-skel-card"></div><div class="v3-skel v3-skel-card"></div></div>`;
+    }
+    if (filteredShops.length === 0) {
+      return `
+        <div class="v3-track-panel" style="text-align:center;padding:28px 18px;">
+          <h3 style="margin:0 0 6px;">No open workshops found matching your filters</h3>
+          <p style="margin:0 0 14px;font-size:13.5px;color:#536B82;">
+            ${w.outside_radius_count > 0
+              ? `${w.outside_radius_count} matching workshop(s) exist outside your ${w.radius_km} km radius in other Dhaka corridors.`
+              : `Workshops matching this exact filter may currently be busy or offline.`}
+          </p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            ${w.favorites_only ? `<button type="button" class="btn btn-secondary btn-sm" id="v3ClearFavFilterBtn">Show All Workshops</button>` : ""}
+            ${w.radius_km > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="v3ExpandEmptyBtn">Expand to All Dhaka Workshops</button>` : ""}
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="v3-shop-grid">
+        ${filteredShops.map((sh) => {
+          const coverStyle = sh.cover_path ? `background-image:url('${esc(sh.cover_path)}');` : "";
+          const logoUrl = sh.logo_path || "/logo.jpg";
+          const distLbl = sh.approx_distance_km != null ? `${sh.approx_distance_km} km away` : esc(sh.zone_label);
+          const priceLbl = sh.matched_problem_price != null
+            ? `Custom issue price: ${bdt(sh.matched_problem_price)}`
+            : (w.service_mode === "in_workshop" ? `Inspection from ${bdt(sh.est_inspection_price)}` : `Visit fee est. ${bdt(sh.est_mode_price)}`);
+          const isFav = state.favoriteShopIds.includes(Number(sh.id));
+          return `
+            <article class="v3-shop-card">
+              <div class="v3-shop-cover" style="${coverStyle}">
+                <img src="${esc(logoUrl)}" alt="${esc(sh.shop_name)}" class="v3-shop-logo" />
+                <button type="button" class="btn btn-xs btn-secondary" data-fav-shop="${sh.id}" style="position:absolute;top:10px;left:10px;" aria-label="Save workshop">
+                  ${isFav ? "Saved ★" : "Save"}
+                </button>
+                <span class="v3-tag v3-tag-green" style="position:absolute;top:10px;right:10px;">
+                  ${sh.verification_status === "VERIFIED" ? "Verified Partner" : "Listed Garage"}
+                </span>
+              </div>
+              <div class="v3-shop-body">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                  <h3 style="margin:0;font-size:16px;" data-i18n-skip="1">${esc(sh.shop_name)}</h3>
+                  <span class="v3-tag" data-i18n-skip="1">${sh.review_count > 0 ? `${sh.avg_rating} ★ (${sh.review_count})` : "New workshop"}</span>
+                </div>
+                <div style="font-size:12.5px;color:#536B82;" data-i18n-skip="1">
+                  ${icon("map-pin", 13)} ${distLbl} · ${esc(sh.zone_label)} · ETA ~${sh.avg_eta_mins} mins
+                </div>
+                <div style="font-size:13px;font-weight:600;color:#B84218;">${priceLbl}</div>
+                <div class="v3-spec-badges" data-i18n-skip="1">
+                  ${(sh.capabilities || []).slice(0, 4).map((c) => `<span class="v3-tag">${esc(c.replace(/_/g, " "))}</span>`).join("")}
+                </div>
+              </div>
+              <div class="v3-shop-foot">
+                <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-view-shop="${sh.id}">Details &amp; Reviews</button>
+                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-choose-shop="${sh.id}">Choose Workshop</button>
+              </div>
+            </article>
+          `;
+        }).join("")}
+      </div>
     `;
   }
 
@@ -476,12 +733,6 @@
       { num: 4, title: "4. Confirm Order" },
     ];
     const vehicles = state.me?.vehicles || [];
-    const qTerm = (w.problem_search || "").trim().toLowerCase();
-    const services = (state.catalog?.services || []).filter((s) => {
-      if (s.vehicle !== w.vehicle_type) return false;
-      if (!qTerm) return true;
-      return String(s.title || "").toLowerCase().includes(qTerm) || String(s.description || "").toLowerCase().includes(qTerm);
-    });
 
     let stepBody = "";
     if (w.step === 1) {
@@ -562,16 +813,8 @@
             <div style="margin-bottom:10px;">
               <input id="v3ProblemSearch" type="search" placeholder="Search problems (e.g. wiring, brake, battery, AC, flat tyre)..." value="${esc(w.problem_search)}" style="width:100%;" />
             </div>
-            <div class="v3-chip-grid">
-              ${services.length === 0 ? `<div style="font-size:13px;color:#536B82;">No catalog issues match that filter — clear search or select unknown diagnosis above.</div>` : services.map((s) => {
-                const picked = w.selected_issues.includes(s.id);
-                return `
-                  <button type="button" class="v3-chip ${picked ? "selected" : ""}" data-toggle-issue="${esc(s.id)}">
-                    <span data-i18n-skip="1">${esc(s.title)}</span>
-                    <span class="v3-chip-price">${bdt(s.price)}</span>
-                  </button>
-                `;
-              }).join("")}
+            <div class="v3-chip-grid" id="v3WizChipsWrap">
+              ${renderWizardStep1Chips()}
             </div>
           `}
         </div>
@@ -634,19 +877,6 @@
         </div>
       `;
     } else if (w.step === 3) {
-      const sq = (w.shop_query || "").trim().toLowerCase();
-      let filteredShops = [...w.workshops];
-      if (sq) {
-        filteredShops = filteredShops.filter((sh) =>
-          String(sh.shop_name || "").toLowerCase().includes(sq) ||
-          String(sh.address || "").toLowerCase().includes(sq) ||
-          String(sh.zone_label || "").toLowerCase().includes(sq)
-        );
-      }
-      if (w.favorites_only) {
-        filteredShops = filteredShops.filter((sh) => state.favoriteShopIds.includes(Number(sh.id)));
-      }
-
       stepBody = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
           <div>
@@ -672,64 +902,9 @@
           </button>
         </div>
 
-        ${w.workshops_loading ? `
-          <div class="v3-skel-grid"><div class="v3-skel v3-skel-card"></div><div class="v3-skel v3-skel-card"></div></div>
-        ` : filteredShops.length === 0 ? `
-          <div class="v3-track-panel" style="text-align:center;padding:28px 18px;">
-            <h3 style="margin:0 0 6px;">No open workshops found matching your filters</h3>
-            <p style="margin:0 0 14px;font-size:13.5px;color:#536B82;">
-              ${w.outside_radius_count > 0
-                ? `${w.outside_radius_count} matching workshop(s) exist outside your ${w.radius_km} km radius in other Dhaka corridors.`
-                : `Workshops matching this exact filter may currently be busy or offline.`}
-            </p>
-            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-              ${w.favorites_only ? `<button type="button" class="btn btn-secondary btn-sm" id="v3ClearFavFilterBtn">Show All Workshops</button>` : ""}
-              ${w.radius_km > 0 ? `<button type="button" class="btn btn-primary btn-sm" id="v3ExpandEmptyBtn">Expand to All Dhaka Workshops</button>` : ""}
-            </div>
-          </div>
-        ` : `
-          <div class="v3-shop-grid">
-            ${filteredShops.map((sh) => {
-              const coverStyle = sh.cover_path ? `background-image:url('${esc(sh.cover_path)}');` : "";
-              const logoUrl = sh.logo_path || "/logo.jpg";
-              const distLbl = sh.approx_distance_km != null ? `${sh.approx_distance_km} km away` : esc(sh.zone_label);
-              const priceLbl = sh.matched_problem_price != null
-                ? `Custom issue price: ${bdt(sh.matched_problem_price)}`
-                : (w.service_mode === "in_workshop" ? `Inspection from ${bdt(sh.est_inspection_price)}` : `Visit fee est. ${bdt(sh.est_mode_price)}`);
-              const isFav = state.favoriteShopIds.includes(Number(sh.id));
-              return `
-                <article class="v3-shop-card">
-                  <div class="v3-shop-cover" style="${coverStyle}">
-                    <img src="${esc(logoUrl)}" alt="${esc(sh.shop_name)}" class="v3-shop-logo" />
-                    <button type="button" class="btn btn-xs btn-secondary" data-fav-shop="${sh.id}" style="position:absolute;top:10px;left:10px;" aria-label="Save workshop">
-                      ${isFav ? "Saved ★" : "Save"}
-                    </button>
-                    <span class="v3-tag v3-tag-green" style="position:absolute;top:10px;right:10px;">
-                      ${sh.verification_status === "VERIFIED" ? "Verified Partner" : "Listed Garage"}
-                    </span>
-                  </div>
-                  <div class="v3-shop-body">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                      <h3 style="margin:0;font-size:16px;" data-i18n-skip="1">${esc(sh.shop_name)}</h3>
-                      <span class="v3-tag" data-i18n-skip="1">${sh.review_count > 0 ? `${sh.avg_rating} ★ (${sh.review_count})` : "New workshop"}</span>
-                    </div>
-                    <div style="font-size:12.5px;color:#536B82;" data-i18n-skip="1">
-                      ${icon("map-pin", 13)} ${distLbl} · ${esc(sh.zone_label)} · ETA ~${sh.avg_eta_mins} mins
-                    </div>
-                    <div style="font-size:13px;font-weight:600;color:#B84218;">${priceLbl}</div>
-                    <div class="v3-spec-badges" data-i18n-skip="1">
-                      ${(sh.capabilities || []).slice(0, 4).map((c) => `<span class="v3-tag">${esc(c.replace(/_/g, " "))}</span>`).join("")}
-                    </div>
-                  </div>
-                  <div class="v3-shop-foot">
-                    <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-view-shop="${sh.id}">Details &amp; Reviews</button>
-                    <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-choose-shop="${sh.id}">Choose Workshop</button>
-                  </div>
-                </article>
-              `;
-            }).join("")}
-          </div>
-        `}
+        <div id="v3WizShopsWrap">
+          ${renderWizardStep3ShopList()}
+        </div>
 
         <div style="display:flex;justify-content:space-between;gap:10px;margin-top:16px;">
           <button type="button" class="btn btn-secondary" id="v3Step3BackBtn">Back to Location</button>
@@ -786,6 +961,10 @@
             <input id="v3CustEmail" type="email" placeholder="you@gmail.com" value="${esc(w.customer_email)}" />
           </div>
           <div class="field">
+            <label for="v3CustAddr">Service Street / House Address *</label>
+            <input id="v3CustAddr" type="text" placeholder="House, Road, Block (Dhaka)" value="${esc(w.address_text)}" required />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
             <label for="v3PhotoUpload">Optional Photo (Dashboard warning / leak)</label>
             <input id="v3PhotoUpload" type="file" accept="image/*" />
             ${w.photo_data ? `<span style="font-size:11.5px;color:#15803D;">Compressed WebP photo attached</span>` : ""}
@@ -1146,7 +1325,7 @@
           </div>
         </div>
         <div class="v3-grid-2" style="margin-bottom:20px;">
-          ${vehicles.length === 0 ? `<div style="color:#536B82;">No saved vehicles yet. Add your car or motorcycle below!</div>` : vehicles.map((v) => `
+          ${vehicles.length === 0 ? `<div style="color:#4B5660;">No saved vehicles yet. Add your car or motorcycle below</div>` : vehicles.map((v) => `
             <div class="v3-spec-card">
               <div style="display:flex;gap:12px;align-items:flex-start;">
                 ${v.photo_path ? `<img src="${esc(v.photo_path)}" alt="${esc(v.brand_model)}" class="v3-veh-thumb" />` : `<div class="v3-veh-thumb">${icon(v.vehicle_type === "car" ? "car" : "bike", 24)}</div>`}
@@ -1571,14 +1750,139 @@
     };
   }
 
+  function refreshHeroFinderSlots() {
+    const chipsSlot = $("v3HeroChipsSlot");
+    const statusSlot = $("v3HeroFooterStatus");
+    if (chipsSlot) chipsSlot.innerHTML = renderHeroFinderChips();
+    if (statusSlot) statusSlot.innerHTML = renderHeroFinderFooterStatus();
+    bindHeroFinderChipEvents();
+    applyLang();
+  }
+
+  function bindHeroFinderChipEvents() {
+    document.querySelectorAll("[data-hero-prob]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute("data-hero-prob") || "";
+        state.heroFinderUnknown = false;
+        state.heroFinderProblemId = String(state.heroFinderProblemId) === String(id) ? "" : id;
+        refreshHeroFinderSlots();
+      };
+    });
+    if ($("v3HeroUnknownBtn")) {
+      $("v3HeroUnknownBtn").onclick = () => {
+        state.heroFinderUnknown = !state.heroFinderUnknown;
+        if (state.heroFinderUnknown) state.heroFinderProblemId = "";
+        refreshHeroFinderSlots();
+      };
+    }
+  }
+
   function bindDynamicEvents() {
+    // Interactive Hero Quick Workshop Finder
+    document.querySelectorAll("[data-ticket-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        state.heroTicketMode = btn.getAttribute("data-ticket-mode") || "home";
+        const slot = $("v3HeroTicketSlot");
+        if (slot) {
+          slot.innerHTML = renderHeroTicket(state.heroTicketMode);
+          bindDynamicEvents();
+          applyLang();
+        } else {
+          render();
+        }
+      };
+    });
+    document.querySelectorAll("[data-hero-veh]").forEach((btn) => {
+      btn.onclick = () => {
+        const nextVeh = btn.getAttribute("data-hero-veh") || "car";
+        if (state.heroFinderVehicle !== nextVeh) {
+          state.heroFinderVehicle = nextVeh;
+          state.heroFinderProblemId = "";
+        }
+        const slot = $("v3HeroTicketSlot");
+        if (slot) {
+          slot.innerHTML = renderHeroTicket(state.heroTicketMode);
+          bindDynamicEvents();
+          applyLang();
+        }
+      };
+    });
+    if ($("v3HeroZoneSel")) {
+      $("v3HeroZoneSel").onchange = (e) => {
+        state.heroFinderZone = e.target.value || "bashundhara";
+      };
+    }
+    if ($("v3HeroProbSearch")) {
+      $("v3HeroProbSearch").oninput = (e) => {
+        state.heroFinderQuery = e.target.value;
+        refreshHeroFinderSlots();
+      };
+    }
+    bindHeroFinderChipEvents();
+    if ($("v3HeroFindBtn")) {
+      $("v3HeroFindBtn").onclick = () => {
+        const w = state.wizard;
+        const zoneKey = $("v3HeroZoneSel")?.value || state.heroFinderZone || "bashundhara";
+        const zc = ZONE_COORDS[zoneKey] || ZONE_COORDS.bashundhara;
+        w.service_mode = state.heroTicketMode || "home";
+        w.vehicle_type = state.heroFinderVehicle || "car";
+        w.zone = zoneKey;
+        w.lat = zc.lat;
+        w.lng = zc.lng;
+        w.selected_shop = null;
+        w.problem_search = state.heroFinderQuery || "";
+        if (state.heroFinderUnknown) {
+          w.unknown_diagnosis = true;
+          w.selected_issues = [];
+        } else if (state.heroFinderProblemId) {
+          w.unknown_diagnosis = false;
+          w.selected_issues = [state.heroFinderProblemId];
+        } else {
+          w.unknown_diagnosis = false;
+          w.selected_issues = [];
+        }
+        if (state.me?.authenticated) {
+          const u = state.me.user || {};
+          w.customer_name = w.customer_name || u.name || "";
+          w.customer_phone = w.customer_phone || u.phone || "";
+          w.customer_email = w.customer_email || u.email || "";
+          if (!w.address_text && u.default_address && (!u.default_zone || u.default_zone === zoneKey)) {
+            w.address_text = u.default_address;
+          }
+          const matchingVehicle = (state.me.vehicles || []).find((v) => v.vehicle_type === w.vehicle_type);
+          if (matchingVehicle) {
+            w.using_another_vehicle = false;
+            w.vehicle_profile_id = matchingVehicle.id;
+            w.vehicle_model = matchingVehicle.brand_model;
+            w.matched_spec = matchingVehicle.specs && matchingVehicle.specs.model ? matchingVehicle.specs : null;
+          } else {
+            w.vehicle_profile_id = null;
+            w.matched_spec = null;
+          }
+        }
+        w.radius_km = 20;
+        w.step = 3;
+        setActiveNav("wizard");
+        discoverWorkshops();
+      };
+    }
+
     // Home Mode Cards
     document.querySelectorAll("[data-start-mode]").forEach((btn) => {
       btn.onclick = () => {
         const w = state.wizard;
+        const forcedVeh = btn.getAttribute("data-start-veh") || "";
         w.service_mode = btn.getAttribute("data-start-mode");
         w.step = 1;
         w.selected_shop = null;
+        w.shop_query = "";
+        w.problem_search = "";
+        if (forcedVeh === "car" || forcedVeh === "bike") {
+          w.vehicle_type = forcedVeh;
+          w.selected_issues = [];
+          w.vehicle_profile_id = null;
+          w.matched_spec = null;
+        }
         if (state.me?.authenticated) {
           const u = state.me.user || {};
           w.customer_name = w.customer_name || u.name || "";
@@ -1650,13 +1954,22 @@
     });
     if ($("v3ProblemSearch")) {
       $("v3ProblemSearch").oninput = (e) => {
-        const pos = e.target.selectionStart || 0;
         state.wizard.problem_search = e.target.value;
-        render();
-        const inp = $("v3ProblemSearch");
-        if (inp) {
-          inp.focus();
-          try { inp.setSelectionRange(pos, pos); } catch {}
+        const wrap = $("v3WizChipsWrap");
+        if (wrap) {
+          wrap.innerHTML = renderWizardStep1Chips();
+          document.querySelectorAll("[data-toggle-issue]").forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.getAttribute("data-toggle-issue");
+              const arr = state.wizard.selected_issues;
+              state.wizard.unknown_diagnosis = false;
+              state.wizard.selected_issues = arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
+              render();
+            };
+          });
+          applyLang();
+        } else {
+          render();
         }
       };
     }
@@ -1781,13 +2094,38 @@
     // Wizard Step 3
     if ($("v3ShopQueryInput")) {
       $("v3ShopQueryInput").oninput = (e) => {
-        const pos = e.target.selectionStart || 0;
         state.wizard.shop_query = e.target.value;
-        render();
-        const inp = $("v3ShopQueryInput");
-        if (inp) {
-          inp.focus();
-          try { inp.setSelectionRange(pos, pos); } catch {}
+        const wrap = $("v3WizShopsWrap");
+        if (wrap) {
+          wrap.innerHTML = renderWizardStep3ShopList();
+          if ($("v3ClearFavFilterBtn")) {
+            $("v3ClearFavFilterBtn").onclick = () => {
+              state.wizard.favorites_only = false;
+              state.wizard.shop_query = "";
+              render();
+            };
+          }
+          if ($("v3ExpandEmptyBtn")) $("v3ExpandEmptyBtn").onclick = () => { state.wizard.radius_km = 0; discoverWorkshops(); };
+          document.querySelectorAll("[data-fav-shop]").forEach((btn) => {
+            btn.onclick = (ev) => { ev.stopPropagation(); toggleFavoriteShop(btn.getAttribute("data-fav-shop")); };
+          });
+          document.querySelectorAll("[data-view-shop]").forEach((btn) => {
+            btn.onclick = () => openShopModal(btn.getAttribute("data-view-shop"));
+          });
+          document.querySelectorAll("[data-choose-shop]").forEach((btn) => {
+            btn.onclick = () => {
+              const sid = Number(btn.getAttribute("data-choose-shop"));
+              const sh = state.wizard.workshops.find((x) => Number(x.id) === sid);
+              if (sh) {
+                state.wizard.selected_shop = sh;
+                state.wizard.step = 4;
+                render();
+              }
+            };
+          });
+          applyLang();
+        } else {
+          render();
         }
       };
     }
@@ -1858,9 +2196,11 @@
         w.customer_name = $("v3CustName")?.value.trim() || "";
         w.customer_phone = $("v3CustPhone")?.value.trim() || "";
         w.customer_email = $("v3CustEmail")?.value.trim() || "";
+        if ($("v3CustAddr")) w.address_text = $("v3CustAddr").value.trim();
         if ($("v3SchedDate")) w.scheduled_date = $("v3SchedDate").value;
         if ($("v3SchedSlot")) w.scheduled_slot = $("v3SchedSlot").value;
         if (!w.customer_name || !w.customer_phone) return showToast("Name and valid Bangladesh phone are required.", true);
+        if ((w.address_text || "").trim().length < 4) return showToast("Please enter your street/road/house address (at least 4 characters).", true);
         if (!$("v3DisclaimerChk")?.checked) return showToast("Please accept the marketplace inspection & workshop terms.", true);
         w.submitting = true;
         render();

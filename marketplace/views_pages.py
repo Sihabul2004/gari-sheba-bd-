@@ -139,6 +139,7 @@ def serve_public_asset(request, **_kwargs):
         "/i18n.js": "i18n.js",
         "/app.js": "app.js",
         "/logo.jpg": "logo.jpg",
+        "/hero-bay.webp": "hero-bay.webp",
         "/favicon.ico": "logo.jpg",
     }
     workshop_map = {

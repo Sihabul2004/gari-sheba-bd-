@@ -306,7 +306,7 @@
       lastGroup = s.group || lastGroup;
       return `${grpHdr}
       <button type="button" class="sidebar-link ${state.activeTab === s.id ? "active" : ""}" data-tab="${s.id}">
-        <span class="sidebar-link-left bn-text">${ico(s.icon)}<span>${esc(s.label)}</span></span>
+        <span class="sidebar-link-left bn-text"><span class="mech-sidebar-icon-box">${ico(s.icon)}</span><span>${esc(s.label)}</span></span>
         ${badgeMap[s.id] ? `<span class="sidebar-count">${badgeMap[s.id]}</span>` : ""}
       </button>`;
     }).join("");
@@ -340,7 +340,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <span class="badge badge-copper" style="margin-bottom:6px;">${isBn ? "সহজ ৩-বাটন ওয়ার্কশপ মোড" : "SIMPLE 3-BUTTON WORKSHOP MODE"}</span>
+          <span class="badge badge-copper" style="margin-bottom:8px;">${isBn ? "সহজ ৩-বাটন ওয়ার্কশপ মোড" : "Simple 3-button workshop mode"}</span>
           <h1 class="portal-page-title">${esc(sh.shop_name)}</h1>
           <p class="portal-page-sub">${isBn ? "নতুন কাজ গ্রহণ করুন, মোট বিল পাঠান, এবং ওটিপি দিয়ে কাজ শেষ করুন — মাত্র ৩টি বাটনে।" : "Accept jobs, send one final bill amount, and verify 4-digit OTP to finish & confirm paid."}</p>
         </div>
@@ -367,7 +367,7 @@
             <div style="font-size:15px;font-weight:600;margin-bottom:4px;">${esc(r.vehicle_type.toUpperCase())} ${esc(r.vehicle_model || "")} — ${esc(r.issue_category)}</div>
             <div style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:16px;">${esc(r.zone_label || r.zone)} · ${esc(r.address_text)}</div>
             <div style="display:grid;grid-template-columns:1fr auto;gap:10px;">
-              <button type="button" class="btn btn-whatsapp btn-3d ws-giant-btn ws-simple-accept" data-code="${esc(r.booking_code)}">${isBn ? "কাজ গ্রহণ করুন" : "Accept Job"}</button>
+              <button type="button" class="btn btn-whatsapp ws-giant-btn ws-simple-accept" data-code="${esc(r.booking_code)}">${isBn ? "কাজ গ্রহণ করুন" : "Accept Job"}</button>
               <button type="button" class="btn btn-secondary ws-giant-btn ws-simple-decline" data-code="${esc(r.booking_code)}" style="padding:0 18px;">${isBn ? "ব্যস্ত আছি" : "Decline"}</button>
             </div>
           </div>
@@ -404,7 +404,7 @@
                 <div class="ws-simple-row-bill">
                   <input type="number" min="50" class="ws-qbill-amt mono" data-code="${esc(b.booking_code)}" placeholder="৳ Total" value="${b.approved_total || ""}" />
                   <input type="text" class="ws-qbill-note" data-code="${esc(b.booking_code)}" placeholder="${isBn ? "সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Short work note (optional)"}" />
-                  <button type="button" class="btn btn-primary btn-3d ws-qbill-btn" data-code="${esc(b.booking_code)}">${isBn ? "বিল পাঠান" : "Send Bill"}</button>
+                  <button type="button" class="btn btn-primary ws-qbill-btn" data-code="${esc(b.booking_code)}">${isBn ? "বিল পাঠান" : "Send Bill"}</button>
                 </div>
               </div>
 
@@ -418,7 +418,7 @@
                     <option value="bKash_Manual">bKash</option>
                     <option value="Nagad_Manual">Nagad</option>
                   </select>
-                  <button type="button" class="btn btn-whatsapp btn-3d ws-giant-btn ws-qfin-btn" data-code="${esc(b.booking_code)}">${isBn ? "কাজ শেষ ও পেমেন্ট নিশ্চিত করুন" : "Finish & Confirm Paid"}</button>
+                  <button type="button" class="btn btn-whatsapp ws-giant-btn ws-qfin-btn" data-code="${esc(b.booking_code)}">${isBn ? "কাজ শেষ ও পেমেন্ট নিশ্চিত করুন" : "Finish & Confirm Paid"}</button>
                 </div>
               </div>
             </div>
@@ -1012,7 +1012,7 @@
         ` : `
           <!-- Repair Completed -> Instant Workshop Payment Confirmation Box -->
           <div class="alert alert-green bn-text">
-            <strong>মেরামত সম্পন্ন হয়েছে (Repair Completed)!</strong> বর্তমান বিল: <strong class="mono">${bdt(b.approved_total)}</strong> (${esc(b.payment_status)})।
+            <strong>মেরামত সম্পন্ন হয়েছে</strong> — বর্তমান বিল: <strong class="mono">${bdt(b.approved_total)}</strong> (${esc(b.payment_status)})।
             ${(() => {
               const pendPay = (b.payments || []).find((p) => p.status === "PAYMENT_VERIFICATION_PENDING");
               if (pendPay) {

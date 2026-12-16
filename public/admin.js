@@ -223,7 +223,7 @@
       lastGroup = sec.group || lastGroup;
       return `${grpHdr}
       <button type="button" class="sidebar-link ${state.activeTab === sec.id ? "active" : ""}" data-tab="${sec.id}">
-        <span class="sidebar-link-left">${ico(sec.icon || "grid")}<span>${esc(sec.label)}</span></span>
+        <span class="sidebar-link-left"><span class="mech-sidebar-icon-box">${ico(sec.icon || "grid")}</span><span>${esc(sec.label)}</span></span>
         ${badges[sec.id] ? `<span class="sidebar-count">${badges[sec.id]}</span>` : ""}
       </button>`;
     }).join("");
@@ -331,43 +331,38 @@
         <div class="stat-card"><div class="stat-label">System health</div><div class="stat-value" style="font-size:18px;">${esc((a.db_engine || "sqlite").toUpperCase())}</div><div class="stat-meta">${a.media_files_count || 0} persisted media files</div></div>
       </div>
 
-      ${window.MECH_UI ? `
-        <div class="grid-2" style="margin-bottom:20px;">
-          ${window.MECH_UI.realDataBarChart("Bookings by Service Category", "Live database distribution across SOS, In-Home, and In-Workshop", [
-            { label: "SOS Roadside", value: a.sos_bookings || 0, color: "#DC2626" },
+      <div class="adm-overview-split">
+        <div>
+          ${window.MECH_UI ? window.MECH_UI.realDataBarChart("Bookings by service category", "Live marketplace distribution across SOS, In-Home, and In-Workshop", [
             { label: "In-Home Service", value: a.home_bookings || 0, color: "#B84218" },
+            { label: "SOS Roadside", value: a.sos_bookings || 0, color: "#DC2626" },
             { label: "In-Workshop Bay", value: a.in_workshop_bookings || 0, color: "#536B82" },
-          ])}
-          ${window.MECH_UI.realDataBarChart("Order Lifecycle Distribution", "Current state of all marketplace bookings", [
-            { label: "Active / In Progress", value: a.active_open || 0, color: "#536B82" },
-            { label: "Completed & Paid", value: a.completed || 0, color: "#22C55E" },
-            { label: "Cancelled / Rejected", value: a.cancelled || 0, color: "#94A3B8" },
-          ])}
+          ]) : ""}
         </div>
-      ` : ""}
 
-      <div style="margin-top:20px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
-        <h3 class="card-title">Workshop Reliability Scorecard</h3>
-        <span style="font-size:12px;color:var(--muted);">Live completion rate, rejects &amp; genuine ratings</span>
-      </div>
-      <div class="table-wrap" style="margin-bottom:20px;">
-        <table class="data-table">
-          <thead>
-            <tr><th>Workshop</th><th class="num-col">Assigned</th><th class="num-col">Completed</th><th class="num-col">Rejected</th><th class="num-col">Completion %</th><th>Rating</th></tr>
-          </thead>
-          <tbody>
-            ${(state.workshopScorecards || []).length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No workshops listed yet.</td></tr>` : (state.workshopScorecards || []).map((sc) => `
-              <tr>
-                <td><strong>${esc(sc.shop_name)}</strong></td>
-                <td class="num-col">${sc.assigned_count}</td>
-                <td class="num-col">${sc.completed_count}</td>
-                <td class="num-col">${sc.rejected_count}</td>
-                <td class="num-col">${sc.completion_rate_pct}%</td>
-                <td>${sc.review_count > 0 ? `${sc.avg_rating} ★ (${sc.review_count})` : "New workshop"}</td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
+        <div class="card" style="padding:16px 20px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px;">
+            <h3 class="card-title" style="margin:0;">Workshop scorecard</h3>
+            <span class="mono" style="font-size:12px;color:var(--muted);">${(state.workshopScorecards || []).length} total</span>
+          </div>
+          <div class="table-wrap" style="border:none;">
+            <table class="data-table">
+              <thead>
+                <tr><th>Workshop</th><th class="num-col">Done</th><th class="num-col">Rate</th><th>Rating</th></tr>
+              </thead>
+              <tbody>
+                ${(state.workshopScorecards || []).length === 0 ? `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No workshops listed yet</td></tr>` : (state.workshopScorecards || []).slice(0, 6).map((sc) => `
+                  <tr>
+                    <td><strong>${esc(sc.shop_name)}</strong></td>
+                    <td class="num-col">${sc.completed_count}/${sc.assigned_count}</td>
+                    <td class="num-col">${sc.completion_rate_pct}%</td>
+                    <td class="mono">${sc.review_count > 0 ? `${sc.avg_rating} (${sc.review_count})` : "New"}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <div class="card" style="margin-bottom:20px;">
@@ -560,7 +555,7 @@
       <form id="admWaIntakeForm" class="card" style="display:${state.showWaIntake ? "block" : "none"};margin-bottom:20px;border-left:4px solid #15803d;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
-            <span class="badge badge-whatsapp" style="margin-bottom:4px;">WHATSAPP / PHONE INTAKE</span>
+            <span class="badge badge-whatsapp" style="margin-bottom:4px;">WhatsApp / phone intake</span>
             <h3 class="card-title" style="margin:0;">Log Direct WhatsApp Booking into Customer History</h3>
           </div>
         </div>

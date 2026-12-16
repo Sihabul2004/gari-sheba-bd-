@@ -162,7 +162,17 @@
 
   document.getElementById("googleAssistBtn").onclick = () => {
     if (googleConfigured && window.google?.accounts?.id) {
-      window.google.accounts.id.prompt();
+      try {
+        window.google.accounts.id.prompt((notification) => {
+          if (notification && (notification.isNotDisplayed?.() || notification.isSkippedMoment?.())) {
+            showErr(
+              "Google Sign-In popup could not open on this origin (check authorized JavaScript origins in Google Cloud Console) or was dismissed. Please sign in with Email/Mobile below."
+            );
+          }
+        });
+      } catch {
+        showErr("Google Sign-In could not start on this browser. Please sign in with Email/Mobile below.");
+      }
       return;
     }
     showErr(
@@ -317,7 +327,7 @@
       const val = document.getElementById("resetPhone").value.trim();
       if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val)) {
         resetMsg.className = "alert alert-red";
-        resetMsg.textContent = "Enter your registered Gmail / email address above to receive a 6-digit code.";
+        resetMsg.textContent = "Enter your registered Gmail / email address in the field below to receive a 6-digit code.";
         resetMsg.style.display = "block";
         return;
       }

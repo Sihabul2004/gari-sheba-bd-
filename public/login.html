@@ -7,7 +7,7 @@
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
@@ -20,27 +20,24 @@
     .auth-hero-panel {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(155deg, #232B32 0%, #171D22 100%);
-      background-image:
-        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-        linear-gradient(155deg, #232B32 0%, #171D22 100%);
-      background-size: 24px 24px, 100% 100%;
+      background: #181E24;
       color: #F8F7F4;
       padding: 36px 44px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 28px;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
     }
     .auth-hero-panel::after {
       content: "";
       position: absolute;
-      width: 340px;
-      height: 340px;
-      top: -110px;
-      right: -110px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(184, 66, 24, 0.22) 0%, rgba(184, 66, 24, 0) 70%);
+      inset: auto 0 0 0;
+      height: 240px;
+      background: url("/hero-bay.webp") right bottom / cover no-repeat;
+      opacity: 0.22;
+      mask-image: linear-gradient(180deg, transparent 0%, #000 75%);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 75%);
       pointer-events: none;
     }
     .auth-brand {
@@ -68,14 +65,15 @@
     }
     .auth-hero-title {
       margin: 0 0 12px;
-      font-size: clamp(24px, 2.7vw, 31px);
-      line-height: 1.22;
-      font-weight: 700;
+      font-size: clamp(24px, 2.7vw, 32px);
+      line-height: 1.18;
+      font-weight: 500;
+      letter-spacing: -0.02em;
       color: #FFFFFF;
     }
     .auth-hero-sub {
       margin: 0 0 24px;
-      font-size: 14.5px;
+      font-size: 15px;
       line-height: 1.55;
       color: #CBD5E1;
     }
@@ -95,7 +93,7 @@
       width: 28px;
       height: 28px;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.12);
       display: inline-flex;
       align-items: center;
@@ -107,19 +105,30 @@
       position: relative;
       z-index: 1;
       max-width: 430px;
-      padding: 18px 20px;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #232B32;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-top: 2px solid #B84218;
       color: #E2E8F0;
       font-size: 13px;
       line-height: 1.55;
     }
     .auth-charter-quote {
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 500;
       color: #FFFFFF;
-      margin: 6px 0 4px;
+      margin: 4px 0 8px;
+    }
+    .auth-ticket-rail {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.16);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #94A3B8;
     }
     .auth-form-panel {
       background: #F8F7F4;
@@ -165,33 +174,24 @@
     }
     .auth-page-h1 {
       margin: 0 0 4px;
-      font-size: 22px;
-      font-weight: 700;
+      font-size: 24px;
+      font-weight: 500;
       color: #232B32;
     }
     .auth-page-sub {
-      margin: 0 0 18px;
-      font-size: 13.5px;
-      color: #536B82;
+      margin: 0 0 20px;
+      font-size: 14px;
+      color: #4B5660;
     }
     .auth-card {
       position: relative;
       overflow: hidden;
       width: 100%;
       background: #ffffff;
-      border: 1px solid #E2E5E9;
-      border-radius: 14px;
+      border: 1px solid rgba(35, 43, 50, 0.10);
+      border-radius: 16px;
       padding: 24px;
-      box-shadow: 0 16px 38px -14px rgba(24, 30, 36, 0.12);
-    }
-    .auth-card::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, #B84218 0%, #D97706 70%, transparent 100%);
+      box-shadow: 0 8px 24px rgba(24, 30, 36, 0.06);
     }
     .auth-tabs {
       display: grid;
@@ -361,11 +361,14 @@
     </div>
 
     <div class="auth-charter-card">
-      <div style="opacity:0.65;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+      <div style="font-family:var(--font-mono);font-size:11px;color:#94A3B8;">Honest garage charter · 8:00 AM – 11:00 PM</div>
+      <div class="auth-charter-quote">Every repair quote is reviewed and approved by you before repair work begins.</div>
+      <div class="auth-ticket-rail">
+        <span>01 Request</span>
+        <span>02 Inspect</span>
+        <span>03 Approve</span>
+        <span>04 OTP</span>
       </div>
-      <div class="auth-charter-quote">Every repair quote is reviewed and approved by you before any repair work begins.</div>
-      <div style="font-size:12px;color:#94A3B8;">— MECH Honest Garage Charter · 8:00 AM – 11:00 PM</div>
     </div>
   </section>
 
@@ -421,7 +424,7 @@
               </button>
             </div>
           </div>
-          <button class="btn btn-primary btn-3d btn-block" id="loginBtn" type="submit">Sign in</button>
+          <button class="btn btn-primary btn-block" id="loginBtn" type="submit">Sign in</button>
 
           <div id="resetPasswordBox" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-muted);">
             <div style="font-weight:600;font-size:14px;margin-bottom:4px;">Reset Password (1-Time Code)</div>
@@ -445,7 +448,7 @@
                 <input id="resetNewPass" type="password" placeholder="Min 6 characters" />
               </div>
             </div>
-            <button type="button" class="btn btn-primary btn-3d btn-sm btn-block" id="submitResetBtn">Update Password</button>
+            <button type="button" class="btn btn-primary btn-sm btn-block" id="submitResetBtn">Update Password</button>
           </div>
 
           <div class="portal-note">
@@ -501,7 +504,7 @@
               </button>
             </div>
           </div>
-          <button class="btn btn-primary btn-3d btn-block" id="registerBtn" type="submit">Create customer account</button>
+          <button class="btn btn-primary btn-block" id="registerBtn" type="submit">Create customer account</button>
         </form>
       </section>
     </div>

@@ -216,7 +216,11 @@ def require_role(request, allowed_roles, hide_as_not_found=False):
         return None, json_response({"error": "Not found."}, HTTPStatus.NOT_FOUND)
     accept = request.META.get("HTTP_ACCEPT", "")
     if "text/html" in accept and request.method == "GET":
-        return None, HttpResponseRedirect("/login")
+        import urllib.parse
+        next_path = request.get_full_path()
+        if not next_path.startswith("/") or next_path.startswith("//"):
+            next_path = "/"
+        return None, HttpResponseRedirect(f"/login?next={urllib.parse.quote(next_path, safe='/')}")
     return None, json_response(
         {"error": "Authorisation required."},
         HTTPStatus.UNAUTHORIZED if not sess else HTTPStatus.FORBIDDEN,
