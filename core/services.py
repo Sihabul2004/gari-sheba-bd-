@@ -16,8 +16,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from email.message import EmailMessage
+import sys
 
 from core.billing import (
     approve_pending_quotation,
@@ -143,7 +145,7 @@ RATE_LIMITER = RateLimiter()
 # Thread-safe hot-data cache (30s TTL) for public read endpoints (/api/catalog, /api/ads, /api/reviews)
 _HOT_CACHE = {}
 _HOT_CACHE_LOCK = threading.Lock()
-_HOT_CACHE_TTL = 30.0
+_HOT_CACHE_TTL = 60.0
 
 
 def _hot_cache_get(key):
@@ -846,27 +848,106 @@ def derive_unique_username(conn, raw_hint):
     return cand
 
 
-def orm_get_setting(key, default_val):
+def _load_all_platform_settings_cached():
     from core.models import PlatformSetting
-    raw = PlatformSetting.objects.filter(key=key).values_list("value_json", flat=True).first()
-    if not raw:
-        return default_val
-    try:
-        return json.loads(raw)
-    except Exception:
-        return default_val
+
+    use_cache = "test" not in sys.argv
+    if use_cache:
+        cached = _hot_cache_get("platform_settings_all")
+        if cached is not None:
+            return cached
+    parsed = {}
+    for k, raw in PlatformSetting.objects.values_list("key", "value_json"):
+        if not raw:
+            continue
+        try:
+            parsed[k] = json.loads(raw)
+        except Exception:
+            pass
+    if use_cache:
+        _hot_cache_set("platform_settings_all", parsed)
+    return parsed
+
+
+_DB_READ_POOL = None
+_DB_READ_POOL_LOCK = threading.Lock()
+_DB_READ_POOL_SIZE = 8
+
+
+def _get_db_read_pool():
+    global _DB_READ_POOL
+    if _DB_READ_POOL is None:
+        with _DB_READ_POOL_LOCK:
+            if _DB_READ_POOL is None:
+                _DB_READ_POOL = ThreadPoolExecutor(
+                    max_workers=_DB_READ_POOL_SIZE,
+                    thread_name_prefix="mech-dbread",
+                )
+    return _DB_READ_POOL
+
+
+def prewarm_db_read_pool():
+    """Open warm thread-local PostgreSQL connections across all read-pool threads on boot."""
+    if not USE_POSTGRES or "test" in sys.argv:
+        return
+    pool = _get_db_read_pool()
+    barrier = threading.Barrier(_DB_READ_POOL_SIZE)
+
+    def _warm():
+        from django.db import close_old_connections, connection
+
+        try:
+            barrier.wait(timeout=4.0)
+        except Exception:
+            pass
+        try:
+            close_old_connections()
+            connection.ensure_connection()
+        except Exception:
+            pass
+
+    futs = [pool.submit(_warm) for _ in range(_DB_READ_POOL_SIZE)]
+    for f in futs:
+        try:
+            f.result(timeout=10.0)
+        except Exception:
+            pass
+
+
+def orm_parallel_reads(tasks_dict):
+    """Execute independent read-only ORM callables concurrently on PostgreSQL (sequential in tests/SQLite/transactions)."""
+    from django.db import close_old_connections, connection
+
+    if (
+        not USE_POSTGRES
+        or "test" in sys.argv
+        or len(tasks_dict) <= 1
+        or connection.in_atomic_block
+    ):
+        return {k: fn() for k, fn in tasks_dict.items()}
+
+    pool = _get_db_read_pool()
+
+    def _runner(fn):
+        close_old_connections()
+        return fn()
+
+    futures = {k: pool.submit(_runner, fn) for k, fn in tasks_dict.items()}
+    return {k: fut.result() for k, fut in futures.items()}
+
+
+def orm_get_setting(key, default_val):
+    all_s = _load_all_platform_settings_cached()
+    return all_s[key] if key in all_s else default_val
 
 
 def orm_get_all_settings(defaults_map=None):
-    from core.models import PlatformSetting
+    all_s = _load_all_platform_settings_cached()
     out = dict(defaults_map or {})
-    for k, raw in PlatformSetting.objects.values_list("key", "value_json"):
+    for k, val in all_s.items():
         if defaults_map is not None and k not in defaults_map:
             continue
-        try:
-            out[k] = json.loads(raw)
-        except Exception:
-            pass
+        out[k] = val
     return out
 
 
@@ -1657,78 +1738,99 @@ def orm_serialize_bookings_batch(
     pays_by_b, comps_by_b, wclaims_by_b, ho_by_b, msgs_by_b = {}, {}, {}, {}, {}
 
     if visible_ids:
-        for ir in BookingIssue.objects.filter(booking_id__in=visible_ids).order_by("id").values():
+        read_jobs = {
+            "issues": lambda: list(BookingIssue.objects.filter(booking_id__in=visible_ids).order_by("id").values()),
+        }
+        if include_details in (True, "summary"):
+            def _fetch_qvs():
+                rows_qv = list(QuotationVersion.objects.filter(booking_id__in=visible_ids).order_by("version_num").values())
+                ids_qv = [int(q["id"]) for q in rows_qv]
+                rows_qi = (
+                    list(QuotationItem.objects.filter(quotation_version_id__in=ids_qv).order_by("id").values())
+                    if ids_qv
+                    else []
+                )
+                return rows_qv, rows_qi
+
+            read_jobs["qvs"] = _fetch_qvs
+        elif include_details is False:
+            read_jobs["qvs_pending"] = lambda: list(
+                QuotationVersion.objects.filter(
+                    booking_id__in=visible_ids, status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED")
+                ).order_by("-version_num").values()
+            )
+
+        if include_details is True:
+            read_jobs["diag"] = lambda: list(DiagnosisReport.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+            read_jobs["sv"] = lambda: list(AdditionalVisitRequest.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+            read_jobs["hist"] = lambda: list(BookingStatusHistory.objects.filter(booking_id__in=visible_ids).order_by("id").values())
+            read_jobs["photos"] = lambda: list(WorkPhoto.objects.filter(booking_id__in=visible_ids).order_by("id").values())
+            read_jobs["ho"] = lambda: list(VehicleHandover.objects.filter(booking_id__in=visible_ids).values())
+            read_jobs["msgs"] = lambda: list(BookingMessage.objects.filter(booking_id__in=visible_ids).order_by("id").values())
+            if preloaded_payments is None:
+                read_jobs["pays"] = lambda: list(Payment.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+            if preloaded_complaints is None:
+                read_jobs["comps"] = lambda: list(Complaint.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+            if preloaded_wclaims is None:
+                read_jobs["wclaims"] = lambda: list(WarrantyClaim.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+
+        batch_res = orm_parallel_reads(read_jobs)
+
+        for ir in batch_res["issues"]:
             issues_by_b.setdefault(int(ir["booking_id"]), []).append(ir)
 
-        if include_details in (True, "summary"):
-            qv_rows = list(QuotationVersion.objects.filter(booking_id__in=visible_ids).order_by("version_num").values())
-            qv_ids = [int(q["id"]) for q in qv_rows]
-            if qv_ids:
-                for qi in QuotationItem.objects.filter(quotation_version_id__in=qv_ids).order_by("id").values():
-                    qitems_by_qv.setdefault(int(qi["quotation_version_id"]), []).append(qi)
+        if "qvs" in batch_res:
+            qv_rows, qi_rows = batch_res["qvs"]
+            for qi in qi_rows:
+                qitems_by_qv.setdefault(int(qi["quotation_version_id"]), []).append(qi)
             for qv in qv_rows:
                 qv["items"] = qitems_by_qv.get(int(qv["id"]), [])
                 quotes_by_b.setdefault(int(qv["booking_id"]), []).append(qv)
+        elif "qvs_pending" in batch_res:
+            for qv in batch_res["qvs_pending"]:
+                quotes_by_b.setdefault(int(qv["booking_id"]), []).append(qv)
 
         if include_details is True:
-            for dd in DiagnosisReport.objects.filter(booking_id__in=visible_ids).order_by("-id").values():
+            for dd in batch_res.get("diag", []):
                 try:
                     dd["photo_paths"] = json.loads(dd.get("photo_paths_json") or "[]")
                 except Exception:
                     dd["photo_paths"] = []
                 diag_by_b.setdefault(int(dd["booking_id"]), []).append(dd)
 
-            for sd in AdditionalVisitRequest.objects.filter(booking_id__in=visible_ids).order_by("-id").values():
+            for sd in batch_res.get("sv", []):
                 try:
                     sd["required_parts"] = json.loads(sd.get("required_parts_json") or "[]")
                 except Exception:
                     sd["required_parts"] = []
                 sv_by_b.setdefault(int(sd["booking_id"]), []).append(sd)
 
-            for hr in BookingStatusHistory.objects.filter(booking_id__in=visible_ids).order_by("id").values():
+            for hr in batch_res.get("hist", []):
                 hist_by_b.setdefault(int(hr["booking_id"]), []).append(hr)
 
-            for pr in WorkPhoto.objects.filter(booking_id__in=visible_ids).order_by("id").values():
+            for pr in batch_res.get("photos", []):
                 photos_by_b.setdefault(int(pr["booking_id"]), []).append(pr)
 
-            for hd in VehicleHandover.objects.filter(booking_id__in=visible_ids).values():
+            for hd in batch_res.get("ho", []):
                 try:
                     hd["handover_photo_paths"] = json.loads(hd.get("handover_photo_paths_json") or "[]")
                 except Exception:
                     hd["handover_photo_paths"] = []
                 ho_by_b[int(hd["booking_id"])] = hd
 
-            for mr in BookingMessage.objects.filter(booking_id__in=visible_ids).order_by("id").values():
+            for mr in batch_res.get("msgs", []):
                 lst = msgs_by_b.setdefault(int(mr["booking_id"]), [])
                 if len(lst) < 60:
                     lst.append(mr)
 
-        if preloaded_payments is not None:
-            for p in preloaded_payments:
-                pays_by_b.setdefault(int(p["booking_id"]), []).append(p)
-        elif include_details is True:
-            for pr in Payment.objects.filter(booking_id__in=visible_ids).order_by("-id").values():
-                pays_by_b.setdefault(int(pr["booking_id"]), []).append(pr)
+        for p in (preloaded_payments if preloaded_payments is not None else batch_res.get("pays", [])):
+            pays_by_b.setdefault(int(p["booking_id"]), []).append(p)
 
-        if preloaded_complaints is not None:
-            for c in preloaded_complaints:
-                comps_by_b.setdefault(int(c["booking_id"]), []).append(c)
-        elif include_details is True:
-            for cr in Complaint.objects.filter(booking_id__in=visible_ids).order_by("-id").values():
-                comps_by_b.setdefault(int(cr["booking_id"]), []).append(cr)
+        for c in (preloaded_complaints if preloaded_complaints is not None else batch_res.get("comps", [])):
+            comps_by_b.setdefault(int(c["booking_id"]), []).append(c)
 
-        if preloaded_wclaims is not None:
-            for w in preloaded_wclaims:
-                wclaims_by_b.setdefault(int(w["booking_id"]), []).append(w)
-        elif include_details is True:
-            for wr in WarrantyClaim.objects.filter(booking_id__in=visible_ids).order_by("-id").values():
-                wclaims_by_b.setdefault(int(wr["booking_id"]), []).append(wr)
-
-        if include_details is False:
-            for qv in QuotationVersion.objects.filter(
-                booking_id__in=visible_ids, status__in=("PENDING_CUSTOMER", "CLARIFICATION_REQUESTED")
-            ).order_by("-version_num").values():
-                quotes_by_b.setdefault(int(qv["booking_id"]), []).append(qv)
+        for w in (preloaded_wclaims if preloaded_wclaims is not None else batch_res.get("wclaims", [])):
+            wclaims_by_b.setdefault(int(w["booking_id"]), []).append(w)
 
     cur_now = now_iso()
     out = []
@@ -1968,6 +2070,7 @@ def orm_set_setting(key, val):
             "updated_at": now_iso(),
         },
     )
+    _hot_cache_clear()
 
 
 def orm_find_or_create_whatsapp_customer(customer_name, customer_phone, zone="bashundhara", address_text=""):

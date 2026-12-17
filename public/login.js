@@ -27,7 +27,10 @@
     errBox.style.display = "block";
   }
 
+  let cachedCsrfToken = "";
+
   function readCsrfCookie() {
+    if (cachedCsrfToken) return cachedCsrfToken;
     const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : "";
   }
@@ -127,6 +130,11 @@
   }
 
   function routeAfterAuth(data) {
+    try {
+      sessionStorage.removeItem("mech_home_boot_v1");
+      sessionStorage.removeItem("mech_ws_boot_v1");
+      sessionStorage.removeItem("mech_adm_boot_v1");
+    } catch (_) {}
     if (isSafeRelativeRedirect(nextUrl) && data.role === "customer") {
       window.location.href = nextUrl;
     } else if (isSafeRelativeRedirect(data.redirect)) {
@@ -181,8 +189,9 @@
 
   async function initGoogleSignIn() {
     try {
-      const r = await fetch("/api/auth/config");
+      const r = await fetch("/api/auth/config", { credentials: "same-origin" });
       const cfg = await r.json();
+      if (cfg.csrf_token) cachedCsrfToken = cfg.csrf_token;
       if (!cfg.google_client_id) return;
       googleConfigured = true;
 

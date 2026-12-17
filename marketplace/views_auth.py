@@ -51,6 +51,7 @@ from core.services import (
     orm_get_whatsapp_business_phone,
     orm_is_phone_blocked,
     orm_log_audit,
+    orm_parallel_reads,
     orm_serialize_bookings_batch,
     orm_verify_and_consume_email_otp,
     sanitize_user,
@@ -66,6 +67,7 @@ def auth_config_view(request):
     return json_response({
         "google_client_id": orm_get_google_client_id(),
         "whatsapp_business_phone": orm_get_whatsapp_business_phone(),
+        "csrf_token": get_token(request),
     })
 
 
@@ -97,22 +99,33 @@ def me_view(request):
     mem_status = orm_get_user_membership_summary(None)
 
     if sess.get("user_id"):
-        u = User.objects.filter(id=sess["user_id"]).values().first()
-        if u:
-            user_data = sanitize_user(u)
-            if sess["role"] == "customer":
-                mem_status = orm_get_user_membership_summary(u["id"])
-                for vd in VehicleProfile.objects.filter(user_id=u["id"]).order_by("-id").values():
+        uid = sess["user_id"]
+        if sess["role"] == "customer":
+            me_fetched = orm_parallel_reads({
+                "user": lambda: User.objects.filter(id=uid).values().first(),
+                "mem_status": lambda: orm_get_user_membership_summary(uid),
+                "vehicles": lambda: list(VehicleProfile.objects.filter(user_id=uid).order_by("-id").values()),
+                "bookings": lambda: list(Booking.objects.filter(user_id=uid).order_by("-id").values()[:120]),
+            })
+            u = me_fetched["user"]
+            if u:
+                user_data = sanitize_user(u)
+                mem_status = me_fetched["mem_status"]
+                for vd in me_fetched["vehicles"]:
                     try:
                         vd["specs"] = json.loads(vd.get("specs_json") or "{}")
                     except Exception:
                         vd["specs"] = {}
                     vehicles.append(vd)
-                rows = list(Booking.objects.filter(user_id=u["id"]).order_by("-id").values()[:120])
+                rows = me_fetched["bookings"]
                 history = orm_serialize_bookings_batch(rows, viewer_role=sess["role"], viewer_uid=u["id"])
                 for r, sb in zip(rows, history):
                     if not active_booking and not is_booking_fully_settled(r):
                         active_booking = sb
+        else:
+            u = User.objects.filter(id=uid).values().first()
+            if u:
+                user_data = sanitize_user(u)
 
     return json_response({
         "authenticated": True,

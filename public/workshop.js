@@ -149,6 +149,7 @@
     if (res.status === 401 || res.status === 403) {
       const d = await res.json().catch(() => ({}));
       if (res.status === 401) {
+        try { sessionStorage.removeItem("mech_ws_boot_v1"); } catch (_) {}
         window.location.href = "/login";
         throw new Error("Please sign in.");
       }
@@ -2175,9 +2176,35 @@
     });
   }
 
+  const WS_BOOT_CACHE_KEY = "mech_ws_boot_v1";
+
+  function saveWsBootCache(wsRes) {
+    try {
+      sessionStorage.setItem(
+        WS_BOOT_CACHE_KEY,
+        JSON.stringify({ ts: Date.now(), wsRes, catalog: state.catalog })
+      );
+    } catch (_) {}
+  }
+
+  function hydrateWsBootCache() {
+    try {
+      const raw = sessionStorage.getItem(WS_BOOT_CACHE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts || Date.now() - parsed.ts > 300000 || !parsed.wsRes?.shop) return false;
+      if (Array.isArray(parsed.catalog) && parsed.catalog.length) state.catalog = parsed.catalog;
+      applyFeedPayload(parsed.wsRes);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function refreshWorkshopFeed() {
     const wsRes = await api("/api/workshop/requests");
     applyFeedPayload(wsRes);
+    saveWsBootCache(wsRes);
     renderHeader();
   }
 
@@ -2189,6 +2216,7 @@
     const [wsRes, catRes] = await Promise.all(reqs);
     if (catRes && catRes.services) state.catalog = catRes.services;
     applyFeedPayload(wsRes);
+    saveWsBootCache(wsRes);
     renderHeader();
   }
 
@@ -2338,6 +2366,7 @@
     });
 
     document.getElementById("wsLogoutBtn")?.addEventListener("click", async () => {
+      try { sessionStorage.removeItem(WS_BOOT_CACHE_KEY); } catch (_) {}
       try {
         await api("/api/logout", { method: "POST", body: "{}" });
       } catch (_) {}
@@ -2345,9 +2374,16 @@
     });
 
     try {
-      await loadWorkshopData();
-      renderSidebar();
-      renderMain();
+      if (hydrateWsBootCache()) {
+        renderHeader();
+        renderSidebar();
+        renderMain();
+        loadWorkshopData().then(() => { renderSidebar(); renderMain(); }).catch(() => {});
+      } else {
+        await loadWorkshopData();
+        renderSidebar();
+        renderMain();
+      }
       setInterval(pollWorkshop, 8000);
     } catch (err) {
       document.getElementById("wsMain").innerHTML = `<div class="alert alert-red">${esc(err.message)}</div>`;

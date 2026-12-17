@@ -882,6 +882,12 @@ class Phase3PublicApiTests(SimpleTestCase):
         self.assertTrue(any(r["customer_name"] == "Sajib H." for r in revs))
         self.assertFalse(any(r["rating_comment"] == "Must not appear" for r in revs))
 
+        # Single-request homepage bootstrap bundle returns all 6 sections cleanly
+        boot = c.get("/api/bootstrap").json()
+        for key in ("me", "catalog", "ads", "reviews", "auth_config", "discover"):
+            self.assertIn(key, boot)
+        self.assertTrue(isinstance(boot["discover"].get("workshops"), list))
+
     def test_3_partners_apply_requires_csrf_validates_policy_and_creates_orm_records(self):
         from core.models import AuditLog, BlockedPhone, Notification, PartnerShop, User
 

@@ -77,7 +77,12 @@ ASGI_APPLICATION = "mech_project.asgi.application"
 if USE_POSTGRES and DATABASE_URL:
     _pg = urllib.parse.urlparse(DATABASE_URL)
     _pg_qs = urllib.parse.parse_qs(_pg.query)
-    _pg_opts = {}
+    _pg_opts = {
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 3,
+    }
     if _pg_qs.get("sslmode"):
         _pg_opts["sslmode"] = _pg_qs["sslmode"][0]
     DATABASES = {
@@ -88,7 +93,8 @@ if USE_POSTGRES and DATABASE_URL:
             "PASSWORD": urllib.parse.unquote(_pg.password or ""),
             "HOST": _pg.hostname or "localhost",
             "PORT": str(_pg.port or 5432),
-            "CONN_MAX_AGE": 60,
+            "CONN_MAX_AGE": 240,
+            "CONN_HEALTH_CHECKS": False,
             "OPTIONS": _pg_opts,
         }
     }
@@ -121,8 +127,16 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "mech-locmem-v1",
+        "TIMEOUT": 300,
+    }
+}
+
 _IS_PROD_COOKIE = is_production_env()
-SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 SESSION_COOKIE_NAME = "gc_session"
 SESSION_COOKIE_AGE = 7 * 24 * 60 * 60
 SESSION_COOKIE_HTTPONLY = True

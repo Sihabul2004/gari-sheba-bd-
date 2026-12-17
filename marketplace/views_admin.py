@@ -90,6 +90,7 @@ from core.services import (
     orm_is_phone_blocked,
     orm_log_audit,
     orm_notify_payment_disbursed,
+    orm_parallel_reads,
     orm_record_status_change,
     orm_serialize_booking,
     orm_serialize_bookings_batch,
@@ -809,33 +810,53 @@ def admin_bootstrap_view(request):
     wa_biz = orm_get_whatsapp_business_phone()
     comm_cfg = orm_get_commission_config()
 
-    booking_rows = list(Booking.objects.order_by("-id").values())
-    shops_rows = list(PartnerShop.objects.order_by("id").values())
+    fetched = orm_parallel_reads({
+        "bookings": lambda: list(Booking.objects.order_by("-id").values()),
+        "shops": lambda: list(PartnerShop.objects.order_by("id").values()),
+        "users": lambda: [sanitize_user(u) for u in User.objects.order_by("-id").values()],
+        "services": lambda: list(ServiceCatalog.objects.order_by("display_order", "id").values()),
+        "pays": _admin_payments_list,
+        "refs": _admin_refunds_list,
+        "mem_subs": _admin_memsubs_list,
+        "settlements": _admin_settlements_list,
+        "complaints": _admin_complaints_list,
+        "warranty_claims": _admin_wclaims_list,
+        "vouchers": lambda: list(Voucher.objects.order_by("-id").values()),
+        "ads": lambda: list(Ad.objects.order_by("-id").values()),
+        "audits": lambda: list(AuditLog.objects.order_by("-id")[:50].values()),
+        "blocked_phones": lambda: list(BlockedPhone.objects.order_by("-created_at").values()),
+        "comm_paid": lambda: {
+            row["shop_id"]: int(row["total_paid"] or 0)
+            for row in WorkshopCommissionPayment.objects.values("shop_id").annotate(total_paid=Sum("amount"))
+        },
+        "recent_comm": lambda: list(
+            WorkshopCommissionPayment.objects.order_by("-id")[:40].values(
+                "id", "shop_id", "amount", "payment_method", "reference", "note", "recorded_by_admin_id", "created_at",
+                shop_name=F("shop__shop_name"),
+            )
+        ),
+        "media_count": lambda: MediaFile.objects.count(),
+    })
+
+    booking_rows = fetched["bookings"]
+    shops_rows = fetched["shops"]
     shops_list = [sanitize_shop(r) for r in shops_rows]
     preloaded_shops = {int(sh["id"]): sh for sh in shops_list}
-    users_list = [sanitize_user(u) for u in User.objects.order_by("-id").values()]
-    services_list = list(ServiceCatalog.objects.order_by("display_order", "id").values())
-    pays = _admin_payments_list()
-    refs = _admin_refunds_list()
-    mem_subs = _admin_memsubs_list()
-    settlements = _admin_settlements_list()
-    complaints = _admin_complaints_list()
-    warranty_claims = _admin_wclaims_list()
-    vouchers = list(Voucher.objects.order_by("-id").values())
-    ads = list(Ad.objects.order_by("-id").values())
-    audits = list(AuditLog.objects.order_by("-id")[:50].values())
-    blocked_phones = list(BlockedPhone.objects.order_by("-created_at").values())
-    comm_paid_by_shop = {
-        row["shop_id"]: int(row["total_paid"] or 0)
-        for row in WorkshopCommissionPayment.objects.values("shop_id").annotate(total_paid=Sum("amount"))
-    }
-    recent_comm_payments = list(
-        WorkshopCommissionPayment.objects.order_by("-id")[:40].values(
-            "id", "shop_id", "amount", "payment_method", "reference", "note", "recorded_by_admin_id", "created_at",
-            shop_name=F("shop__shop_name"),
-        )
-    )
-    media_count = MediaFile.objects.count()
+    users_list = fetched["users"]
+    services_list = fetched["services"]
+    pays = fetched["pays"]
+    refs = fetched["refs"]
+    mem_subs = fetched["mem_subs"]
+    settlements = fetched["settlements"]
+    complaints = fetched["complaints"]
+    warranty_claims = fetched["warranty_claims"]
+    vouchers = fetched["vouchers"]
+    ads = fetched["ads"]
+    audits = fetched["audits"]
+    blocked_phones = fetched["blocked_phones"]
+    comm_paid_by_shop = fetched["comm_paid"]
+    recent_comm_payments = fetched["recent_comm"]
+    media_count = fetched["media_count"]
 
     bookings_list = orm_serialize_bookings_batch(
         booking_rows,

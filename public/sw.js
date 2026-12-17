@@ -1,14 +1,15 @@
-const CACHE_NAME = "mech-shell-v6";
+const CACHE_NAME = "mech-shell-v7";
 const SHELL_ASSETS = [
   "/",
-  "/app.js",
-  "/styles.css",
-  "/i18n.js",
-  "/ui-components.js",
+  "/app.js?v=7",
+  "/styles.css?v=7",
+  "/i18n.js?v=7",
+  "/ui-components.js?v=7",
   "/hero-bay.webp",
   "/logo.jpg",
   "/manifest.json"
 ];
+const SHELL_PATHS = new Set(["/", "/app.js", "/styles.css", "/i18n.js", "/ui-components.js", "/hero-bay.webp", "/logo.jpg", "/manifest.json"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -35,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.status === 200 && SHELL_ASSETS.includes(url.pathname)) {
+        if (res && res.status === 200 && SHELL_PATHS.has(url.pathname)) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
         }

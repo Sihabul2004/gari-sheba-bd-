@@ -183,7 +183,7 @@ def serve_public_asset(request, **_kwargs):
     if (request.META.get("HTTP_IF_NONE_MATCH") or "").strip() == etag:
         resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
         resp["ETag"] = etag
-        resp["Cache-Control"] = "public, max-age=86400" if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico") else "public, max-age=60, must-revalidate"
+        resp["Cache-Control"] = "public, max-age=86400" if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico") else "public, max-age=3600, stale-while-revalidate=86400"
         return resp
 
     resp = HttpResponse(raw, content_type=ctype)
@@ -191,7 +191,7 @@ def serve_public_asset(request, **_kwargs):
     if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico"):
         resp["Cache-Control"] = "public, max-age=86400"
     elif ext in (".css", ".js"):
-        resp["Cache-Control"] = "public, max-age=60, must-revalidate"
+        resp["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
     else:
         get_token(request)
         resp["Cache-Control"] = "no-cache, no-store, must-revalidate"

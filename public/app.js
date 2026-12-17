@@ -2877,6 +2877,7 @@
     }
     if ($("v3LogoutBtn")) {
       $("v3LogoutBtn").onclick = async () => {
+        try { sessionStorage.removeItem("mech_home_boot_v1"); } catch (_) {}
         await api("/api/logout", { method: "POST", body: JSON.stringify({}) }).catch(() => {});
         window.location.reload();
       };
@@ -2893,30 +2894,60 @@
     } catch {}
   }
 
-  async function bootstrapData(skipInitialNav = false) {
-    const [meRes, catRes, adsRes, revRes, cfgRes, discRes] = await Promise.all([
-      api("/api/me").catch(() => null),
-      api("/api/catalog").catch(() => null),
-      api("/api/ads").catch(() => null),
-      api("/api/reviews").catch(() => null),
-      api("/api/auth/config").catch(() => null),
-      api("/api/workshops/discover?radius_km=0").catch(() => null),
-    ]);
-    state.me = meRes;
-    state.catalog = catRes;
-    state.ads = adsRes?.ads || [];
-    state.reviewsData = revRes || null;
-    state.authConfig = cfgRes || null;
-    state.availableAreas = discRes?.available_areas || [];
-    state.homeWorkshops = discRes?.workshops || [];
+  const HOME_BOOT_CACHE_KEY = "mech_home_boot_v1";
+
+  function applyBootstrapBundle(bundle) {
+    if (!bundle) return;
+    state.me = bundle.me || null;
+    state.catalog = bundle.catalog || null;
+    state.ads = bundle.ads?.ads || [];
+    state.reviewsData = bundle.reviews || null;
+    state.authConfig = bundle.auth_config || null;
+    state.availableAreas = bundle.discover?.available_areas || [];
+    state.homeWorkshops = bundle.discover?.workshops || [];
     const bizPhone = String(state.authConfig?.whatsapp_business_phone || "01700000000").trim();
     const fPhoneTxt = $("v3FooterPhoneText");
     const fPhoneLink = $("v3FooterPhoneLink");
     if (fPhoneTxt) fPhoneTxt.textContent = bizPhone;
     if (fPhoneLink) fPhoneLink.href = `tel:${bizPhone.replace(/\s+/g, "")}`;
-    if (meRes && meRes.authenticated) {
-      if (meRes.active_booking) state.trackedBooking = meRes.active_booking;
-      await refreshNotifications();
+    if (state.me && state.me.authenticated && state.me.active_booking) {
+      state.trackedBooking = state.me.active_booking;
+    }
+  }
+
+  function hydrateHomeFromCache() {
+    try {
+      const raw = sessionStorage.getItem(HOME_BOOT_CACHE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts || Date.now() - parsed.ts > 300000 || !parsed.bundle) return false;
+      applyBootstrapBundle(parsed.bundle);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function bootstrapData(skipInitialNav = false) {
+    let bundle = await api("/api/bootstrap").catch(() => null);
+    if (!bundle || (!bundle.catalog && !bundle.discover)) {
+      const [meRes, catRes, adsRes, revRes, cfgRes, discRes] = await Promise.all([
+        api("/api/me").catch(() => null),
+        api("/api/catalog").catch(() => null),
+        api("/api/ads").catch(() => null),
+        api("/api/reviews").catch(() => null),
+        api("/api/auth/config").catch(() => null),
+        api("/api/workshops/discover?radius_km=0").catch(() => null),
+      ]);
+      bundle = { me: meRes, catalog: catRes, ads: adsRes, reviews: revRes, auth_config: cfgRes, discover: discRes };
+    }
+    applyBootstrapBundle(bundle);
+    try {
+      sessionStorage.setItem(HOME_BOOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), bundle }));
+    } catch (_) {}
+
+    if (state.me && state.me.authenticated) {
+      refreshNotifications();
     } else if (!skipInitialNav) {
       const ref = getLocalBookingRef();
       if (ref && ref.booking_code) {
@@ -2943,8 +2974,13 @@
       }
     }
 
-    await bootstrapData();
-    render();
+    if (!qs.get("share") && hydrateHomeFromCache()) {
+      render();
+      bootstrapData().then(() => render()).catch(() => {});
+    } else {
+      await bootstrapData();
+      render();
+    }
 
     document.querySelectorAll("[data-v3-view]").forEach((btn) => {
       btn.onclick = () => {

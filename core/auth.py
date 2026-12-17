@@ -250,6 +250,12 @@ def invalidate_user_sessions(user_id, except_session_key=None, conn=None):
             if data.get("mech_user_id") == user_id:
                 to_delete.append(s_obj.session_key)
         if to_delete:
+            from importlib import import_module
+            from django.conf import settings
+
+            SessionStore = import_module(settings.SESSION_ENGINE).SessionStore
+            for sk in to_delete:
+                SessionStore(sk).delete()
             DjangoSession.objects.filter(session_key__in=to_delete).delete()
     except Exception as exc:
         log.warning("Failed pruning django_session for user %s: %s", user_id, exc)

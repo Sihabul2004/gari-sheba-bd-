@@ -132,6 +132,7 @@
     }
     const res = await fetch(url, Object.assign({}, opts, { headers, credentials: "same-origin" }));
     if (res.status === 401) {
+      try { sessionStorage.removeItem("mech_adm_boot_v1"); } catch (_) {}
       window.location.href = "/login";
       throw new Error("Admin login required.");
     }
@@ -2211,10 +2212,9 @@
     }
   });
 
-  // ── Load All Admin Data (Single Pooled Bootstrap Call — 13x Fewer Round-Trips) ──
-  async function loadAllAdminData() {
-    const data = await api("/api/admin/bootstrap");
+  const ADM_BOOT_CACHE_KEY = "mech_adm_boot_v1";
 
+  function applyAdminBootstrap(data) {
     state.csrfToken = data.csrf_token || state.csrfToken;
     state.membershipPlans = data.membership_plans || {};
     state.commissionConfig = data.commission_config || { default_rate_pct: 0, calculation_base: "labor_and_parts", settlement_cycle: "weekly", configured: false };
@@ -2242,6 +2242,28 @@
     state.sosWatchdog = data.sos_watchdog || [];
     state.workshopScorecards = data.workshop_scorecards || [];
     state.quoteSpikeBookings = data.quote_spike_bookings || [];
+  }
+
+  function hydrateAdminBootCache() {
+    try {
+      const raw = sessionStorage.getItem(ADM_BOOT_CACHE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts || Date.now() - parsed.ts > 300000 || !parsed.data) return false;
+      applyAdminBootstrap(parsed.data);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ── Load All Admin Data (Single Pooled Bootstrap Call — 13x Fewer Round-Trips) ──
+  async function loadAllAdminData() {
+    const data = await api("/api/admin/bootstrap");
+    applyAdminBootstrap(data);
+    try {
+      sessionStorage.setItem(ADM_BOOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+    } catch (_) {}
   }
 
   async function init() {
@@ -2279,6 +2301,7 @@
     });
 
     document.getElementById("admLogoutBtn")?.addEventListener("click", async () => {
+      try { sessionStorage.removeItem(ADM_BOOT_CACHE_KEY); } catch (_) {}
       try {
         await api("/api/logout", { method: "POST", body: "{}" });
       } catch (_) {}
@@ -2286,9 +2309,15 @@
     });
 
     try {
-      await loadAllAdminData();
-      renderSidebar();
-      renderMain();
+      if (hydrateAdminBootCache()) {
+        renderSidebar();
+        renderMain();
+        loadAllAdminData().then(() => { renderSidebar(); renderMain(); }).catch(() => {});
+      } else {
+        await loadAllAdminData();
+        renderSidebar();
+        renderMain();
+      }
     } catch (err) {
       document.getElementById("admMain").innerHTML = `<div class="alert alert-red">${esc(err.message)}</div>`;
     }

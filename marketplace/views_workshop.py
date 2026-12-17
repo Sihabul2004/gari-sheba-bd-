@@ -63,6 +63,7 @@ from core.services import (
     orm_get_shop_active_jobs_count,
     orm_log_audit,
     orm_notify_payment_disbursed,
+    orm_parallel_reads,
     orm_record_status_change,
     orm_send_payment_receipt_email,
     orm_serialize_booking,
@@ -99,7 +100,46 @@ def workshop_technicians_disabled_view(request):
 def workshop_requests_view(request):
     sess = request.mech_session
     shop_id = sess["shop_id"]
-    shop = PartnerShop.objects.filter(id=shop_id).values().first()
+    ws_data = orm_parallel_reads({
+        "shop": lambda: PartnerShop.objects.filter(id=shop_id).values().first(),
+        "assigned": lambda: list(Booking.objects.filter(assigned_shop_id=shop_id).order_by("-id").values()),
+        "open_bookings": lambda: list(
+            Booking.objects.filter(
+                assigned_shop_id__isnull=True,
+                status__in=("REQUESTED", "SEARCHING_WORKSHOP"),
+            )
+            .order_by("-id")
+            .values()
+        ),
+        "settlements": lambda: list(
+            WorkshopSettlement.objects.filter(shop_id=shop_id)
+            .order_by("-id")
+            .values(
+                "id",
+                "booking_id",
+                "shop_id",
+                "gross_amount",
+                "platform_commission",
+                "net_shop_payout",
+                "status",
+                "payout_reference",
+                "settled_by_admin_id",
+                "settled_at",
+                "created_at",
+                booking_code=F("booking__booking_code"),
+                customer_name=F("booking__customer_name"),
+            )
+        ),
+        "comm_paid": lambda: int(
+            WorkshopCommissionPayment.objects.filter(shop_id=shop_id).aggregate(total=Sum("amount"))["total"] or 0
+        ),
+        "notifs": lambda: list(
+            Notification.objects.filter(Q(shop_id=shop_id) | Q(user_id=sess.get("user_id"), role="workshop"))
+            .order_by("-id")[:25]
+            .values()
+        ),
+    })
+    shop = ws_data["shop"]
     if not shop:
         return json_response({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
 
@@ -109,7 +149,7 @@ def workshop_requests_view(request):
     s_lat = float(shop["lat"] if shop["lat"] is not None else default_lat)
     s_lng = float(shop["lng"] if shop["lng"] is not None else default_lng)
 
-    assigned_rows = list(Booking.objects.filter(assigned_shop_id=shop_id).order_by("-id").values())
+    assigned_rows = ws_data["assigned"]
     active_cnt = sum(
         1 for r in assigned_rows
         if r["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
@@ -117,14 +157,7 @@ def workshop_requests_view(request):
 
     nearby_candidates = []
     if shop["is_online"] and not shop["is_suspended"] and not shop["commission_paused"]:
-        open_rows = list(
-            Booking.objects.filter(
-                assigned_shop_id__isnull=True,
-                status__in=("REQUESTED", "SEARCHING_WORKSHOP"),
-            )
-            .order_by("-id")
-            .values()
-        )
+        open_rows = ws_data["open_bookings"]
         cat_caps_map = orm_get_catalog_capabilities_map() if open_rows else {}
         open_issues_by_b = {}
         if open_rows:
@@ -184,25 +217,7 @@ def workshop_requests_view(request):
         nearby.append(sb)
     assigned_all = combined_serialized[n_cnt:]
 
-    settlements = list(
-        WorkshopSettlement.objects.filter(shop_id=shop_id)
-        .order_by("-id")
-        .values(
-            "id",
-            "booking_id",
-            "shop_id",
-            "gross_amount",
-            "platform_commission",
-            "net_shop_payout",
-            "status",
-            "payout_reference",
-            "settled_by_admin_id",
-            "settled_at",
-            "created_at",
-            booking_code=F("booking__booking_code"),
-            customer_name=F("booking__customer_name"),
-        )
-    )
+    settlements = ws_data["settlements"]
     ws_reviews = [
         {
             "booking_code": rv["booking_code"],
@@ -218,16 +233,10 @@ def workshop_requests_view(request):
         for rv in assigned_rows
         if rv["rating_score"] is not None
     ][:30]
-    comm_paid = int(
-        WorkshopCommissionPayment.objects.filter(shop_id=shop_id).aggregate(total=Sum("amount"))["total"] or 0
-    )
+    comm_paid = ws_data["comm_paid"]
     gross_completed = sum(int(j.get("approved_total") or 0) for j in assigned_all if j["payment_status"] == "PAID")
     comm_owed = sum(int(j.get("platform_commission") or 0) for j in assigned_all if j["payment_status"] == "PAID")
-    ws_notifs = list(
-        Notification.objects.filter(Q(shop_id=shop_id) | Q(user_id=sess.get("user_id"), role="workshop"))
-        .order_by("-id")[:25]
-        .values()
-    )
+    ws_notifs = ws_data["notifs"]
     counts = {
         "new_requests": len(nearby),
         "pending_appointments": sum(1 for j in assigned_all if j["status"] == "APPOINTMENT_PROPOSED"),

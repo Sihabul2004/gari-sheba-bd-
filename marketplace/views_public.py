@@ -128,12 +128,10 @@ def vehicle_specs_view(request):
     return json_response({"specs": specs})
 
 
-@require_GET
-@rate_limit_api("api_get", 240, 60)
-def catalog_view(request):
+def _get_catalog_payload():
     cached = _hot_cache_get("catalog")
     if cached is not None:
-        return json_response(cached)
+        return cached
 
     services = list(
         ServiceCatalog.objects.filter(is_active=1).order_by("display_order", "id").values()
@@ -155,7 +153,13 @@ def catalog_view(request):
         "whatsapp_business_phone": wa_phone,
     }
     _hot_cache_set("catalog", payload)
-    return json_response(payload)
+    return payload
+
+
+@require_GET
+@rate_limit_api("api_get", 240, 60)
+def catalog_view(request):
+    return json_response(_get_catalog_payload())
 
 
 def _build_workshops_discover_cache():
@@ -546,9 +550,11 @@ def ads_collection_view(request):
     return json_response(payload)
 
 
-@require_GET
-@rate_limit_api("api_get", 240, 60)
-def reviews_view(request):
+def _get_reviews_public_payload():
+    cached = _hot_cache_get("reviews_public")
+    if cached is not None:
+        return cached
+
     public_filter = (Q(is_review_public=1) | Q(is_review_public__isnull=True)) & Q(
         status="COMPLETED", rating_score__isnull=False
     )
@@ -586,11 +592,70 @@ def reviews_view(request):
             "rated_at": (r.rated_at or r.created_at or "")[:10],
         })
 
-    return json_response({
+    payload = {
         "reviews": reviews,
         "total_reviews": total_rev,
         "average_rating": avg_rating,
         "distribution": dist,
+    }
+    _hot_cache_set("reviews_public", payload)
+    return payload
+
+
+@require_GET
+@rate_limit_api("api_get", 240, 60)
+def reviews_view(request):
+    return json_response(_get_reviews_public_payload())
+
+
+@require_GET
+@rate_limit_api("api_get", 240, 60)
+def home_bootstrap_view(request):
+    """Single combined payload replacing 6 separate homepage API round-trips."""
+    from marketplace.views_auth import me_view
+    from core.services import orm_get_google_client_id
+
+    me_resp = me_view(request)
+    try:
+        me_data = json.loads(me_resp.content.decode("utf-8"))
+    except Exception:
+        me_data = {"authenticated": False, "role": None}
+
+    cat_data = _get_catalog_payload()
+
+    ads_data = _hot_cache_get("ads_public")
+    if ads_data is None:
+        ads_data = {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())}
+        _hot_cache_set("ads_public", ads_data)
+
+    rev_data = _get_reviews_public_payload()
+
+    base_disc = _hot_cache_get("workshops_discover_all")
+    if base_disc is None:
+        base_disc = _build_workshops_discover_cache()
+
+    now_str = now_iso()
+    disc_shops = []
+    for raw_w in base_disc["workshops"]:
+        w_snoozed = bool(raw_w.get("snooze_until") and str(raw_w["snooze_until"]) > now_str)
+        w = dict(raw_w)
+        w["is_snoozed"] = w_snoozed
+        w["is_open_now"] = bool(raw_w["is_online"] and raw_w["is_available"] and not w_snoozed and not raw_w["at_capacity"])
+        disc_shops.append(w)
+
+    return json_response({
+        "me": me_data,
+        "catalog": cat_data,
+        "ads": ads_data.get("ads", []),
+        "reviews": rev_data,
+        "auth_config": {
+            "google_client_id": orm_get_google_client_id(),
+            "whatsapp_business_phone": cat_data.get("whatsapp_business_phone", ""),
+        },
+        "discover": {
+            "workshops": disc_shops,
+            "available_areas": sorted({w["zone_label"] for w in base_disc["workshops"] if w.get("zone_label")}),
+        },
     })
 
 

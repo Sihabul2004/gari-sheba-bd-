@@ -840,8 +840,19 @@
     apply: () => applyLanguage(currentLang, false),
   };
 
+  function activateAsyncFonts() {
+    document.querySelectorAll("link[data-async-font]").forEach((l) => {
+      if (l.media !== "all") l.media = "all";
+    });
+  }
+
+  activateAsyncFonts();
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initI18n);
+    document.addEventListener("DOMContentLoaded", () => {
+      activateAsyncFonts();
+      initI18n();
+    });
   } else {
     initI18n();
   }
