@@ -297,7 +297,13 @@
     if (!box) return;
     const active = state.me?.active_booking || state.trackedBooking;
     const ref = getLocalBookingRef();
-    const isSettled = active && ["COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(active.status) && active.payment_status === "PAID";
+    const isSettled = active && (
+      ["CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"].includes(active.status) ||
+      (active.status === "COMPLETED" && active.payment_status === "PAID")
+    );
+    if (isSettled && ref && ref.booking_code === active.booking_code) {
+      try { localStorage.removeItem(LOCAL_KEY); } catch (_) {}
+    }
     if (active && !isSettled && state.view !== "track") {
       box.style.display = "block";
       box.innerHTML = `
