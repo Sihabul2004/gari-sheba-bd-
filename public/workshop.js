@@ -116,6 +116,10 @@
     } catch (_) {}
   }
 
+  function bi(en, bn) {
+    return (window.MECH_I18N && window.MECH_I18N.getLang() === "bn") ? bn : en;
+  }
+
   function esc(v) {
     return String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -362,7 +366,7 @@
                 <strong class="mono" style="font-size:18px;">${esc(r.booking_code)}</strong>
                 ${r.direct_request ? `<span class="badge badge-copper" style="margin-left:8px;">${isBn ? "গ্রাহক আপনার ওয়ার্কশপ বেছে নিয়েছেন" : "Customer Chose Your Workshop"}</span>` : ""}
               </div>
-              <span class="mono" style="font-weight:700;color:var(--mech-copper);">${bdt(r.approved_total)}</span>
+              <span class="mono" style="font-weight:600;color:var(--mech-copper);">${bdt(r.approved_total)}</span>
             </div>
             <div style="font-size:15px;font-weight:600;margin-bottom:4px;">${esc(r.vehicle_type.toUpperCase())} ${esc(r.vehicle_model || "")} — ${esc(r.issue_category)}</div>
             <div style="font-size:13.5px;color:var(--ink-secondary);margin-bottom:16px;">${esc(r.zone_label || r.zone)} · ${esc(r.address_text)}</div>
@@ -400,7 +404,7 @@
 
               <!-- Button 2: Send Final Bill (1 Number Box!) -->
               <div class="ws-simple-step-box">
-                <div style="font-weight:700;font-size:14px;margin-bottom:8px;">${isBn ? "ধাপ ২: কাজের মোট বিল পাঠান (৳)" : "Step 2: Send Final Bill Amount (৳)"}</div>
+                <div style="font-weight:600;font-size:14px;margin-bottom:8px;">${isBn ? "ধাপ ২: কাজের মোট বিল পাঠান (৳)" : "Step 2: Send Final Bill Amount (৳)"}</div>
                 <div class="ws-simple-row-bill">
                   <input type="number" min="50" class="ws-qbill-amt mono" data-code="${esc(b.booking_code)}" placeholder="৳ Total" value="${b.approved_total || ""}" />
                   <input type="text" class="ws-qbill-note" data-code="${esc(b.booking_code)}" placeholder="${isBn ? "সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Short work note (optional)"}" />
@@ -410,7 +414,7 @@
 
               <!-- Button 3: Finish & Confirm Paid in 1 Step (4-Digit OTP + Cash/bKash) -->
               <div class="ws-simple-step-box" style="background:var(--teal-soft);border-color:rgba(22,163,74,0.28);">
-                <div style="font-weight:700;font-size:14px;color:var(--teal);margin-bottom:8px;">${isBn ? "ধাপ ৩: গ্রাহকের ৪ সংখ্যার ওটিপি দিয়ে কাজ ও পেমেন্ট সম্পন্ন করুন" : "Step 3: Enter Customer's 4-Digit OTP to Finish & Confirm Paid"}</div>
+                <div style="font-weight:600;font-size:14px;color:var(--teal);margin-bottom:8px;">${isBn ? "ধাপ ৩: গ্রাহকের ৪ সংখ্যার ওটিপি দিয়ে কাজ ও পেমেন্ট সম্পন্ন করুন" : "Step 3: Enter Customer's 4-Digit OTP to Finish & Confirm Paid"}</div>
                 <div class="ws-simple-row-otp">
                   <input type="text" maxlength="4" class="ws-qfin-otp mono" data-code="${esc(b.booking_code)}" placeholder="4-Digit OTP" />
                   <select class="ws-qfin-pm" data-code="${esc(b.booking_code)}">
@@ -580,7 +584,7 @@
 
       <div class="card-muted" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <div><strong>Today's Cash &amp; Digital Collection Box</strong><div style="font-size:12px;color:var(--muted);">Settled directly by customers today</div></div>
-        <div class="mono" style="font-size:15px;font-weight:700;">
+        <div class="mono" style="font-size:15px;font-weight:600;">
           ${(() => {
             const today = new Date().toISOString().slice(0, 10);
             const todayPaid = (state.allAssignedJobs || []).filter((j) => j.payment_status === "PAID" && String(j.updated_at || "").startsWith(today));
@@ -611,7 +615,7 @@
         if (!alerts.length) return "";
         return `
           <div class="attention-banner">
-            <strong style="font-size:14px;color:#9A3412;">Attention Required · জরুরি পদক্ষেপ প্রয়োজন</strong>
+            <strong style="font-size:14px;color:#9A3412;">${bi("Attention Required", "জরুরি পদক্ষেপ প্রয়োজন")}</strong>
             <div class="attention-chips">
               ${alerts.map((a) => `<button type="button" class="attention-chip ${a.danger ? "danger" : ""} ws-att-jump" data-tab="${a.tab}" style="cursor:pointer;">${esc(a.lbl)}</button>`).join("")}
             </div>
@@ -621,7 +625,7 @@
 
       <div class="saas-kpi-grid">
         <div class="stat-card">
-          <div class="stat-label bn-text">New requests · নতুন কাজ</div>
+          <div class="stat-label bn-text">${bi("New requests", "নতুন কাজ")}</div>
           <div class="stat-value">${c.new_requests || 0}</div>
           <div class="stat-meta">Awaiting acceptance</div>
         </div>
@@ -631,12 +635,12 @@
           <div class="stat-meta">Ready for arrival</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label bn-text">Active repairs · চলমান কাজ</div>
+          <div class="stat-label bn-text">${bi("Active repairs", "চলমান কাজ")}</div>
           <div class="stat-value">${c.active_repairs || 0} / ${c.max_active_jobs || 5}</div>
           <div class="stat-meta">Capacity usage</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label bn-text">Pending quotes · পেন্ডিং বিল</div>
+          <div class="stat-label bn-text">${bi("Pending quotes", "পেন্ডিং বিল")}</div>
           <div class="stat-value">${c.pending_quotations || 0}</div>
           <div class="stat-meta">Awaiting customer consent</div>
         </div>
@@ -711,7 +715,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title bn-text">New service requests · নতুন কাজের রিকোয়েস্ট (${list.length})</h1>
+          <h1 class="portal-page-title bn-text">${bi("New service requests", "নতুন কাজের রিকোয়েস্ট")} (${list.length})</h1>
           <p class="portal-page-sub">Open requests within 25 km matching your workshop capabilities.</p>
         </div>
       </div>
@@ -753,7 +757,7 @@
 
                 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                   <input type="text" class="accept-mech-input" data-code="${esc(r.booking_code)}" placeholder="Assigned mechanic name (internal note, optional)" style="max-width:260px;" />
-                  <button type="button" class="btn btn-primary btn-lg ws-accept-btn" data-code="${esc(r.booking_code)}">Accept job · কাজ গ্রহণ করুন</button>
+                  <button type="button" class="btn btn-primary btn-lg ws-accept-btn" data-code="${esc(r.booking_code)}">${bi("Accept job", "কাজ গ্রহণ করুন")}</button>
                   ${r.service_mode !== "roadside" ? `<button type="button" class="btn btn-secondary ws-propose-btn" data-code="${esc(r.booking_code)}">Propose another time</button>` : ""}
                   <button type="button" class="btn btn-danger ws-decline-btn" data-code="${esc(r.booking_code)}">Reject with reason</button>
                   ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Map</a>` : ""}
@@ -854,7 +858,7 @@
       main.innerHTML = `
         <div class="portal-page-head">
           <div>
-            <h1 class="portal-page-title bn-text">Active jobs · চলমান কাজ (0)</h1>
+            <h1 class="portal-page-title bn-text">${bi("Active jobs", "চলমান কাজ (0)")}</h1>
             <p class="portal-page-sub">Accepted jobs in progress or awaiting payment settlement appear here.</p>
           </div>
         </div>
@@ -866,7 +870,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title bn-text">Active jobs · চলমান কাজ (${jobs.length})</h1>
+          <h1 class="portal-page-title bn-text">${bi("Active jobs", "চলমান কাজ")} (${jobs.length})</h1>
           <p class="portal-page-sub">Follow the step-by-step buttons on each job card.</p>
         </div>
       </div>
@@ -959,13 +963,13 @@
           <div class="card-muted" style="margin-bottom:16px;">
             <div style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);margin-bottom:10px;" class="bn-text">1. কাজের অগ্রগতি আপডেট করুন (Progress Controls)</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="ARRIVED">1. Confirm Arrival · পৌঁছেছি</button>
-              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="INSPECTION_IN_PROGRESS">2. Start Inspection · পরীক্ষা শুরু</button>
+              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="ARRIVED">${bi("1. Confirm Arrival", "পৌঁছেছি")}</button>
+              <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="INSPECTION_IN_PROGRESS">${bi("2. Start Inspection", "পরীক্ষা শুরু")}</button>
               ${b.quote_status === "ESTIMATE" && b.booking_type !== "diagnosis" ? `
                 <button type="button" class="btn btn-steel ws-confirm-est-btn" data-code="${esc(code)}">Bill is Fine — Start Work (${bdt(b.approved_total)})</button>
               ` : ""}
               <button type="button" class="btn btn-secondary ws-prog-btn" data-code="${esc(code)}" data-st="WAITING_FOR_PARTS" ${isLockedForQuote ? "disabled" : ""}>Waiting for Parts</button>
-              <button type="button" class="btn btn-charcoal ws-prog-btn" data-code="${esc(code)}" data-st="REPAIR_IN_PROGRESS" ${isLockedForQuote ? "disabled" : ""}>Start / Resume Repair · মেরামত চলছে</button>
+              <button type="button" class="btn btn-charcoal ws-prog-btn" data-code="${esc(code)}" data-st="REPAIR_IN_PROGRESS" ${isLockedForQuote ? "disabled" : ""}>${bi("Start / Resume Repair", "মেরামত চলছে")}</button>
               ${b.service_mode !== "in_workshop" && !b.transferred_to_workshop ? `
                 <button type="button" class="btn btn-outline ws-transfer-bay-btn" data-code="${esc(code)}">Transfer to Workshop Bay</button>
               ` : ""}
@@ -978,11 +982,11 @@
             <div style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);margin-bottom:10px;" class="bn-text">2. কাজের ছবি আপলোড করুন (Before &amp; After Photos)</div>
             <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
               <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                <span>${b.before_photo_path ? "✓ Re-upload Before Photo" : "Upload Before Photo · কাজের আগের ছবি"}</span>
+                <span>${b.before_photo_path ? `${window.MECH_UI.icon("check", 13)} Re-upload Before Photo` : bi("Upload Before Photo", "কাজের আগের ছবি")}</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" class="ws-photo-input" data-code="${esc(code)}" data-ptype="BEFORE_SERVICE" style="display:none;" />
               </label>
               <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                <span>${b.after_photo_path ? "✓ Re-upload After Photo" : "Upload After Photo · কাজের পরের ছবি"}</span>
+                <span>${b.after_photo_path ? `${window.MECH_UI.icon("check", 13)} Re-upload After Photo` : bi("Upload After Photo", "কাজের পরের ছবি")}</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" class="ws-photo-input" data-code="${esc(code)}" data-ptype="AFTER_SERVICE" style="display:none;" />
               </label>
               <span style="font-size:12px;color:var(--muted);">Uploaded photos: ${(b.work_photos || []).length}</span>
@@ -992,21 +996,21 @@
           <!-- Action Drawer Toggles: Diagnosis | Line-Item Quote | Second Visit | Complete w/ OTP -->
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
             <button type="button" class="btn ${openPanel === "diag" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="diag">
-              Submit Diagnosis · রোগ নির্ণয় রিপোর্ট
+              ${bi("Submit Diagnosis", "রোগ নির্ণয় রিপোর্ট")}
             </button>
             <button type="button" class="btn ${openPanel === "quote" ? "btn-primary" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="quote">
-              ${pq ? "Revise Quotation · বিল সংশোধন" : "Send Quotation · নতুন বিল/কোটেশন"}
+              ${pq ? bi("Revise Quotation", "বিল সংশোধন") : bi("Send Quotation", "নতুন বিল/কোটেশন")}
             </button>
             <button type="button" class="btn ${openPanel === "second_visit" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="second_visit">
-              Request 2nd Visit · দ্বিতীয় ভিজিট
+              ${bi("Request 2nd Visit", "দ্বিতীয় ভিজিট")}
             </button>
             ${b.service_mode === "in_workshop" ? `
               <button type="button" class="btn ${openPanel === "handover" ? "btn-charcoal" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="handover">
-                Vehicle Handover · গাড়ি গ্রহণ/ফেরত
+                ${bi("Vehicle Handover", "গাড়ি গ্রহণ/ফেরত")}
               </button>
             ` : ""}
             <button type="button" class="btn ${openPanel === "complete" ? "btn-success" : "btn-outline"} ws-panel-toggle" data-code="${esc(code)}" data-panel="complete" ${isLockedForQuote ? "disabled" : ""}>
-              Verify OTP &amp; Complete · কাজ সম্পন্ন (OTP)
+              Verify OTP &amp; ${bi("Complete", "কাজ সম্পন্ন (OTP)")}
             </button>
           </div>
         ` : `
@@ -1055,7 +1059,7 @@
         <!-- PANEL A: Structured Diagnosis Report -->
         ${openPanel === "diag" && !isRepairDone ? `
           <form class="card ws-diag-form" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
-            <h4 class="card-title" style="margin-bottom:12px;">Structured Diagnosis Report · গাড়ি পরীক্ষার রিপোর্ট</h4>
+            <h4 class="card-title" style="margin-bottom:12px;">${bi("Structured Diagnosis Report", "গাড়ি পরীক্ষার রিপোর্ট")}</h4>
             <div class="form-grid-2">
               <div class="field">
                 <label>Diagnosis outcome</label>
@@ -1105,13 +1109,13 @@
           <div class="card ws-quote-builder" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
             <div class="card-header">
               <div>
-                <h4 class="card-title bn-text">Itemized Quotation · বিস্তারিত বিল তৈরি করুন</h4>
+                <h4 class="card-title bn-text">${bi("Itemized Quotation", "বিস্তারিত বিল তৈরি করুন")}</h4>
                 <p class="card-sub">Visit fee (${bdt(b.visit_fee)}) and Diagnosis fee (${bdt(b.diagnosis_fee)}) are preserved automatically. Totals are calculated on the server.</p>
               </div>
               <span class="badge badge-steel">Approved so far: ${bdt(b.approved_total)}</span>
             </div>
 
-            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Spare Parts · পার্টসের তালিকা (Part Name | Qty | Unit Price BDT)</div>
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">${bi("Spare Parts", "পার্টসের তালিকা (Part Name | Qty | Unit Price BDT)")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
               <button type="button" class="btn btn-secondary btn-xs ws-quote-preset" data-code="${esc(code)}" data-pname="Engine Oil + Filter Pack (Standard)" data-pprice="1200" data-lprice="300">+ Oil &amp; Filter Preset</button>
               <button type="button" class="btn btn-secondary btn-xs ws-quote-preset" data-code="${esc(code)}" data-pname="Front Brake Pad Set (OEM)" data-pprice="850" data-lprice="250">+ Brake Pad Preset</button>
@@ -1129,7 +1133,7 @@
             </div>
             <button type="button" class="btn btn-secondary btn-sm ws-add-part-row" data-code="${esc(code)}" style="margin-bottom:16px;">+ Add spare part row</button>
 
-            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">Repair Labour · মজুরির বিবরণ (Description | Charge BDT)</div>
+            <div style="font-weight:600;font-size:13px;margin-bottom:8px;">${bi("Repair Labour", "মজুরির বিবরণ (Description | Charge BDT)")}</div>
             <div class="quote-labor-rows" data-code="${esc(code)}">
               ${draft.labors.map((l, idx) => `
                 <div style="display:grid;grid-template-columns:1fr 150px 40px;gap:8px;margin-bottom:8px;">
@@ -1164,7 +1168,7 @@
         <!-- PANEL C: Second Visit & Additional Transportation -->
         ${openPanel === "second_visit" && !isRepairDone ? `
           <form class="card ws-sv-form" data-code="${esc(code)}" style="margin-top:12px;background:#fcfbf9;">
-            <h4 class="card-title bn-text" style="margin-bottom:8px;">Request Second Visit · দ্বিতীয় ভিজিট ও যাতায়াত অনুমোদন</h4>
+            <h4 class="card-title bn-text" style="margin-bottom:8px;">${bi("Request Second Visit", "দ্বিতীয় ভিজিট ও যাতায়াত অনুমোদন")}</h4>
             <p class="card-sub" style="margin-bottom:14px;">Note: Duplicate diagnosis fees are never charged. If the workshop forgot standard tools or accepted outside capability, additional transport is automatically forced to ৳0.</p>
             <div class="form-grid-2">
               <div class="field">
@@ -1213,15 +1217,15 @@
         <!-- PANEL D: Complete Repair with Customer 4-Digit OTP -->
         ${openPanel === "complete" && !isRepairDone ? `
           <form class="card ws-complete-form" data-code="${esc(code)}" style="margin-top:12px;background:var(--teal-soft);border-color:rgba(22,101,52,0.3);" novalidate>
-            <h4 class="card-title bn-text" style="margin-bottom:8px;">Complete Repair with Customer OTP · কাজ সম্পন্ন করুন</h4>
+            <h4 class="card-title bn-text" style="margin-bottom:8px;">${bi("Complete Repair with Customer OTP", "কাজ সম্পন্ন করুন")}</h4>
             <p class="card-sub" style="margin-bottom:14px;">Both an After-Service photo and completion notes are mandatory. Once OTP is verified, status immediately changes to Repair Completed + Payment Pending.</p>
             <div class="alert alert-red ws-complete-err" style="display:none;"></div>
             ${!b.after_photo_path ? `
               <div class="field">
-                <label>Upload After-Service Photo (mandatory · কাজের পরের ছবি)</label>
+                <label>${bi("Upload After-Service Photo (mandatory", "কাজের পরের ছবি)")}</label>
                 <input type="file" name="after_file" accept="image/png,image/jpeg,image/webp" required />
               </div>
-            ` : `<div class="badge badge-green" style="margin-bottom:12px;">✓ After-service photo already uploaded</div>`}
+            ` : `<div class="badge badge-green" style="margin-bottom:12px;">${window.MECH_UI.icon("check", 13)} After-service photo already uploaded</div>`}
             <div class="form-grid-2">
               <div class="field">
                 <label>Customer's 4-digit completion OTP (কাস্টমারের ৪-সংখ্যার OTP)</label>
@@ -1628,7 +1632,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title bn-text">Quotations · সকল কোটেশন তালিকা (${allQ.length})</h1>
+          <h1 class="portal-page-title bn-text">${bi("Quotations", "সকল কোটেশন তালিকা")} (${allQ.length})</h1>
           <p class="portal-page-sub">Every version (V1, V2, V3...) preserved with customer approval status.</p>
         </div>
       </div>
@@ -1668,7 +1672,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title bn-text">Work history · সম্পন্ন কাজের তালিকা (${list.length})</h1>
+          <h1 class="portal-page-title bn-text">${bi("Work history", "সম্পন্ন কাজের তালিকা")} (${list.length})</h1>
           <p class="portal-page-sub">Completed and closed bookings with approved bill, photos, and customer ratings.</p>
         </div>
       </div>
@@ -1707,7 +1711,7 @@
     main.innerHTML = `
       <div class="portal-page-head">
         <div>
-          <h1 class="portal-page-title bn-text">Earnings &amp; settlements · আয় ও হিসাব</h1>
+          <h1 class="portal-page-title bn-text">Earnings &amp; ${bi("settlements", "আয় ও হিসাব")}</h1>
           <p class="portal-page-sub">Payout account: <strong>${esc(state.shop.payout_account || "bKash / Bank")}</strong> · Settlement cycle: <strong>${esc(cfg.settlement_cycle || "weekly")}</strong></p>
         </div>
       </div>
@@ -1763,7 +1767,7 @@
           <div class="card" style="margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div><strong class="mono">${esc(rv.booking_code)}</strong> · ${esc(rv.customer_name)} <span class="badge">${esc(rv.service_mode)}</span></div>
-              <strong class="mono" style="color:var(--mech-copper);">★ ${rv.rating_score}/5</strong>
+              <strong class="mono" style="color:var(--mech-copper);" style="display:inline-flex;align-items:center;gap:4px;">${window.MECH_UI.icon("star", 12)} ${rv.rating_score}/5</strong>
             </div>
             <p style="margin:8px 0;font-size:13.5px;" data-i18n-skip="1">${esc(rv.rating_comment || "No written comment.")}</p>
             ${rv.workshop_reply ? `<div class="alert alert-green" style="font-size:12.5px;margin-bottom:8px;" data-i18n-skip="1"><strong>Your reply:</strong> ${esc(rv.workshop_reply)}</div>` : ""}
@@ -2298,6 +2302,14 @@
       document.getElementById("wsBackdrop")?.classList.toggle("open");
     });
     document.getElementById("wsBackdrop")?.addEventListener("click", closeSidebar);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeSidebar();
+    });
+    window.addEventListener("mech:langchange", () => {
+      renderHeader();
+      renderSidebar();
+      renderMain();
+    });
 
     document.getElementById("wsOnlineToggleBtn")?.addEventListener("click", async () => {
       if (!state.shop) return;

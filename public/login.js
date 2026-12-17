@@ -99,6 +99,23 @@
     }
   });
 
+  const regPassInput = document.getElementById("regPassword");
+  const regPwdMeter = document.getElementById("regPwdMeter");
+  if (regPassInput && regPwdMeter) {
+    regPassInput.addEventListener("input", () => {
+      const v = regPassInput.value || "";
+      let score = 0;
+      if (v.length >= 8) score++;
+      if (/[a-z]/.test(v) && /[A-Z]/.test(v)) score++;
+      if (/\d/.test(v)) score++;
+      if (/[^A-Za-z0-9]/.test(v) || v.length >= 12) score++;
+      const cls = score <= 1 ? "weak" : (score <= 2 ? "fair" : "strong");
+      regPwdMeter.querySelectorAll(".pwd-meter-seg").forEach((seg, i) => {
+        seg.className = "pwd-meter-seg" + (v.length > 0 && i < Math.max(1, score) ? ` ${cls}` : "");
+      });
+    });
+  }
+
   function clearErr() {
     errBox.style.display = "none";
     errBox.textContent = "";
@@ -200,7 +217,8 @@
         },
       });
 
-      const slotWidth = Math.min(398, Math.max(260, (slot?.parentElement?.clientWidth || 360) - 48));
+      const availW = Math.min(window.innerWidth - 64, (slot?.parentElement?.clientWidth || 360) - 32);
+      const slotWidth = Math.min(382, Math.max(220, availW));
       window.google.accounts.id.renderButton(slot, {
         theme: "outline",
         size: "large",
@@ -281,7 +299,7 @@
           showRegFieldError("regEmail", "regEmailErr", data.error || "Could not send registration OTP.");
         } else if (regOtpInfo) {
           regOtpInfo.innerHTML = data.dev_otp
-            ? `<strong style="color:#15803d;">Local Dev OTP:</strong> <span class="mono" style="font-weight:700;">${data.dev_otp}</span> (auto-ready for local testing)`
+            ? `<strong style="color:#15803d;">Local Dev OTP:</strong> <span class="mono" style="font-weight:600;">${data.dev_otp}</span> (auto-ready for local testing)`
             : `<span style="color:#15803d;">${data.message || "6-digit OTP sent to your email. Check inbox/spam."}</span>`;
         }
       } catch {

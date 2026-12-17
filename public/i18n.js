@@ -612,7 +612,48 @@
     "Service Area / City": "সেবার এলাকা / শহর",
     "Default Service Area": "প্রধান সেবার এলাকা",
     "Service Area *": "সেবার এলাকা *",
-    "Service area": "সেবার এলাকা"
+    "Service area": "সেবার এলাকা",
+    "Verified workshops": "যাচাইকৃত ওয়ার্কশপসমূহ",
+    "All garages": "সকল গ্যারেজ",
+    "Open now": "এখন খোলা",
+    "Listed": "তালিকাভুক্ত",
+    "Details": "বিস্তারিত",
+    "Book": "বুক করুন",
+    "Partner garages appear here as workshops complete verification": "ওয়ার্কশপ যাচাই সম্পন্ন হলে পার্টনার গ্যারেজগুলো এখানে প্রদর্শিত হবে",
+    "Own a car or motorcycle garage? List your workshop at zero cost to receive direct customer bookings.": "আপনার কি গাড়ি বা মোটরসাইকেলের গ্যারেজ আছে? সরাসরি গ্রাহকদের বুকিং পেতে বিনামূল্যে তালিকাভুক্ত করুন।",
+    "List your workshop": "ওয়ার্কশপ যুক্ত করুন",
+    "No verified workshops match this filter": "এই ফিল্টারে কোনো যাচাইকৃত ওয়ার্কশপ পাওয়া যায়নি",
+    "Show all garages": "সকল গ্যারেজ দেখুন",
+    "How MECH protects every repair": "মেক যেভাবে প্রতিটি মেরামতে সুরক্ষা দেয়",
+    "Pick your workshop": "ওয়ার্কশপ বেছে নিন",
+    "Inspection & photos": "পরীক্ষা ও ছবি",
+    "Written quote consent": "লিখিত কোটেশন সম্মতি",
+    "4-digit OTP closure": "৪-সংখ্যার ওটিপি সমাপ্তি",
+    "You choose the garage — never a blind mechanic dispatch": "অজানা মেকানিক পাঠানো নয় — আপনি নিজেই গ্যারেজ বেছে নেবেন",
+    "Compare verified car and motorcycle workshops by service mode, distance, genuine completed-job ratings, and inspection fees before sending a request.": "অনুরোধ পাঠানোর আগে সেবার ধরন, দূরত্ব, সম্পন্ন কাজের প্রকৃত রেটিং ও পরীক্ষার ফি দেখে যাচাইকৃত গ্যারেজ তুলনা করুন।",
+    "Structured diagnosis & handover evidence before repair": "মেরামতের আগে কাঠামোগত রোগ নির্ণয় ও হস্তান্তরের প্রমাণ",
+    "For unknown symptoms or bay drop-offs, the workshop logs odometer, fuel level, before-work photos, and root-cause findings into your booking timeline.": "অজানা সমস্যা বা ওয়ার্কশপে গাড়ি রাখার সময় ওডোমিটার, জ্বালানির মাত্রা, কাজের আগের ছবি ও মূল কারণ আপনার টাইমলাইনে যুক্ত হয়।",
+    "No extra parts or labour start without your approval": "আপনার অনুমোদন ছাড়া কোনো অতিরিক্ত যন্ত্রাংশ বা শ্রম যোগ হবে না",
+    "Every revised estimate creates an immutable version showing previous vs proposed line items. Approve or decline right from your phone.": "সংশোধিত প্রতিটি কোটেশনে পূর্ববর্তী ও প্রস্তাবিত খরচের স্পষ্ট তুলনা থাকে। আপনার ফোন থেকেই অনুমোদন বা বাতিল করুন।",
+    "The job closes only when you hand over your 4-digit OTP": "আপনি ৪-সংখ্যার ওটিপি দিলেই কেবল কাজ সম্পন্ন হিসেবে বন্ধ হবে",
+    "Your secret completion code stays on your tracking screen. The workshop cannot mark the repair finished until you inspect the vehicle and share the code.": "আপনার গোপন কোড ট্র্যাকিং স্ক্রিনে সংরক্ষিত থাকে। গাড়ি বুঝে নিয়ে কোড না দেওয়া পর্যন্ত ওয়ার্কশপ কাজ সমাপ্ত করতে পারবে না।",
+    "Sample completion keycaps": "নমুনা সমাপ্তি ওটিপি",
+    "Handover code": "হস্তান্তর কোড",
+    "Preliminary inspection selected": "প্রাথমিক পরীক্ষা নির্বাচিত",
+    "Next: Location": "পরবর্তী: অবস্থান",
+    "Customer 4-digit completion OTP": "গ্রাহকের ৪-সংখ্যার সমাপ্তি ওটিপি",
+    "Share this code with the workshop only after inspecting your completed vehicle": "গাড়ির কাজ ভালোভাবে বুঝে নেওয়ার পরই কেবল এই কোডটি ওয়ার্কশপকে দিন",
+    "Sign in to manage bookings, saved vehicles, workshop quotes, and verified repairs.": "বুকিং, সংরক্ষিত গাড়ি, কোটেশন ও যাচাইকৃত মেরামত পরিচালনা করতে সাইন ইন করুন।",
+    "New": "নতুন",
+    "Bay": "বে",
+    "Direct selection": "সরাসরি নির্বাচন",
+    "SOS · In-Home · Workshop Bay": "এসওএস · বাসায় ভিজিট · ওয়ার্কশপ বে",
+    "Switch to another garage in 1 tap if a shop is busy": "কোনো গ্যারেজ ব্যস্ত থাকলে এক ক্লিকেই অন্য গ্যারেজে যান",
+    "Recorded in work history": "কাজের ইতিহাসে সংরক্ষিত",
+    "Before & after photo archive": "কাজের আগে ও পরের ছবির আর্কাইভ",
+    "Protected media visible only to you and your chosen shop": "সুরক্ষিত ছবি শুধুমাত্র আপনি ও আপনার নির্বাচিত ওয়ার্কশপ দেখতে পাবেন",
+    "Previously approved": "পূর্বে অনুমোদিত",
+    "Same total": "একই মোট বিল"
   };
 
   const origTextMap = new WeakMap();
@@ -649,6 +690,30 @@
     const mpMatch = trimmed.match(/^My portal \((.+)\)$/i);
     if (mpMatch) {
       return raw.replace(trimmed, `আমার পোর্টাল (${mpMatch[1]})`);
+    }
+    const regMatch = trimmed.match(/^(\d+)\s+registered$/i);
+    if (regMatch) {
+      return raw.replace(trimmed, `${toBnDigits(regMatch[1])}টি নিবন্ধিত`);
+    }
+    const bayMatch = trimmed.match(/^Bay check\s+৳([\d,]+)$/i);
+    if (bayMatch) {
+      return raw.replace(trimmed, `বে পরীক্ষা ৳${toBnDigits(bayMatch[1])}`);
+    }
+    const propMatch = trimmed.match(/^Proposed V(\d+)$/i);
+    if (propMatch) {
+      return raw.replace(trimmed, `প্রস্তাবিত সংস্করণ ${toBnDigits(propMatch[1])}`);
+    }
+    const chgMatch = trimmed.match(/^\+৳([\d,]+)\s+change$/i);
+    if (chgMatch) {
+      return raw.replace(trimmed, `+৳${toBnDigits(chgMatch[1])} পরিবর্তন`);
+    }
+    const issMatch = trimmed.match(/^(\d+)\s+issue\(s\)\s+selected$/i);
+    if (issMatch) {
+      return raw.replace(trimmed, `${toBnDigits(issMatch[1])}টি সমস্যা নির্বাচিত`);
+    }
+    const estMatch = trimmed.match(/^Approx\.\s+estimate:\s+৳([\d,]+)$/i);
+    if (estMatch) {
+      return raw.replace(trimmed, `আনুমানিক খরচ: ৳${toBnDigits(estMatch[1])}`);
     }
     return raw;
   }

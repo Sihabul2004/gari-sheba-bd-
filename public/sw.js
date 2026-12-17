@@ -1,4 +1,4 @@
-const CACHE_NAME = "mech-shell-v5";
+const CACHE_NAME = "mech-shell-v6";
 const SHELL_ASSETS = [
   "/",
   "/app.js",

@@ -29,6 +29,9 @@
     sharedSummary: null,
     favoriteShopIds: loadFavoriteShopIds(),
     availableAreas: [],
+    homeWorkshops: [],
+    homeGarageFilter: "all",
+    homeStageIdx: 0,
     heroTicketMode: "home",
     heroFinderVehicle: "car",
     heroFinderZone: "all",
@@ -382,6 +385,163 @@
     `;
   }
 
+  function renderHomeLiveGarages() {
+    const all = state.homeWorkshops || [];
+    const f = state.homeGarageFilter || "all";
+    const filtered = all.filter((sh) => {
+      if (f === "sos") return !!sh.supports_sos;
+      if (f === "home") return !!sh.supports_home;
+      if (f === "bay") return !!sh.supports_in_workshop;
+      if (f === "car") return !!sh.supports_car;
+      if (f === "bike") return !!sh.supports_bike;
+      return true;
+    }).slice(0, 6);
+
+    const pills = [
+      { id: "all", label: "All garages" },
+      { id: "sos", label: "SOS rescue", sos: true },
+      { id: "home", label: "In-home visit" },
+      { id: "bay", label: "Workshop bay" },
+      { id: "car", label: "Car" },
+      { id: "bike", label: "Motorcycle" },
+    ];
+
+    return `
+      <section class="v3-live-garages" id="v3HomeGaragesSection">
+        <div class="v3-section-head">
+          <h3 style="margin:0;font-size:17px;font-weight:500;">Verified workshops</h3>
+          <span class="v3-tag mono">${all.length} registered</span>
+        </div>
+        <div class="v3-filter-pills" role="tablist" aria-label="Filter verified workshops">
+          ${pills.map((p) => `
+            <button type="button" class="v3-filter-pill ${f === p.id ? (p.sos ? "active-sos" : "active") : ""}" data-home-gfilter="${p.id}">
+              <span>${p.label}</span>
+            </button>
+          `).join("")}
+        </div>
+        ${filtered.length === 0 ? `
+          <div class="v3-track-panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:14px;font-weight:500;">${all.length === 0 ? "Partner garages appear here as workshops complete verification" : "No verified workshops match this filter"}</strong>
+              <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">${all.length === 0 ? "Own a car or motorcycle garage? List your workshop at zero cost to receive direct customer bookings." : "Switch filter above or browse all open garages in the booking flow."}</p>
+            </div>
+            ${all.length === 0
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-open-partner-apply="1">List your workshop</button>`
+              : `<button type="button" class="btn btn-secondary btn-sm" data-home-gfilter="all">Show all garages</button>`}
+          </div>
+        ` : `
+          <div class="v3-garage-grid">
+            ${filtered.map((sh) => {
+              const coverStyle = sh.cover_path ? `background-image:url('${esc(sh.cover_path)}');` : "";
+              const logoUrl = sh.logo_path || "/logo.jpg";
+              const isFav = state.favoriteShopIds.includes(Number(sh.id));
+              return `
+                <article class="v3-garage-card">
+                  <div>
+                    <div class="v3-garage-banner" style="${coverStyle}">
+                      <img src="${esc(logoUrl)}" alt="${esc(sh.shop_name)}" class="v3-garage-avatar" />
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="v3-tag ${sh.is_open_now ? "v3-tag-green" : ""}" style="background:#ffffff;color:#232b32;">
+                          ${sh.is_open_now ? "Open now" : "Listed"}
+                        </span>
+                        <button type="button" class="v3-garage-fav-btn ${isFav ? "saved" : ""}" data-fav-shop="${sh.id}" aria-label="Save workshop">
+                          ${icon("heart", 14)}
+                        </button>
+                      </div>
+                    </div>
+                    <div class="v3-garage-body">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                        <h4 style="margin:0;font-size:15.5px;font-weight:500;color:#232b32;" data-i18n-skip="1">${esc(sh.shop_name)}</h4>
+                        <span class="v3-tag mono" style="display:inline-flex;align-items:center;gap:4px;">
+                          ${sh.review_count > 0 ? `${icon("star", 12)} <span data-i18n-skip="1">${sh.avg_rating} (${sh.review_count})</span>` : `<span>New</span>`}
+                        </span>
+                      </div>
+                      <div style="font-size:12.5px;color:#536B82;display:flex;align-items:center;gap:5px;">
+                        ${icon("map-pin", 13)} <span>${esc(sh.zone_label || sh.zone)}</span>
+                      </div>
+                      <div class="v3-garage-modes">
+                        ${sh.supports_sos ? `<span class="v3-garage-mode-dot sos">SOS</span>` : ""}
+                        ${sh.supports_home ? `<span class="v3-garage-mode-dot">In-Home</span>` : ""}
+                        ${sh.supports_in_workshop ? `<span class="v3-garage-mode-dot">Bay</span>` : ""}
+                        ${sh.supports_car ? `<span class="v3-garage-mode-dot">Car</span>` : ""}
+                        ${sh.supports_bike ? `<span class="v3-garage-mode-dot">Motorcycle</span>` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="v3-garage-foot">
+                    <span class="mono" style="font-size:12.5px;color:#4b5660;">Bay check ${bdt(sh.est_inspection_price)}</span>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn btn-secondary btn-xs" data-view-shop="${sh.id}">Details</button>
+                      <button type="button" class="btn btn-primary btn-xs" data-home-book-shop="${sh.id}">Book</button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join("")}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function renderHomeProtectionExplorer() {
+    const idx = Number(state.homeStageIdx || 0);
+    const stages = [
+      {
+        num: "01",
+        name: "Pick your workshop",
+        heading: "You choose the garage — never a blind mechanic dispatch",
+        desc: "Compare verified car and motorcycle workshops by service mode, distance, genuine completed-job ratings, and inspection fees before sending a request.",
+        aside: `<div class="v3-spec-card" style="margin:0;"><div style="font-size:12px;color:#536B82;margin-bottom:4px;">Direct selection</div><div style="font-size:14px;font-weight:500;color:#232B32;">SOS · In-Home · Workshop Bay</div><div style="font-size:12.5px;color:#4B5660;margin-top:4px;">Switch to another garage in 1 tap if a shop is busy</div></div>`,
+      },
+      {
+        num: "02",
+        name: "Inspection & photos",
+        heading: "Structured diagnosis & handover evidence before repair",
+        desc: "For unknown symptoms or bay drop-offs, the workshop logs odometer, fuel level, before-work photos, and root-cause findings into your booking timeline.",
+        aside: `<div class="v3-spec-card" style="margin:0;"><div style="font-size:12px;color:#536B82;margin-bottom:4px;">Recorded in work history</div><div style="font-size:14px;font-weight:500;color:#232B32;">Before &amp; after photo archive</div><div style="font-size:12.5px;color:#4B5660;margin-top:4px;">Protected media visible only to you and your chosen shop</div></div>`,
+      },
+      {
+        num: "03",
+        name: "Written quote consent",
+        heading: "No extra parts or labour start without your approval",
+        desc: "Every revised estimate creates an immutable version showing previous vs proposed line items. Approve or decline right from your phone.",
+        aside: window.MECH_UI?.quoteDiffHtml ? window.MECH_UI.quoteDiffHtml(400, 1250, 2, bdt) : "",
+      },
+      {
+        num: "04",
+        name: "4-digit OTP closure",
+        heading: "The job closes only when you hand over your 4-digit OTP",
+        desc: "Your secret completion code stays on your tracking screen. The workshop cannot mark the repair finished until you inspect the vehicle and share the code.",
+        aside: window.MECH_UI?.otpKeycapsHtml ? window.MECH_UI.otpKeycapsHtml("4829", "Sample completion keycaps") : "",
+      },
+    ];
+    const cur = stages[idx] || stages[0];
+    return `
+      <section class="v3-stage-explorer" id="v3StageExplorer">
+        <div class="v3-section-head" style="margin-bottom:12px;">
+          <h3 style="margin:0;font-size:17px;font-weight:500;">How MECH protects every repair</h3>
+          <span class="v3-tag v3-tag-green">${icon("shield-check", 13)} Approval-first billing</span>
+        </div>
+        <div class="v3-stage-tabs" role="tablist" aria-label="Repair protection stages">
+          ${stages.map((st, i) => `
+            <button type="button" class="v3-stage-tab ${i === idx ? "active" : ""}" data-stage-tab="${i}">
+              <span class="v3-stage-num">${st.num}</span>
+              <span class="v3-stage-name">${st.name}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="v3-stage-panel">
+          <div>
+            <h4 style="margin:0 0 6px;font-size:16px;font-weight:500;color:#232B32;">${cur.heading}</h4>
+            <p style="margin:0;font-size:13.5px;line-height:1.55;color:#4B5660;">${cur.desc}</p>
+          </div>
+          <div>${cur.aside}</div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderHeroTicket(mode) {
     const modeMeta = {
       roadside: { tag: "SOS rescue", cls: "sos", ctaLabel: "Find SOS garages" },
@@ -516,6 +676,8 @@
         </button>
       </section>
 
+      ${renderHomeLiveGarages()}
+
       <section class="v3-grid-2">
         <div class="v3-track-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
@@ -569,30 +731,7 @@
         </section>
       ` : ""}
 
-      <section>
-        <div class="v3-section-head">
-          <h3 style="margin:0;font-size:17px;">How MECH protects customers</h3>
-          <span class="v3-tag v3-tag-green">${icon("shield", 12)} Approval-first billing</span>
-        </div>
-        <div class="v3-trust-grid">
-          <div class="v3-trust-card">
-            <strong style="font-size:14px;font-weight:500;">1. Pick your workshop</strong>
-            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Compare verified workshops inside 20 km instead of blind mechanic assignment.</p>
-          </div>
-          <div class="v3-trust-card">
-            <strong style="font-size:14px;font-weight:500;">2. Zero surprise billing</strong>
-            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Every revised quote and second-visit request requires your explicit approval.</p>
-          </div>
-          <div class="v3-trust-card">
-            <strong style="font-size:14px;font-weight:500;">3. Before &amp; after evidence</strong>
-            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Handover checklist and before/after repair photos stay permanently in your work history.</p>
-          </div>
-          <div class="v3-trust-card">
-            <strong style="font-size:14px;font-weight:500;">4. 4-digit OTP closure</strong>
-            <p style="margin:4px 0 0;font-size:13px;color:#4B5660;">Workshop closes your job only after entering your secret 4-digit completion OTP.</p>
-          </div>
-        </div>
-      </section>
+      ${renderHomeProtectionExplorer()}
 
       ${revList.length > 0 ? `
         <section>
@@ -698,7 +837,7 @@
               <div class="v3-shop-cover" style="${coverStyle}">
                 <img src="${esc(logoUrl)}" alt="${esc(sh.shop_name)}" class="v3-shop-logo" />
                 <button type="button" class="btn btn-xs btn-secondary" data-fav-shop="${sh.id}" style="position:absolute;top:10px;left:10px;" aria-label="Save workshop">
-                  ${isFav ? "Saved ★" : "Save"}
+                  ${icon("heart", 13)} <span>${isFav ? "Saved" : "Save"}</span>
                 </button>
                 <span class="v3-tag v3-tag-green" style="position:absolute;top:10px;right:10px;">
                   ${sh.verification_status === "VERIFIED" ? "Verified Partner" : "Listed Garage"}
@@ -707,7 +846,7 @@
               <div class="v3-shop-body">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
                   <h3 style="margin:0;font-size:16px;" data-i18n-skip="1">${esc(sh.shop_name)}</h3>
-                  <span class="v3-tag" data-i18n-skip="1">${sh.review_count > 0 ? `${sh.avg_rating} ★ (${sh.review_count})` : "New workshop"}</span>
+                  <span class="v3-tag mono" data-i18n-skip="1" style="display:inline-flex;align-items:center;gap:4px;">${sh.review_count > 0 ? `${icon("star", 12)} ${sh.avg_rating} (${sh.review_count})` : "New workshop"}</span>
                 </div>
                 <div style="font-size:12.5px;color:#536B82;" data-i18n-skip="1">
                   ${icon("map-pin", 13)} ${distLbl} · ${esc(sh.zone_label)} · ETA ~${sh.avg_eta_mins} mins
@@ -763,7 +902,7 @@
                       ? `<img src="${esc(v.photo_path)}" alt="${esc(v.brand_model)}" class="v3-veh-thumb" />`
                       : `<div class="v3-veh-thumb">${icon(v.vehicle_type === "car" ? "car" : "bike", 24)}</div>`}
                     <div style="min-width:0;flex:1;">
-                      <div style="font-weight:700;font-size:14px;" data-i18n-skip="1">${esc(v.brand_model)}</div>
+                      <div style="font-weight:600;font-size:14px;" data-i18n-skip="1">${esc(v.brand_model)}</div>
                       <div style="font-size:12px;color:#536B82;" data-i18n-skip="1">${v.vehicle_type.toUpperCase()} ${v.plate_number ? "· " + esc(v.plate_number) : ""} ${v.year ? "· " + esc(v.year) : ""}</div>
                       ${v.engine_cc || v.fuel_type ? `<div style="font-size:11.5px;color:#B84218;" data-i18n-skip="1">${esc(v.engine_cc || "")} ${esc(v.fuel_type || "")} ${esc(v.transmission || "")}</div>` : ""}
                     </div>
@@ -838,9 +977,22 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary" id="v3WizCancelBtn">Cancel</button>
-          <button type="button" class="btn btn-primary" id="v3Step1NextBtn">Next: GPS &amp; Location ${icon("chevron-right", 15)}</button>
+        <div class="v3-wiz-summary-bar">
+          <div>
+            <div style="font-size:11.5px;color:#9CA3AF;">${w.unknown_diagnosis ? "Preliminary inspection selected" : `${w.selected_issues.length} issue(s) selected`}</div>
+            <div class="mono" style="font-size:14px;font-weight:500;">
+              ${(() => {
+                const vf = Number(((state.catalog?.visit_fees || {})[w.service_mode] || {})[w.vehicle_type] || 0);
+                const diag = w.unknown_diagnosis ? Number((state.catalog?.diagnosis_config?.[w.vehicle_type]?.[w.service_mode]?.diagnosis_fee) || 0) : 0;
+                const lab = (state.catalog?.services || []).filter((s) => w.selected_issues.includes(s.id)).reduce((acc, s) => acc + Number(s.price || 0), 0);
+                return `Approx. estimate: ${bdt(vf + diag + lab)}`;
+              })()}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="btn btn-secondary btn-sm" id="v3WizCancelBtn">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="v3Step1NextBtn">Next: Location ${icon("chevron-right", 15)}</button>
+          </div>
         </div>
       `;
     } else if (w.step === 2) {
@@ -1018,7 +1170,7 @@
           <button type="button" class="btn btn-secondary btn-xs" id="v3SwitchModeHomeBtn">Change Service Type</button>
         </div>
         <div class="v3-stepper">
-          ${steps.map((s) => `<div class="v3-step-pill ${w.step === s.num ? "active" : (w.step > s.num ? "done" : "")}">${s.title}</div>`).join("")}
+          ${steps.map((s) => `<button type="button" class="v3-step-pill ${w.step === s.num ? "active" : (w.step > s.num ? "done" : "")}" data-wiz-jump="${s.num}" ${s.num > w.step ? "disabled" : ""}>${s.title}</button>`).join("")}
         </div>
         ${stepBody}
       </div>
@@ -1125,10 +1277,10 @@
         ${b.completion_code && !isCompleted && b.status !== "CANCELLED" ? `
           <div class="v3-otp-box" style="margin-bottom:14px;">
             <div>
-              <strong style="font-size:13.5px;">Customer 4-Digit Completion OTP</strong>
-              <div style="font-size:12px;color:#CBD5E1;">Share this OTP with the mechanic ONLY after repair inspection is satisfactory.</div>
+              <strong style="font-size:13.5px;font-weight:500;">Customer 4-digit completion OTP</strong>
+              <div style="font-size:12px;color:#CBD5E1;">Share this code with the workshop only after inspecting your completed vehicle</div>
             </div>
-            <div class="v3-otp-code" data-i18n-skip="1">${esc(b.completion_code)}</div>
+            ${window.MECH_UI?.otpKeycapsHtml ? window.MECH_UI.otpKeycapsHtml(b.completion_code, "Handover code") : `<div class="v3-otp-code" data-i18n-skip="1">${esc(b.completion_code)}</div>`}
           </div>
         ` : ""}
 
@@ -1570,7 +1722,7 @@
           </div>
           <p style="margin:0 0 10px;font-size:13.5px;">${esc(sh.bio || "")}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-            <span class="v3-tag v3-tag-green">${sh.review_count > 0 ? `${sh.avg_rating} ★ (${sh.review_count} reviews)` : "New workshop"}</span>
+            <span class="v3-tag v3-tag-green mono" style="display:inline-flex;align-items:center;gap:4px;">${sh.review_count > 0 ? `${icon("star", 12)} ${sh.avg_rating} (${sh.review_count} reviews)` : "New workshop"}</span>
             ${sh.bkash_number ? `<span class="v3-tag">bKash: ${esc(sh.bkash_number)}</span>` : ""}
             ${sh.nagad_number ? `<span class="v3-tag">Nagad: ${esc(sh.nagad_number)}</span>` : ""}
           </div>
@@ -1578,7 +1730,7 @@
           <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
             ${revs.length === 0 ? `<div style="color:#536B82;font-size:13px;">No reviews yet — verified reviews appear once completed bookings are rated.</div>` : revs.map((rv) => `
               <div class="v3-spec-card" style="margin:0;">
-                <div style="display:flex;justify-content:space-between;"><strong>${esc(rv.customer_name)}</strong><span>${rv.rating_score} ★</span></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;"><strong>${esc(rv.customer_name)}</strong><span class="mono" style="display:inline-flex;align-items:center;gap:4px;">${icon("star", 12)} ${rv.rating_score}</span></div>
                 <div style="font-size:13px;margin-top:4px;">${esc(rv.rating_comment)}</div>
                 ${rv.workshop_reply ? `<div style="font-size:12px;color:#B84218;margin-top:4px;">Reply: ${esc(rv.workshop_reply)}</div>` : ""}
               </div>
@@ -1616,7 +1768,7 @@
           <div class="v3-spec-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;" data-i18n-skip="1">
             <div>
               <strong>${esc(sh.shop_name)}</strong>
-              <div style="font-size:12px;color:#536B82;">${esc(sh.zone_label)} · ETA ~${sh.avg_eta_mins} mins · ${sh.review_count > 0 ? `${sh.avg_rating} ★` : "New workshop"}</div>
+              <div style="font-size:12px;color:#536B82;">${esc(sh.zone_label)} · ETA ~${sh.avg_eta_mins} mins · ${sh.review_count > 0 ? `${sh.avg_rating}/5` : "New workshop"}</div>
             </div>
             <button type="button" class="btn btn-primary btn-xs" data-confirm-switch="${sh.id}">Assign Here</button>
           </div>
@@ -1877,6 +2029,53 @@
         discoverWorkshops();
       };
     }
+
+    document.querySelectorAll("[data-home-gfilter]").forEach((btn) => {
+      btn.onclick = () => {
+        state.homeGarageFilter = btn.getAttribute("data-home-gfilter") || "all";
+        render();
+      };
+    });
+    document.querySelectorAll("[data-open-partner-apply]").forEach((btn) => {
+      btn.onclick = () => openPartnerApplyModal();
+    });
+    document.querySelectorAll("[data-home-book-shop]").forEach((btn) => {
+      btn.onclick = () => {
+        const sid = Number(btn.getAttribute("data-home-book-shop"));
+        const sh = (state.homeWorkshops || []).find((x) => Number(x.id) === sid);
+        if (!sh) return;
+        const w = state.wizard;
+        w.selected_shop = sh;
+        w.service_mode = sh.supports_home ? "home" : (sh.supports_in_workshop ? "in_workshop" : "roadside");
+        w.vehicle_type = sh.supports_car ? "car" : "bike";
+        w.zone = sh.zone || "all";
+        w.step = 4;
+        setActiveNav("wizard");
+        render();
+      };
+    });
+    document.querySelectorAll("[data-stage-tab]").forEach((btn) => {
+      btn.onclick = () => {
+        state.homeStageIdx = Number(btn.getAttribute("data-stage-tab") || 0);
+        const box = $("v3StageExplorer");
+        if (box) {
+          box.outerHTML = renderHomeProtectionExplorer();
+          bindDynamicEvents();
+          applyLang();
+        } else {
+          render();
+        }
+      };
+    });
+    document.querySelectorAll("[data-wiz-jump]").forEach((btn) => {
+      btn.onclick = () => {
+        const target = Number(btn.getAttribute("data-wiz-jump"));
+        if (target >= 1 && target < state.wizard.step) {
+          state.wizard.step = target;
+          render();
+        }
+      };
+    });
 
     // Home Mode Cards
     document.querySelectorAll("[data-start-mode]").forEach((btn) => {
@@ -2703,6 +2902,7 @@
     state.reviewsData = revRes || null;
     state.authConfig = cfgRes || null;
     state.availableAreas = discRes?.available_areas || [];
+    state.homeWorkshops = discRes?.workshops || [];
     const bizPhone = String(state.authConfig?.whatsapp_business_phone || "01700000000").trim();
     const fPhoneTxt = $("v3FooterPhoneText");
     const fPhoneLink = $("v3FooterPhoneLink");

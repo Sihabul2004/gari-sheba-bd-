@@ -374,7 +374,7 @@
         </form>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${(state.blockedPhones || []).map((bp) => `
-            <span class="badge badge-red">${esc(bp.phone)} · ${esc(bp.reason)} <button type="button" class="adm-unblock-phone" data-phone="${esc(bp.phone)}" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:700;margin-left:4px;">×</button></span>
+            <span class="badge badge-red">${esc(bp.phone)} · ${esc(bp.reason)} <button type="button" class="adm-unblock-phone" data-phone="${esc(bp.phone)}" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:600;margin-left:4px;">×</button></span>
           `).join("") || `<span style="font-size:12px;color:var(--muted);">No blocked phone numbers.</span>`}
         </div>
       </div>
@@ -863,7 +863,7 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
                 <button type="submit" class="btn btn-secondary btn-sm">Save workshop permissions &amp; capabilities</button>
                 <button type="button" class="btn ${sh.allow_custom_pricing ? "btn-primary" : "btn-outline"} btn-sm adm-toggle-cp-btn" data-id="${sh.id}" data-cur="${sh.allow_custom_pricing ? "1" : "0"}">
-                  ${sh.allow_custom_pricing ? "✓ Custom Problem Pricing: ALLOWED (Click to Lock)" : "Allow Custom Problem Pricing"}
+                  ${sh.allow_custom_pricing ? `${window.MECH_UI.icon("check", 13)} Custom Problem Pricing: Allowed (Click to Lock)` : "Allow Custom Problem Pricing"}
                 </button>
                 ${sh.license_photo_path ? `<a href="${esc(sh.license_photo_path)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">View License / NID</a>` : ""}
               </div>
@@ -1508,7 +1508,7 @@
                 <td class="num-col mono">${l.commission_rate_pct}% <div style="font-size:11px;color:var(--muted);">${esc((l.commission_base || "labor_and_parts").replace(/_/g, " "))}</div></td>
                 <td class="num-col mono">${bdt(l.commission_owed)}</td>
                 <td class="num-col mono">${bdt(l.commission_paid)}</td>
-                <td class="num-col mono" style="font-weight:700;color:${l.balance_due > 0 ? "var(--danger)" : "var(--ink)"};">${bdt(l.balance_due)}</td>
+                <td class="num-col mono" style="font-weight:600;color:${l.balance_due > 0 ? "var(--danger)" : "var(--ink)"};">${bdt(l.balance_due)}</td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-primary btn-sm adm-rec-comm-btn" data-sid="${l.shop_id}" data-due="${l.balance_due}">Record Payment</button>
                   <button type="button" class="btn btn-outline btn-sm adm-set-rate-btn" data-sid="${l.shop_id}" data-rate="${l.commission_rate_override ?? ""}">Override %</button>
@@ -2257,6 +2257,19 @@
       document.getElementById("admBackdrop")?.classList.toggle("open");
     });
     document.getElementById("admBackdrop")?.addEventListener("click", closeSidebar);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeSidebar();
+    });
+    document.querySelectorAll("[data-admtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.getAttribute("data-admtab") || "overview";
+        state.activeTab = tab;
+        document.querySelectorAll("[data-admtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-admtab") === tab));
+        closeSidebar();
+        renderSidebar();
+        renderMain();
+      });
+    });
 
     document.getElementById("admRefreshBtn")?.addEventListener("click", async () => {
       await loadAllAdminData();
