@@ -4,9 +4,14 @@ import sys
 import threading
 
 from django.core.wsgi import get_wsgi_application
+from django.urls import get_resolver
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "mech_project.settings")
 application = get_wsgi_application()
+
+# Eagerly import all URLs and view modules on the main thread before worker threads serve traffic
+# (prevents Python _ModuleLock concurrent import deadlocks under multi-threaded Gunicorn gthread).
+_ = get_resolver().url_patterns
 
 
 def _warm_runtime_caches_async():
