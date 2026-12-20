@@ -1,6 +1,9 @@
 """Native Django Views for MECH HTML Portals, Static Assets, Uploads & SEO."""
 import hashlib
+import html
+import json
 import os
+import threading
 from http import HTTPStatus
 from django.http import HttpResponse, HttpResponsePermanentRedirect
 from django.middleware.csrf import get_token
@@ -14,6 +17,25 @@ from core.services import (
     STATIC_MIME_TYPES,
     is_booking_customer_owner,
 )
+
+
+_ASSET_MEM_CACHE = {}
+_ASSET_MEM_LOCK = threading.Lock()
+
+
+def _read_public_asset_cached(real_target):
+    st = os.stat(real_target)
+    mtime = st.st_mtime_ns
+    with _ASSET_MEM_LOCK:
+        cached = _ASSET_MEM_CACHE.get(real_target)
+        if cached and cached[0] == mtime:
+            return cached[1], cached[2]
+    with open(real_target, "rb") as f:
+        raw = f.read()
+    etag = f'"{hashlib.md5(raw).hexdigest()[:16]}"'
+    with _ASSET_MEM_LOCK:
+        _ASSET_MEM_CACHE[real_target] = (mtime, raw, etag)
+    return raw, etag
 
 
 def _can_view_upload(filename, sess, tracking_secret):
@@ -176,10 +198,24 @@ def serve_public_asset(request, **_kwargs):
 
     ext = os.path.splitext(real_target)[1].lower()
     ctype = STATIC_MIME_TYPES.get(ext, "application/octet-stream")
-    with open(real_target, "rb") as f:
-        raw = f.read()
+    raw, etag = _read_public_asset_cached(real_target)
 
-    etag = f'"{hashlib.md5(raw).hexdigest()[:16]}"'
+    if target_name == "index.html":
+        get_token(request)
+        try:
+            from marketplace.views_public import build_home_bootstrap_dict
+
+            boot_dict = build_home_bootstrap_dict(request)
+            boot_attr = html.escape(json.dumps(boot_dict, separators=(",", ":"), ensure_ascii=False), quote=True)
+            meta_bytes = f'<meta name="mech-boot" content="{boot_attr}" />\n</head>'.encode("utf-8")
+            raw = raw.replace(b"</head>", meta_bytes, 1)
+        except Exception:
+            pass
+        resp = HttpResponse(raw, content_type=ctype)
+        resp["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp["Pragma"] = "no-cache"
+        return resp
+
     if (request.META.get("HTTP_IF_NONE_MATCH") or "").strip() == etag:
         resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
         resp["ETag"] = etag

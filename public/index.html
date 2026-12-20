@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" data-async-font="1" />
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body class="v3-body">
   <div class="ops-strip">
@@ -76,61 +76,57 @@
     <div class="container">
       <div class="v3-footer-grid">
         <div class="v3-footer-brand">
-          <a href="/" class="v3-footer-logo-wrap">
-            <img src="/logo.jpg" alt="MECH" class="v3-footer-logo" />
-          </a>
-          <div class="v3-footer-bname">MECH Bangladesh</div>
-          <p class="v3-footer-bdesc">Verified Dhaka car &amp; motorcycle workshops for SOS rescue, In-Home doorstep mechanics, and In-Workshop service.</p>
-          <div class="v3-footer-socials">
-            <button type="button" class="v3-social-circle" data-footer-view="home" aria-label="MECH Home">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            </button>
-            <button type="button" class="v3-social-circle" id="v3FooterWaIconBtn" aria-label="Chat on WhatsApp">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            </button>
+          <div class="v3-footer-brand-row">
+            <a href="/" class="v3-footer-logo-wrap">
+              <img src="/logo.jpg" alt="MECH" class="v3-footer-logo" />
+            </a>
+            <div>
+              <div class="v3-footer-bname">MECH Bangladesh</div>
+              <div class="v3-footer-hours">8:00 AM – 11:00 PM · Daily</div>
+            </div>
+          </div>
+          <p class="v3-footer-bdesc">Verified car &amp; motorcycle workshops for SOS rescue, home visits, and bay service.</p>
+        </div>
+
+        <div class="v3-footer-col v3-footer-center">
+          <div class="v3-footer-heading">Quick access</div>
+          <div class="v3-footer-links-inline">
+            <button type="button" class="v3-footer-link" data-footer-view="wizard">Book Service</button>
+            <button type="button" class="v3-footer-link" data-footer-view="track">Track Job</button>
+            <button type="button" class="v3-footer-link" data-footer-view="vehicles">My Vehicles</button>
           </div>
         </div>
 
-        <div class="v3-footer-col">
-          <div class="v3-footer-heading">Services</div>
-          <button type="button" class="v3-footer-link" data-footer-mode="roadside">SOS Roadside Rescue</button>
-          <button type="button" class="v3-footer-link" data-footer-mode="home">In-Home Mechanic Visit</button>
-          <button type="button" class="v3-footer-link" data-footer-mode="in_workshop">In-Workshop Bay Booking</button>
-          <button type="button" class="v3-footer-link" data-footer-view="vehicles">My Vehicles Garage</button>
-          <button type="button" class="v3-footer-link" data-footer-view="membership">MECH Care Plans</button>
-        </div>
-
-        <div class="v3-footer-col">
-          <div class="v3-footer-heading">Support</div>
-          <button type="button" class="v3-footer-link" data-footer-view="track">Track Live Order</button>
-          <button type="button" class="v3-footer-link" data-footer-view="history">Work History &amp; Invoices</button>
-          <a href="/workshop" class="v3-footer-link">Partner Workshop Portal</a>
-          <button type="button" class="v3-footer-link" id="v3FooterPartnerBtn">Apply as Partner Garage</button>
-        </div>
-
-        <div class="v3-footer-col">
-          <div class="v3-footer-heading">Contact</div>
-          <a href="tel:01700000000" class="v3-footer-contact-row" id="v3FooterPhoneLink" data-i18n-skip="1">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-            <span id="v3FooterPhoneText">01700-000000</span>
-          </a>
-          <button type="button" class="v3-footer-contact-row" id="v3FooterWaBtn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>Book / Chat on WhatsApp</span>
-          </button>
-
-          <div class="v3-footer-heading" style="margin-top:16px;">Payment options</div>
-          <p class="v3-footer-pay">Cash on completion · bKash · Nagad · Bank transfer</p>
+        <div class="v3-footer-col v3-footer-right">
+          <div class="v3-footer-heading">Support &amp; partners</div>
+          <div class="v3-footer-right-actions">
+            <a href="tel:01700000000" class="v3-footer-contact-row" id="v3FooterPhoneLink" data-i18n-skip="1">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span id="v3FooterPhoneText">01700-000000</span>
+            </a>
+            <button type="button" class="v3-footer-contact-row" id="v3FooterWaBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>WhatsApp</span>
+            </button>
+          </div>
+          <div class="v3-footer-partner-row">
+            <a href="/workshop" class="v3-footer-link">Workshop Portal</a>
+            <span aria-hidden="true" style="color:#475569;">·</span>
+            <button type="button" class="v3-footer-link" id="v3FooterPartnerBtn">List Your Workshop</button>
+          </div>
         </div>
       </div>
 
       <div class="v3-footer-bottom">
         <div class="v3-footer-legal">
           <span>&copy; 2026 MECH Bangladesh</span>
+          <span aria-hidden="true" style="color:#475569;">·</span>
+          <span>Cash · bKash · Nagad</span>
+        </div>
+        <div class="v3-footer-legal">
           <button type="button" class="v3-footer-legal-link" id="v3FooterTermsBtn">Inspection &amp; Billing Terms</button>
           <button type="button" class="v3-footer-legal-link" id="v3FooterWarrantyBtn">Warranty Policy</button>
         </div>
-        <div class="v3-footer-areas">Verified local workshops &nbsp;|&nbsp; 8:00 AM – 11:00 PM</div>
       </div>
     </div>
   </footer>
@@ -180,8 +176,8 @@
 
   <div id="v3Toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/i18n.js?v=7"></script>
-  <script src="/ui-components.js?v=7"></script>
-  <script src="/app.js?v=7"></script>
+  <script src="/i18n.js?v=8"></script>
+  <script src="/ui-components.js?v=8"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>

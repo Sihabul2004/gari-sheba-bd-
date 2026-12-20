@@ -888,6 +888,10 @@ class Phase3PublicApiTests(SimpleTestCase):
             self.assertIn(key, boot)
         self.assertTrue(isinstance(boot["discover"].get("workshops"), list))
 
+        # Index HTML embeds CSP-safe <meta name="mech-boot"> for zero-round-trip first paint
+        home_html = c.get("/").content.decode("utf-8")
+        self.assertIn('<meta name="mech-boot" content="', home_html)
+
     def test_3_partners_apply_requires_csrf_validates_policy_and_creates_orm_records(self):
         from core.models import AuditLog, BlockedPhone, Notification, PartnerShop, User
 

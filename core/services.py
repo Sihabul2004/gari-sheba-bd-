@@ -142,10 +142,12 @@ class RateLimiter:
 
 RATE_LIMITER = RateLimiter()
 
-# Thread-safe hot-data cache (30s TTL) for public read endpoints (/api/catalog, /api/ads, /api/reviews)
+# Thread-safe Stale-While-Revalidate hot-data cache for public read endpoints
 _HOT_CACHE = {}
 _HOT_CACHE_LOCK = threading.Lock()
-_HOT_CACHE_TTL = 60.0
+_HOT_REFRESH_INFLIGHT = set()
+_HOT_CACHE_TTL = 180.0
+_HOT_CACHE_STALE_TTL = 86400.0
 
 
 def _hot_cache_get(key):
@@ -155,10 +157,56 @@ def _hot_cache_get(key):
         if not entry:
             return None
         val, ts = entry
-        if (now - ts) > _HOT_CACHE_TTL:
+        age = now - ts
+        if age <= _HOT_CACHE_TTL:
+            return val
+        if "test" in sys.argv or age > _HOT_CACHE_STALE_TTL:
             _HOT_CACHE.pop(key, None)
             return None
+        # Stale-While-Revalidate: return stale value in 0ms while caller/bg refreshes
         return val
+
+
+def _hot_cache_is_stale(key):
+    if "test" in sys.argv:
+        return True
+    now = time.monotonic()
+    with _HOT_CACHE_LOCK:
+        entry = _HOT_CACHE.get(key)
+        if not entry:
+            return True
+        _, ts = entry
+        return (now - ts) > _HOT_CACHE_TTL
+
+
+def _hot_cache_get_swr(key, builder_fn):
+    """Return cached value immediately (even if stale up to 24h) and refresh stale entries in background."""
+    val = _hot_cache_get(key)
+    if val is not None:
+        if _hot_cache_is_stale(key):
+            should_spawn = False
+            with _HOT_CACHE_LOCK:
+                if key not in _HOT_REFRESH_INFLIGHT:
+                    _HOT_REFRESH_INFLIGHT.add(key)
+                    should_spawn = True
+            if should_spawn:
+                def _bg_refresh():
+                    from django.db import close_old_connections
+                    try:
+                        close_old_connections()
+                        fresh = builder_fn()
+                        _hot_cache_set(key, fresh)
+                    except Exception:
+                        pass
+                    finally:
+                        with _HOT_CACHE_LOCK:
+                            _HOT_REFRESH_INFLIGHT.discard(key)
+
+                threading.Thread(target=_bg_refresh, daemon=True).start()
+        return val
+    fresh = builder_fn()
+    _hot_cache_set(key, fresh)
+    return fresh
 
 
 def _hot_cache_set(key, val):
@@ -851,22 +899,20 @@ def derive_unique_username(conn, raw_hint):
 def _load_all_platform_settings_cached():
     from core.models import PlatformSetting
 
-    use_cache = "test" not in sys.argv
-    if use_cache:
-        cached = _hot_cache_get("platform_settings_all")
-        if cached is not None:
-            return cached
-    parsed = {}
-    for k, raw in PlatformSetting.objects.values_list("key", "value_json"):
-        if not raw:
-            continue
-        try:
-            parsed[k] = json.loads(raw)
-        except Exception:
-            pass
-    if use_cache:
-        _hot_cache_set("platform_settings_all", parsed)
-    return parsed
+    def _fetch():
+        parsed = {}
+        for k, raw in PlatformSetting.objects.values_list("key", "value_json"):
+            if not raw:
+                continue
+            try:
+                parsed[k] = json.loads(raw)
+            except Exception:
+                pass
+        return parsed
+
+    if "test" in sys.argv:
+        return _fetch()
+    return _hot_cache_get_swr("platform_settings_all", _fetch)
 
 
 _DB_READ_POOL = None

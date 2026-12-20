@@ -26,7 +26,9 @@ from core.models import Ad, Booking, PartnerShop, ServiceCatalog, User
 from core.services import (
     IS_EPHEMERAL_ENV,
     VALID_ZONES,
+    _hot_cache_clear,
     _hot_cache_get,
+    _hot_cache_get_swr,
     _hot_cache_set,
     format_area_label,
     haversine_km,
@@ -38,6 +40,7 @@ from core.services import (
     orm_get_whatsapp_business_phone,
     orm_is_phone_blocked,
     orm_log_audit,
+    orm_parallel_reads,
     sanitize_shop,
     save_photo_data_url,
     validate_person_name,
@@ -128,11 +131,7 @@ def vehicle_specs_view(request):
     return json_response({"specs": specs})
 
 
-def _get_catalog_payload():
-    cached = _hot_cache_get("catalog")
-    if cached is not None:
-        return cached
-
+def _build_catalog_payload():
     services = list(
         ServiceCatalog.objects.filter(is_active=1).order_by("display_order", "id").values()
     )
@@ -142,7 +141,7 @@ def _get_catalog_payload():
         "membership_plans": DEFAULT_MEMBERSHIP_PLANS,
     })
     wa_phone = orm_get_whatsapp_business_phone()
-    payload = {
+    return {
         "services": services,
         "visit_fees": cfg["visit_fees"],
         "diagnosis_config": cfg["diagnosis_config"],
@@ -152,8 +151,10 @@ def _get_catalog_payload():
         "membership_plans": cfg["membership_plans"],
         "whatsapp_business_phone": wa_phone,
     }
-    _hot_cache_set("catalog", payload)
-    return payload
+
+
+def _get_catalog_payload():
+    return _hot_cache_get_swr("catalog", _build_catalog_payload)
 
 
 @require_GET
@@ -163,11 +164,45 @@ def catalog_view(request):
 
 
 def _build_workshops_discover_cache():
-    shops = list(
-        PartnerShop.objects.filter(is_suspended=0, commission_paused=0)
-        .order_by("-is_online", "id")
-        .values()
-    )
+    disc_fetched = orm_parallel_reads({
+        "shops": lambda: list(
+            PartnerShop.objects.filter(is_suspended=0, commission_paused=0)
+            .order_by("-is_online", "id")
+            .values()
+        ),
+        "stats": lambda: list(
+            Booking.objects.filter(assigned_shop_id__isnull=False, status="COMPLETED")
+            .values("assigned_shop_id")
+            .annotate(
+                completed_jobs=Count("id"),
+                review_count=Count("rating_score"),
+                avg_rating=Avg("rating_score"),
+            )
+        ),
+        "active": lambda: list(
+            Booking.objects.filter(assigned_shop_id__isnull=False)
+            .exclude(status__in=TERMINAL_JOB_STATUSES)
+            .values("assigned_shop_id")
+            .annotate(cnt=Count("id"))
+        ),
+        "reviews": lambda: list(
+            Booking.objects.filter(assigned_shop_id__isnull=False, rating_score__isnull=False, is_review_public=1)
+            .order_by("-id")
+            .values(
+                "booking_code",
+                "assigned_shop_id",
+                "customer_name",
+                "rating_score",
+                "rating_comment",
+                "workshop_reply",
+                "workshop_replied_at",
+                "issue_category",
+                "service_mode",
+                "rated_at",
+            )
+        ),
+    })
+    shops = disc_fetched["shops"]
     cfg = orm_get_all_settings({
         "visit_fees": DEFAULT_VISIT_FEES,
         "diagnosis_config": DEFAULT_DIAGNOSIS_CONFIG,
@@ -176,48 +211,17 @@ def _build_workshops_discover_cache():
     diag_cfg = cfg["diagnosis_config"]
 
     stats_map = {}
-    for st in (
-        Booking.objects.filter(assigned_shop_id__isnull=False, status="COMPLETED")
-        .values("assigned_shop_id")
-        .annotate(
-            completed_jobs=Count("id"),
-            review_count=Count("rating_score"),
-            avg_rating=Avg("rating_score"),
-        )
-    ):
+    for st in disc_fetched["stats"]:
         stats_map[st["assigned_shop_id"]] = {
             "completed_jobs": int(st["completed_jobs"] or 0),
             "review_count": int(st["review_count"] or 0),
             "avg_rating": round(float(st["avg_rating"]), 1) if st["avg_rating"] is not None else 0.0,
         }
 
-    active_map = {
-        ar["assigned_shop_id"]: int(ar["cnt"] or 0)
-        for ar in (
-            Booking.objects.filter(assigned_shop_id__isnull=False)
-            .exclude(status__in=TERMINAL_JOB_STATUSES)
-            .values("assigned_shop_id")
-            .annotate(cnt=Count("id"))
-        )
-    }
+    active_map = {ar["assigned_shop_id"]: int(ar["cnt"] or 0) for ar in disc_fetched["active"]}
 
     reviews_map = {}
-    for rv in (
-        Booking.objects.filter(assigned_shop_id__isnull=False, rating_score__isnull=False, is_review_public=1)
-        .order_by("-id")
-        .values(
-            "booking_code",
-            "assigned_shop_id",
-            "customer_name",
-            "rating_score",
-            "rating_comment",
-            "workshop_reply",
-            "workshop_replied_at",
-            "issue_category",
-            "service_mode",
-            "rated_at",
-        )
-    ):
+    for rv in disc_fetched["reviews"]:
         lst = reviews_map.setdefault(rv["assigned_shop_id"], [])
         if len(lst) < 15:
             lst.append(_serialize_public_review(rv))
@@ -330,9 +334,7 @@ def workshops_discover_view(request):
         if coords:
             q_lat, q_lng = coords
 
-    base_data = _hot_cache_get("workshops_discover_all")
-    if base_data is None:
-        base_data = _build_workshops_discover_cache()
+    base_data = _hot_cache_get_swr("workshops_discover_all", _build_workshops_discover_cache)
 
     matched_caps = {cap_id for kw, cap_id in DISCOVER_KEYWORD_CAPABILITY_ALIASES.items() if q_text and kw in q_text}
     now_str = now_iso()
@@ -539,31 +541,31 @@ def ads_collection_view(request):
     sess = get_session(request)
     include_all = (request.GET.get("all") == "1") and bool(sess and sess["role"] == "admin")
     if not include_all:
-        cached = _hot_cache_get("ads_public")
-        if cached is not None:
-            return json_response(cached)
+        return json_response(
+            _hot_cache_get_swr(
+                "ads_public",
+                lambda: {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())},
+            )
+        )
 
-    qs = Ad.objects.all().order_by("-id") if include_all else Ad.objects.filter(is_active=1).order_by("id")
-    payload = {"ads": list(qs.values())}
-    if not include_all:
-        _hot_cache_set("ads_public", payload)
-    return json_response(payload)
+    qs = Ad.objects.all().order_by("-id")
+    return json_response({"ads": list(qs.values())})
 
 
-def _get_reviews_public_payload():
-    cached = _hot_cache_get("reviews_public")
-    if cached is not None:
-        return cached
-
+def _build_reviews_public_payload():
     public_filter = (Q(is_review_public=1) | Q(is_review_public__isnull=True)) & Q(
         status="COMPLETED", rating_score__isnull=False
     )
-    rows = (
-        Booking.objects.select_related("assigned_shop")
-        .filter(public_filter)
-        .order_by("-rated_at", "-id")[:30]
-    )
-    all_scores = list(Booking.objects.filter(public_filter).values_list("rating_score", flat=True))
+    rev_fetched = orm_parallel_reads({
+        "rows": lambda: list(
+            Booking.objects.select_related("assigned_shop")
+            .filter(public_filter)
+            .order_by("-rated_at", "-id")[:30]
+        ),
+        "scores": lambda: list(Booking.objects.filter(public_filter).values_list("rating_score", flat=True)),
+    })
+    rows = rev_fetched["rows"]
+    all_scores = rev_fetched["scores"]
     dist = {"5": 0, "4": 0, "3": 0, "2": 0, "1": 0}
     total_rev = len(all_scores)
     score_sum = 0
@@ -592,14 +594,16 @@ def _get_reviews_public_payload():
             "rated_at": (r.rated_at or r.created_at or "")[:10],
         })
 
-    payload = {
+    return {
         "reviews": reviews,
         "total_reviews": total_rev,
         "average_rating": avg_rating,
         "distribution": dist,
     }
-    _hot_cache_set("reviews_public", payload)
-    return payload
+
+
+def _get_reviews_public_payload():
+    return _hot_cache_get_swr("reviews_public", _build_reviews_public_payload)
 
 
 @require_GET
@@ -608,10 +612,8 @@ def reviews_view(request):
     return json_response(_get_reviews_public_payload())
 
 
-@require_GET
-@rate_limit_api("api_get", 240, 60)
-def home_bootstrap_view(request):
-    """Single combined payload replacing 6 separate homepage API round-trips."""
+def build_home_bootstrap_dict(request):
+    """Assemble full homepage bootstrap payload from SWR caches + current session."""
     from marketplace.views_auth import me_view
     from core.services import orm_get_google_client_id
 
@@ -622,17 +624,12 @@ def home_bootstrap_view(request):
         me_data = {"authenticated": False, "role": None}
 
     cat_data = _get_catalog_payload()
-
-    ads_data = _hot_cache_get("ads_public")
-    if ads_data is None:
-        ads_data = {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())}
-        _hot_cache_set("ads_public", ads_data)
-
+    ads_data = _hot_cache_get_swr(
+        "ads_public",
+        lambda: {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())},
+    )
     rev_data = _get_reviews_public_payload()
-
-    base_disc = _hot_cache_get("workshops_discover_all")
-    if base_disc is None:
-        base_disc = _build_workshops_discover_cache()
+    base_disc = _hot_cache_get_swr("workshops_discover_all", _build_workshops_discover_cache)
 
     now_str = now_iso()
     disc_shops = []
@@ -643,7 +640,7 @@ def home_bootstrap_view(request):
         w["is_open_now"] = bool(raw_w["is_online"] and raw_w["is_available"] and not w_snoozed and not raw_w["at_capacity"])
         disc_shops.append(w)
 
-    return json_response({
+    return {
         "me": me_data,
         "catalog": cat_data,
         "ads": ads_data.get("ads", []),
@@ -656,7 +653,14 @@ def home_bootstrap_view(request):
             "workshops": disc_shops,
             "available_areas": sorted({w["zone_label"] for w in base_disc["workshops"] if w.get("zone_label")}),
         },
-    })
+    }
+
+
+@require_GET
+@rate_limit_api("api_get", 240, 60)
+def home_bootstrap_view(request):
+    """Single combined payload replacing 6 separate homepage API round-trips."""
+    return json_response(build_home_bootstrap_dict(request))
 
 
 @require_POST
@@ -751,6 +755,7 @@ def partners_apply_view(request):
             ),
         )
         orm_log_audit(None, "public", owner_name, "PARTNER_APPLICATION", "partner_shop", shop.id, f"{shop_name} ({username})")
+        _hot_cache_clear()
 
     return json_response(
         {"ok": True, "shop_id": shop.id, "username": username, "verification_status": "PENDING_REVIEW"},

@@ -255,11 +255,47 @@
     }
   });
 
+  function scrollToTopInstant() {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+  }
+
   function setActiveNav(view) {
     state.view = view;
     document.querySelectorAll("[data-v3-view]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-v3-view") === view);
     });
+  }
+
+  function navigateToView(view, opts = {}) {
+    if (view === "wizard" && opts.resetWizard) {
+      state.wizard.step = 1;
+      state.wizard.selected_shop = null;
+    }
+    setActiveNav(view);
+    render();
+    scrollToTopInstant();
+
+    if (!state.me?.authenticated && !opts.silent) {
+      if (view === "vehicles") {
+        showToast(tLabel("Please sign in first to access My Vehicles."));
+      } else if (view === "history") {
+        showToast(tLabel("Please sign in first to view your Work History."));
+      } else if (view === "profile") {
+        showToast(tLabel("Please sign in to access your MECH Account."));
+      }
+    }
+    if (view === "track" && !state.trackedBooking) {
+      const inp = $("v3TrackCodeInput");
+      if (inp) {
+        try { inp.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
   }
 
   function renderHeaderAuth() {
@@ -275,8 +311,7 @@
       btn.setAttribute("data-i18n-skip", "1");
       btn.onclick = (e) => {
         e.preventDefault();
-        setActiveNav("profile");
-        render();
+        navigateToView("profile", { silent: true });
       };
       if (notifBtn) notifBtn.style.display = "inline-flex";
       const badge = $("v3NotifBadge");
@@ -891,6 +926,15 @@
     let stepBody = "";
     if (w.step === 1) {
       stepBody = `
+        ${!state.me?.authenticated ? `
+          <div class="v3-spec-card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#FFF7F4;border-color:#F5C7B3;">
+            <div style="min-width:220px;flex:1;">
+              <strong style="font-size:14px;color:#232B32;">Have an account? Sign in to use saved vehicles &amp; save history</strong>
+              <div style="font-size:12.5px;color:#536B82;margin-top:2px;">Or continue booking directly below — no account needed for SOS rescue or quick guest booking.</div>
+            </div>
+            <a href="/login?next=%2F%3Fview%3Dwizard" class="btn btn-primary btn-xs">Sign in / Gmail</a>
+          </div>
+        ` : ""}
         ${vehicles.length > 0 ? `
           <div style="margin-bottom:16px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
@@ -1207,6 +1251,10 @@
 
     const searchBox = `
       <div class="v3-track-panel v3-no-print">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <strong style="font-size:16px;">Find &amp; Track Live Job</strong>
+          ${!state.me?.authenticated ? `<a href="/login?next=%2F%3Fview%3Dtrack" class="btn btn-secondary btn-xs">Sign in to load my bookings</a>` : ""}
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input id="v3TrackCodeInput" type="text" placeholder="Enter Booking Code (e.g. MECH-1001)" value="${esc(state.trackSearchInput || b?.booking_code || "")}" style="flex:1;min-width:190px;" />
           <button type="button" class="btn btn-primary btn-sm" id="v3TrackSearchBtn">Refresh / Track</button>
@@ -1219,8 +1267,12 @@
         ${searchBox}
         <div class="v3-track-panel" style="text-align:center;padding:30px;">
           <h3>No active booking loaded</h3>
-          <p style="color:#536B82;">Enter your booking code above, or return Home to book a mechanic.</p>
-          <button type="button" class="btn btn-primary btn-sm" id="v3EmptyGoHomeBtn">Go to Home</button>
+          <p style="color:#536B82;">Enter your booking code above${!state.me?.authenticated ? ", sign in to view your account bookings," : ""} or book a mechanic now.</p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+            ${!state.me?.authenticated ? `<a href="/login?next=%2F%3Fview%3Dtrack" class="btn btn-primary btn-sm">Sign in / Gmail</a>` : ""}
+            <button type="button" class="btn ${!state.me?.authenticated ? "btn-secondary" : "btn-primary"} btn-sm" data-start-mode="home">Book a Service</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="v3EmptyGoHomeBtn">Go to Home</button>
+          </div>
         </div>
       `;
     }
@@ -1470,15 +1522,33 @@
     `;
   }
 
+  function renderSignInRequiredCard(titleText, descText, viewSlug) {
+    const nextHref = `/login?next=${encodeURIComponent("/?view=" + viewSlug)}`;
+    const regHref = `/login?mode=register&next=${encodeURIComponent("/?view=" + viewSlug)}`;
+    return `
+      <div class="v3-track-panel" style="max-width:640px;margin:8px auto 24px;text-align:center;padding:34px 24px;">
+        <span class="v3-tag v3-tag-amber" style="margin-bottom:10px;">${icon("lock", 13)} Sign in required</span>
+        <h2 style="margin:0 0 8px;font-size:21px;">${titleText}</h2>
+        <p style="margin:0 auto 18px;max-width:480px;font-size:14px;line-height:1.55;color:#536B82;">${descText}</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <a href="${nextHref}" class="btn btn-primary">Sign in / Continue with Google</a>
+          <a href="${regHref}" class="btn btn-secondary">Create free account</a>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid #EEF1F4;font-size:13px;color:#536B82;">
+          Need urgent roadside or guest help right now?
+          <button type="button" class="btn btn-secondary btn-xs" style="margin-left:6px;" data-start-mode="roadside">Book SOS without login</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderVehiclesView() {
     if (!state.me?.authenticated) {
-      return `
-        <div class="v3-track-panel" style="text-align:center;padding:30px;">
-          <h2>Sign in to manage My Vehicles</h2>
-          <p style="color:#536B82;">Save multiple cars &amp; motorcycles with photos, auto-loaded specs, oil change km alerts, and Tax Token/Fitness expiry dates.</p>
-          <a href="/login?next=/" class="btn btn-primary">Sign in / Continue with Google</a>
-        </div>
-      `;
+      return renderSignInRequiredCard(
+        "Sign in first to access My Vehicles",
+        "Please sign in or create your MECH account to save multiple cars and motorcycles with photos, auto-loaded specs, oil change alerts, and 1-tap booking.",
+        "vehicles"
+      );
     }
     const vehicles = state.me.vehicles || [];
     return `
@@ -1556,7 +1626,11 @@
 
   function renderHistoryView() {
     if (!state.me?.authenticated) {
-      return `<div class="v3-track-panel" style="text-align:center;padding:30px;"><h2>Sign in to view Work History</h2><a href="/login?next=/" class="btn btn-primary">Sign in / Gmail</a></div>`;
+      return renderSignInRequiredCard(
+        "Sign in first to view Work History & Invoices",
+        "Sign in to access your completed repair records, approved quotation versions, before/after photos, and workmanship warranty certificates.",
+        "history"
+      );
     }
     const hist = state.me.history || [];
     return `
@@ -1614,13 +1688,11 @@
 
   function renderProfileView() {
     if (!state.me?.authenticated) {
-      return `
-        <div class="v3-track-panel" style="text-align:center;padding:30px;">
-          <h2>Sign in to Your MECH Profile</h2>
-          <p style="color:#536B82;">Sign in with Gmail (1-tap) or create an OTP-verified customer account to save vehicles, addresses, and work history.</p>
-          <a href="/login?next=/" class="btn btn-primary">Go to Sign In / Register</a>
-        </div>
-      `;
+      return renderSignInRequiredCard(
+        "Sign in to your MECH Account",
+        "Sign in with Google (1-tap) or mobile/email credentials to manage saved vehicles, default addresses, memberships, and repair history.",
+        "profile"
+      );
     }
     const u = state.me.user || {};
     const addrs = u.saved_addresses || [];
@@ -2032,6 +2104,7 @@
         w.radius_km = 20;
         w.step = 3;
         setActiveNav("wizard");
+        scrollToTopInstant();
         discoverWorkshops();
       };
     }
@@ -2056,8 +2129,7 @@
         w.vehicle_type = sh.supports_car ? "car" : "bike";
         w.zone = sh.zone || "all";
         w.step = 4;
-        setActiveNav("wizard");
-        render();
+        navigateToView("wizard", { silent: true });
       };
     });
     document.querySelectorAll("[data-stage-tab]").forEach((btn) => {
@@ -2079,6 +2151,7 @@
         if (target >= 1 && target < state.wizard.step) {
           state.wizard.step = target;
           render();
+          scrollToTopInstant();
         }
       };
     });
@@ -2114,8 +2187,7 @@
             w.matched_spec = vs[0].specs && vs[0].specs.model ? vs[0].specs : null;
           }
         }
-        setActiveNav("wizard");
-        render();
+        navigateToView("wizard", { silent: true });
       };
     });
 
@@ -2131,8 +2203,8 @@
     if ($("v3OpenWaBookBtn")) $("v3OpenWaBookBtn").onclick = openWhatsAppBookingModal;
 
     // Wizard Step 1
-    if ($("v3SwitchModeHomeBtn")) $("v3SwitchModeHomeBtn").onclick = () => { setActiveNav("home"); render(); };
-    if ($("v3WizCancelBtn")) $("v3WizCancelBtn").onclick = () => { setActiveNav("home"); render(); };
+    if ($("v3SwitchModeHomeBtn")) $("v3SwitchModeHomeBtn").onclick = () => navigateToView("home", { silent: true });
+    if ($("v3WizCancelBtn")) $("v3WizCancelBtn").onclick = () => navigateToView("home", { silent: true });
     if ($("v3UseAnotherVehBtn")) {
       $("v3UseAnotherVehBtn").onclick = () => {
         state.wizard.using_another_vehicle = !state.wizard.using_another_vehicle;
@@ -2254,6 +2326,7 @@
         if ($("v3WizNotes")) state.wizard.issue_notes = $("v3WizNotes").value.trim();
         state.wizard.step = 2;
         render();
+        scrollToTopInstant();
       };
     }
 
@@ -2293,7 +2366,7 @@
         }
       };
     });
-    if ($("v3Step2BackBtn")) $("v3Step2BackBtn").onclick = () => { state.wizard.step = 1; render(); };
+    if ($("v3Step2BackBtn")) $("v3Step2BackBtn").onclick = () => { state.wizard.step = 1; render(); scrollToTopInstant(); };
     if ($("v3Step2NextBtn")) {
       $("v3Step2NextBtn").onclick = () => {
         if ($("v3WizZone")) state.wizard.zone = $("v3WizZone").value;
@@ -2303,6 +2376,7 @@
         }
         state.wizard.radius_km = 20;
         state.wizard.step = 3;
+        scrollToTopInstant();
         discoverWorkshops();
       };
     }
@@ -2367,7 +2441,7 @@
     if ($("v3ExpandDhakaBtn")) $("v3ExpandDhakaBtn").onclick = () => { state.wizard.radius_km = 0; discoverWorkshops(); };
     if ($("v3ExpandEmptyBtn")) $("v3ExpandEmptyBtn").onclick = () => { state.wizard.radius_km = 0; discoverWorkshops(); };
     if ($("v3Limit20KmBtn")) $("v3Limit20KmBtn").onclick = () => { state.wizard.radius_km = 20; discoverWorkshops(); };
-    if ($("v3Step3BackBtn")) $("v3Step3BackBtn").onclick = () => { state.wizard.step = 2; render(); };
+    if ($("v3Step3BackBtn")) $("v3Step3BackBtn").onclick = () => { state.wizard.step = 2; render(); scrollToTopInstant(); };
     document.querySelectorAll("[data-fav-shop]").forEach((btn) => {
       btn.onclick = (e) => {
         e.stopPropagation();
@@ -2385,13 +2459,14 @@
           state.wizard.selected_shop = sh;
           state.wizard.step = 4;
           render();
+          scrollToTopInstant();
         }
       };
     });
 
     // Wizard Step 4
-    if ($("v3ChangeShopBtn")) $("v3ChangeShopBtn").onclick = () => { state.wizard.step = 3; render(); };
-    if ($("v3Step4BackBtn")) $("v3Step4BackBtn").onclick = () => { state.wizard.step = 3; render(); };
+    if ($("v3ChangeShopBtn")) $("v3ChangeShopBtn").onclick = () => { state.wizard.step = 3; render(); scrollToTopInstant(); };
+    if ($("v3Step4BackBtn")) $("v3Step4BackBtn").onclick = () => { state.wizard.step = 3; render(); scrollToTopInstant(); };
     if ($("v3PhotoUpload")) {
       $("v3PhotoUpload").onchange = async (e) => {
         const f = e.target.files?.[0];
@@ -2466,7 +2541,7 @@
         if (c) loadTrackBooking(c, state.trackedBooking?.tracking_secret || "", true);
       };
     }
-    if ($("v3EmptyGoHomeBtn")) $("v3EmptyGoHomeBtn").onclick = () => { setActiveNav("home"); render(); };
+    if ($("v3EmptyGoHomeBtn")) $("v3EmptyGoHomeBtn").onclick = () => navigateToView("home", { silent: true });
     if ($("v3CopyShareBtn")) {
       $("v3CopyShareBtn").onclick = () => {
         const b = state.trackedBooking;
@@ -2793,8 +2868,7 @@
           state.wizard.vehicle_model = v.brand_model;
           state.wizard.using_another_vehicle = false;
           state.wizard.step = 1;
-          setActiveNav("wizard");
-          render();
+          navigateToView("wizard", { silent: true });
         }
       };
     });
@@ -2806,8 +2880,7 @@
         const found = (state.me?.history || []).find((x) => x.booking_code === code);
         if (found) {
           state.trackedBooking = found;
-          setActiveNav("track");
-          render();
+          navigateToView("track", { silent: true });
         }
       };
     });
@@ -2817,7 +2890,11 @@
       btn.onclick = async () => {
         const plan = btn.getAttribute("data-sub-plan");
         const price = Number(btn.getAttribute("data-plan-price") || 0);
-        if (!state.me?.authenticated) return showToast("Please sign in first to subscribe.", true);
+        if (!state.me?.authenticated) {
+          showToast(tLabel("Please sign in first to subscribe."), true);
+          window.location.href = "/login?next=" + encodeURIComponent("/?view=membership");
+          return;
+        }
         if (price <= 0) {
           try {
             await api("/api/customer/membership", { method: "POST", body: JSON.stringify({ plan }) });
@@ -2900,7 +2977,7 @@
     if (!bundle) return;
     state.me = bundle.me || null;
     state.catalog = bundle.catalog || null;
-    state.ads = bundle.ads?.ads || [];
+    state.ads = Array.isArray(bundle.ads) ? bundle.ads : (bundle.ads?.ads || []);
     state.reviewsData = bundle.reviews || null;
     state.authConfig = bundle.auth_config || null;
     state.availableAreas = bundle.discover?.available_areas || [];
@@ -2912,6 +2989,23 @@
     if (fPhoneLink) fPhoneLink.href = `tel:${bizPhone.replace(/\s+/g, "")}`;
     if (state.me && state.me.authenticated && state.me.active_booking) {
       state.trackedBooking = state.me.active_booking;
+    }
+  }
+
+  function hydrateHomeFromInlineMeta() {
+    try {
+      const meta = document.querySelector('meta[name="mech-boot"]');
+      const raw = meta?.getAttribute("content");
+      if (!raw) return false;
+      const bundle = JSON.parse(raw);
+      if (!bundle || (!bundle.catalog && !bundle.discover)) return false;
+      applyBootstrapBundle(bundle);
+      try {
+        sessionStorage.setItem(HOME_BOOT_CACHE_KEY, JSON.stringify({ ts: Date.now(), bundle }));
+      } catch (_) {}
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -2963,6 +3057,10 @@
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
     const qs = new URLSearchParams(window.location.search);
+    const initialView = qs.get("view") || "";
+    if (["wizard", "vehicles", "track", "history", "membership", "profile"].includes(initialView)) {
+      setActiveNav(initialView);
+    }
     if (qs.get("share") && qs.get("secret")) {
       setActiveNav("share");
       try {
@@ -2974,18 +3072,32 @@
       }
     }
 
-    if (!qs.get("share") && hydrateHomeFromCache()) {
+    if (!qs.get("share") && hydrateHomeFromInlineMeta()) {
       render();
+      if (initialView) scrollToTopInstant();
+      if (state.me?.authenticated) refreshNotifications();
+      else {
+        const ref = getLocalBookingRef();
+        if (ref && ref.booking_code) {
+          api(`/api/bookings/track?code=${encodeURIComponent(ref.booking_code)}&secret=${encodeURIComponent(ref.tracking_secret || "")}`)
+            .then((d) => { state.trackedBooking = d.booking; renderRecoveryBanner(); })
+            .catch(() => clearLocalBookingRef());
+        }
+      }
+    } else if (!qs.get("share") && hydrateHomeFromCache()) {
+      render();
+      if (initialView) scrollToTopInstant();
       bootstrapData().then(() => render()).catch(() => {});
     } else {
       await bootstrapData();
       render();
+      if (initialView) scrollToTopInstant();
     }
 
     document.querySelectorAll("[data-v3-view]").forEach((btn) => {
       btn.onclick = () => {
-        setActiveNav(btn.getAttribute("data-v3-view"));
-        render();
+        const targetView = btn.getAttribute("data-v3-view");
+        navigateToView(targetView, { resetWizard: targetView === "wizard" });
       };
     });
     if ($("v3LangToggleBtn")) {
@@ -3004,18 +3116,13 @@
     document.querySelectorAll("[data-footer-mode]").forEach((btn) => {
       btn.onclick = () => {
         state.wizard.service_mode = btn.getAttribute("data-footer-mode");
-        state.wizard.step = 1;
-        state.wizard.selected_shop = null;
-        setActiveNav("wizard");
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        navigateToView("wizard", { resetWizard: true });
       };
     });
     document.querySelectorAll("[data-footer-view]").forEach((btn) => {
       btn.onclick = () => {
-        setActiveNav(btn.getAttribute("data-footer-view"));
-        render();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        const targetView = btn.getAttribute("data-footer-view");
+        navigateToView(targetView, { resetWizard: targetView === "wizard" });
       };
     });
     if ($("v3FooterTermsBtn")) {

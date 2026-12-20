@@ -106,13 +106,38 @@ class _MechWSGIRequestHandler(WSGIRequestHandler):
 
 
 def main():
+    import shutil
+
     _ensure_django_system_tables()
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8080"))
-    workers = max(4, int(os.environ.get("WEB_THREADS", "12") or "12"))
+    workers = max(4, int(os.environ.get("WEB_THREADS", "16") or "16"))
+
+    # On Linux/Render, prefer Gunicorn (HTTP/1.1 persistent keep-alive + gthread pool)
+    gunicorn_bin = shutil.which("gunicorn")
+    if os.name != "nt" and gunicorn_bin and os.environ.get("MECH_FORCE_WSGIREF") != "1":
+        print(f"Starting Gunicorn HTTP/1.1 keep-alive server on {host}:{port} (threads={workers})...")
+        os.execvp(
+            gunicorn_bin,
+            [
+                gunicorn_bin,
+                "mech_project.wsgi:application",
+                "--bind",
+                f"{host}:{port}",
+                "--workers",
+                "1",
+                "--threads",
+                str(workers),
+                "--keep-alive",
+                "65",
+                "--timeout",
+                "60",
+            ],
+        )
+
     server = _PooledWSGIServer((host, port), _MechWSGIRequestHandler, max_workers=workers)
     server.set_app(application)
-    _prewarm_worker_pool(server, count=min(4, workers))
+    _prewarm_worker_pool(server, count=min(6, workers))
     print(f"MECH Django server listening on http://{host}:{port} (persistent pool={workers})")
     try:
         server.serve_forever()
