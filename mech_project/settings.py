@@ -78,6 +78,7 @@ if USE_POSTGRES and DATABASE_URL:
     _pg = urllib.parse.urlparse(DATABASE_URL)
     _pg_qs = urllib.parse.parse_qs(_pg.query)
     _pg_opts = {
+        "connect_timeout": 8,
         "keepalives": 1,
         "keepalives_idle": 30,
         "keepalives_interval": 10,

@@ -12,12 +12,13 @@ from mech_project.wsgi import application  # noqa: E402
 def _ensure_django_system_tables():
     """Ensure auth/session/migration tables exist on pre-Django databases using --fake-initial."""
     from django.core.management import call_command
-    from django.db import connection
+    from django.db import connection, connections
 
     existing = set(connection.introspection.table_names())
     if "auth_user" not in existing or "django_session" not in existing or "django_migrations" not in existing:
         print("Bootstrapping Django auth/session tables with migrate --fake-initial...")
         call_command("migrate", fake_initial=True, interactive=False, verbosity=1)
+    connections.close_all()
 
 
 class _PooledWSGIServer(WSGIServer):

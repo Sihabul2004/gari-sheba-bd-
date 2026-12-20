@@ -181,6 +181,8 @@ def _hot_cache_is_stale(key):
 
 def _hot_cache_get_swr(key, builder_fn):
     """Return cached value immediately (even if stale up to 24h) and refresh stale entries in background."""
+    if "test" in sys.argv:
+        return builder_fn()
     val = _hot_cache_get(key)
     if val is not None:
         if _hot_cache_is_stale(key):
@@ -916,19 +918,35 @@ def _load_all_platform_settings_cached():
 
 
 _DB_READ_POOL = None
+_DB_READ_POOL_PID = None
 _DB_READ_POOL_LOCK = threading.Lock()
-_DB_READ_POOL_SIZE = 8
+_DB_READ_POOL_SIZE = 6
+
+
+def _reset_pools_after_fork():
+    global _DB_READ_POOL, _DB_READ_POOL_PID, _DB_READ_POOL_LOCK, _HOT_CACHE_LOCK
+    _DB_READ_POOL = None
+    _DB_READ_POOL_PID = None
+    _DB_READ_POOL_LOCK = threading.Lock()
+    _HOT_CACHE_LOCK = threading.Lock()
+    _HOT_REFRESH_INFLIGHT.clear()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_pools_after_fork)
 
 
 def _get_db_read_pool():
-    global _DB_READ_POOL
-    if _DB_READ_POOL is None:
+    global _DB_READ_POOL, _DB_READ_POOL_PID
+    cur_pid = os.getpid()
+    if _DB_READ_POOL is None or _DB_READ_POOL_PID != cur_pid:
         with _DB_READ_POOL_LOCK:
-            if _DB_READ_POOL is None:
+            if _DB_READ_POOL is None or _DB_READ_POOL_PID != cur_pid:
                 _DB_READ_POOL = ThreadPoolExecutor(
                     max_workers=_DB_READ_POOL_SIZE,
-                    thread_name_prefix="mech-dbread",
+                    thread_name_prefix=f"mech-dbread-{cur_pid}",
                 )
+                _DB_READ_POOL_PID = cur_pid
     return _DB_READ_POOL
 
 
@@ -979,7 +997,14 @@ def orm_parallel_reads(tasks_dict):
         return fn()
 
     futures = {k: pool.submit(_runner, fn) for k, fn in tasks_dict.items()}
-    return {k: fut.result() for k, fut in futures.items()}
+    out = {}
+    for k, fut in futures.items():
+        try:
+            out[k] = fut.result(timeout=12.0)
+        except Exception:
+            close_old_connections()
+            out[k] = tasks_dict[k]()
+    return out
 
 
 def orm_get_setting(key, default_val):
