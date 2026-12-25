@@ -1,7 +1,7 @@
-const CACHE_NAME = "mech-shell-v11";
+const CACHE_NAME = "mech-shell-v12";
 const SHELL_ASSETS = [
   "/",
-  "/styles.css?v=11",
+  "/styles.css?v=12",
   "/app.js?v=11",
   "/i18n.js?v=11",
   "/ui-components.js?v=11",
