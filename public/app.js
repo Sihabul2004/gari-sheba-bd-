@@ -261,26 +261,63 @@ function renderHomeProtectionExplorer(){
 
 function renderHome(){
   const u=state.me?.user||{},vc=(state.me?.vehicles||[]).length,ads=state.ads||[],rs=state.reviewsData||{},rl=rs.reviews||[];
+  const shopCount=(state.homeWorkshops||[]).length;
+  const revCount=Number(rs.total_reviews||rl.length||0);
+  const avgR=revCount>0?Number(rs.average_rating||0).toFixed(1):"New";
+  const bizPhone=String(state.authConfig?.whatsapp_business_phone||"01700-000000").trim();
+  const telHref=`tel:${bizPhone.replace(/\s+/g,"")}`;
   const modes=[
     ["roadside","v3-mode-sos","v3-badge-sos","zap","Instant SOS","SOS Emergency Rescue","Stranded on the road? Share GPS, select an open nearby workshop within 20 km, and request urgent dispatch","Get roadside help","#B91C1C"],
     ["home","v3-mode-home","v3-badge-home","home","Doorstep visit","In-Home / Parking Service","Mechanic visits your home, apartment basement, or office parking at your chosen Dhaka slot","Choose home workshop","#B84218"],
-    ["in_workshop","v3-mode-shop","v3-badge-shop","wrench","Free bay visit (৳0)","In-Workshop Bay Booking","Drive straight to your chosen Dhaka workshop bay with an itemized quote and reserved slot","Reserve workshop bay","#232B32"]
+    ["in_workshop","v3-mode-shop","v3-badge-shop","wrench","Free bay visit (৳0)","In-Workshop Bay Booking","Drive straight to your chosen Dhaka workshop bay with an itemized quote and reserved slot","Reserve workshop bay","#536B82"]
   ];
-  return`<section class="v3-scene-hero">
-    <img src="/hero-bay.webp" alt="Dhaka automotive repair lift bay with sedan, motorcycle, and tool chest" class="v3-scene-bg" width="1200" height="675" fetchpriority="high" />
-    <div class="v3-scene-mask" aria-hidden="true"></div>
-    <div class="v3-scene-copy">
-      <div class="v3-scene-meta"><span class="v3-scene-dot" aria-hidden="true"></span><span>8:00 AM – 11:00 PM · Verified local garages</span></div>
-      <h1 class="v3-hero-title">Choose your workshop directly</h1>
-      <p class="v3-hero-sub">${state.me?.authenticated?`<span data-i18n-skip="1">${esc(u.name||state.me.username)}</span> · ${vc} saved vehicle(s) ready for booking.`:`No account needed for SOS rescue or quick booking. Compare verified car and motorcycle workshops within 20 km by rating, distance, and upfront price.`}</p>
-      <div class="v3-scene-actions">${mkBtn("btn-primary","Book a workshop","",`data-start-mode="home"`)}${mkBtn("btn-sos-solid",`${icon("zap",16)} SOS breakdown help`,"",`data-start-mode="roadside"`)}</div>
-      <div class="v3-scene-facts"><span class="v3-scene-fact">${icon("check",13)} <span>Free bay visit (৳0)</span></span><span class="v3-scene-fact">${icon("shield-check",13)} <span>Written quote consent</span></span><span class="v3-scene-fact">${icon("lock",13)} <span>4-digit OTP closure</span></span></div>
+  const whyItems=[
+    ["zap","Fast SOS Dispatch","Nearby open workshops respond inside a tracked window"],
+    ["file-text","Written Quote Consent","No extra parts or labour start without your approval"],
+    ["shield-check","Before & After Evidence","Protected inspection & completion photos in your history"],
+    ["lock","4-Digit OTP Closure","Job completes only after you share your secret code"]
+  ];
+  return`<section class="v3-scene-hero v3-engine-hero">
+    <div class="v3-hero-grid">
+      <div class="v3-scene-copy">
+        <div class="v3-hero-eyebrow">${icon("shield-check",13)} <span>Verified Dhaka Workshop Marketplace</span></div>
+        <h1 class="v3-hero-title">Dealer-level care for <span class="v3-hero-accent">your car &amp; bike</span></h1>
+        <p class="v3-hero-sub">${state.me?.authenticated?`<span data-i18n-skip="1">${esc(u.name||state.me.username)}</span> · ${vc} saved vehicle(s) ready for booking.`:`Compare verified garages directly for SOS rescue, doorstep visits, and bay repairs — with written quotes and 4-digit OTP protection.`}</p>
+        <div class="v3-scene-actions">${mkBtn("btn-primary",`${icon("wrench",16)} Book a Service`,"",`data-start-mode="home"`)}${mkBtn("btn-hero-ghost",`${icon("zap",16)} SOS Help`,"",`data-start-mode="roadside"`)}${mkBtn("btn-hero-ghost",`${icon("message-square",15)} WhatsApp`,"v3HeroWaBtn")}</div>
+      </div>
+      <div class="v3-hero-engine-wrap" aria-hidden="true">
+        <img src="/hero-engine.webp" alt="Precision automotive engine cutaway rendered in MECH charcoal, steel blue, and burnt copper" class="v3-hero-engine-img" width="1080" height="608" fetchpriority="high" />
+      </div>
     </div>
-    <div class="v3-scene-stage" aria-hidden="true"></div>
-    <div class="v3-finder-dock mech-ticket-wrap is-docked" id="v3HeroTicketSlot">${renderHeroTicket(state.heroTicketMode||"home")}</div>
+    <div class="v3-hotline-bar">
+      <a href="${esc(telHref)}" class="v3-hotline-item" data-i18n-skip="1">${icon("phone",14)} <span>Hotline: ${esc(bizPhone)}</span></a>
+      <span class="v3-hotline-sep" aria-hidden="true"></span>
+      <span class="v3-hotline-item">${icon("clock",14)} <span>Open Daily: 8:00 AM – 11:00 PM</span></span>
+      <span class="v3-hotline-sep" aria-hidden="true"></span>
+      <span class="v3-hotline-item">${icon("check",14)} <span>Free Bay Inspection (৳0)</span></span>
+    </div>
+  </section>
+  <div class="v3-finder-dock mech-ticket-wrap is-docked" id="v3HeroTicketSlot" style="margin-bottom:24px;">${renderHeroTicket(state.heroTicketMode||"home")}</div>
+  <section class="v3-metrics-strip" aria-label="Platform highlights">
+    <div class="v3-metric-cell"><div class="v3-metric-num mono">${shopCount>0?shopCount:"—"}</div><div class="v3-metric-lbl">Verified workshops</div></div>
+    <div class="v3-metric-cell"><div class="v3-metric-num mono">3</div><div class="v3-metric-lbl">Service modes</div></div>
+    <div class="v3-metric-cell"><div class="v3-metric-num mono">${revCount>0?`${avgR} / 5`:"New"}</div><div class="v3-metric-lbl">${revCount>0?`${revCount} customer reviews`:"Real ratings only"}</div></div>
+    <div class="v3-metric-cell"><div class="v3-metric-num mono">8–11 PM</div><div class="v3-metric-lbl">Daily operating hours</div></div>
   </section>
   <section class="v3-mode-grid">${modes.map(([m,mc,bc,ic,bd,ti,de,cta,cl])=>`<button type="button" class="v3-mode-card ${mc}" data-start-mode="${m}"><div><span class="v3-mode-badge ${bc}">${icon(ic,14)}<span>${bd}</span></span><h2 class="v3-mode-title">${ti}</h2><p class="v3-mode-desc">${de}</p></div><div class="v3-mode-cta" style="color:${cl};"><span>${cta}</span>${icon("chevron-right",16)}</div></button>`).join("")}</section>
   ${renderHomeLiveGarages()}
+  <section class="v3-about-split">
+    <div class="v3-about-copy">
+      <div class="v3-about-eyebrow">Why MECH</div>
+      <h2 class="v3-about-title">Built for transparent car &amp; motorcycle care</h2>
+      <p class="v3-about-desc">Unlike blind mechanic dispatch, MECH puts you in control. Pick a verified workshop directly, approve every revised repair cost in writing, and close the job only with your secret 4-digit OTP.</p>
+      <div class="v3-about-grid">${whyItems.map(([ic,ti,de])=>`<div class="v3-about-card"><span class="v3-about-ico">${icon(ic,16)}</span><div><strong>${ti}</strong><p>${de}</p></div></div>`).join("")}</div>
+    </div>
+    <div class="v3-about-media">
+      <img src="/hero-bay.webp" alt="Modern automotive repair bay with lift and diagnostic station" width="1200" height="675" loading="lazy" decoding="async" />
+      <div class="v3-about-badge"><span class="mono" style="font-size:16px;font-weight:600;">৳0</span><span>Bay visit fee at partner workshops</span></div>
+    </div>
+  </section>
   ${renderHomeProtectionExplorer()}
   <section class="v3-grid-2">
     <div class="v3-track-panel">
@@ -614,6 +651,7 @@ function bindDynamicEvents(){
   on("v3HomeTrackBtn",()=>{const c=$("v3HomeTrackCode").value.trim();state.trackSearchInput=c;if(!c)return showToast("Enter your Booking Code first.",true);loadTrackBooking(c,"",true);});
   on("v3HomePartnerBtn",openPartnerApplyModal);
   on("v3OpenWaBookBtn",openWhatsAppBookingModal);
+  on("v3HeroWaBtn",openWhatsAppBookingModal);
   on("v3SwitchModeHomeBtn",()=>navigateToView("home",{silent:true}));
   on("v3WizCancelBtn",()=>navigateToView("home",{silent:true}));
   on("v3UseAnotherVehBtn",()=>{state.wizard.using_another_vehicle=!state.wizard.using_another_vehicle;if(state.wizard.using_another_vehicle){state.wizard.vehicle_profile_id=null;state.wizard.vehicle_model="";state.wizard.matched_spec=null;}render();});

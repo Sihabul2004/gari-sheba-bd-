@@ -152,6 +152,7 @@ urlpatterns = [
     path("app.js", serve_public_asset),
     path("logo.jpg", serve_public_asset),
     path("hero-bay.webp", serve_public_asset),
+    path("hero-engine.webp", serve_public_asset),
     path("favicon.ico", serve_public_asset),
     path("workshop", serve_public_asset),
     path("workshop.html", serve_public_asset),

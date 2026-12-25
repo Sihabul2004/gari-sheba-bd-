@@ -1,10 +1,11 @@
-const CACHE_NAME = "mech-shell-v9";
+const CACHE_NAME = "mech-shell-v10";
 const SHELL_ASSETS = [
   "/",
-  "/styles.css?v=9",
-  "/app.js?v=9",
-  "/i18n.js?v=9",
-  "/ui-components.js?v=9",
+  "/styles.css?v=10",
+  "/app.js?v=10",
+  "/i18n.js?v=10",
+  "/ui-components.js?v=10",
+  "/hero-engine.webp",
   "/hero-bay.webp",
   "/logo.jpg",
   "/manifest.json"
@@ -16,6 +17,7 @@ const SHELL_PATHS = new Set([
   "/i18n.js",
   "/i18n-bn.json",
   "/ui-components.js",
+  "/hero-engine.webp",
   "/hero-bay.webp",
   "/logo.jpg",
   "/manifest.json"
