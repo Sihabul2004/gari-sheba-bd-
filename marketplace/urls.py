@@ -148,6 +148,7 @@ urlpatterns = [
     path("styles.css", serve_public_asset),
     path("ui-components.js", serve_public_asset),
     path("i18n.js", serve_public_asset),
+    path("i18n-bn.json", serve_public_asset),
     path("app.js", serve_public_asset),
     path("logo.jpg", serve_public_asset),
     path("hero-bay.webp", serve_public_asset),
