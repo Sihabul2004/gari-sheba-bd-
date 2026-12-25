@@ -1,10 +1,10 @@
-const CACHE_NAME = "mech-shell-v10";
+const CACHE_NAME = "mech-shell-v11";
 const SHELL_ASSETS = [
   "/",
-  "/styles.css?v=10",
-  "/app.js?v=10",
-  "/i18n.js?v=10",
-  "/ui-components.js?v=10",
+  "/styles.css?v=11",
+  "/app.js?v=11",
+  "/i18n.js?v=11",
+  "/ui-components.js?v=11",
   "/hero-engine.webp",
   "/hero-bay.webp",
   "/logo.jpg",
