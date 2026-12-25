@@ -41,6 +41,7 @@ class User(models.Model):
         db_table = "users"
         indexes = [
             models.Index(fields=["phone"], name="idx_users_phone"),
+            models.Index(fields=["email"], name="idx_u_email"),
         ]
 
     def __str__(self):
@@ -179,6 +180,9 @@ class ServiceCatalog(models.Model):
 
     class Meta:
         db_table = "service_catalog"
+        indexes = [
+            models.Index(fields=["is_active", "display_order"], name="idx_sc_active_ord"),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.vehicle} - ৳{self.price})"
@@ -285,6 +289,7 @@ class Booking(models.Model):
             models.Index(fields=["status"], name="idx_bookings_status"),
             models.Index(fields=["user_id"], name="idx_bookings_user"),
             models.Index(fields=["assigned_shop"], name="idx_bookings_shop"),
+            models.Index(fields=["assigned_shop", "status"], name="idx_b_shop_status"),
             models.Index(fields=["customer_phone"], name="idx_bookings_phone"),
             models.Index(fields=["preferred_shop_id"], name="idx_bookings_pref_shop"),
             models.Index(fields=["created_at"], name="idx_bookings_created"),
@@ -454,6 +459,7 @@ class Payment(models.Model):
         db_table = "payments"
         indexes = [
             models.Index(fields=["booking"], name="idx_payments_booking"),
+            models.Index(fields=["status"], name="idx_pay_status"),
         ]
 
 
@@ -485,6 +491,9 @@ class WorkshopSettlement(models.Model):
 
     class Meta:
         db_table = "workshop_settlements"
+        indexes = [
+            models.Index(fields=["status"], name="idx_ws_status"),
+        ]
 
 
 class Complaint(models.Model):
@@ -502,6 +511,7 @@ class Complaint(models.Model):
         db_table = "complaints"
         indexes = [
             models.Index(fields=["booking"], name="idx_complaints_booking"),
+            models.Index(fields=["status"], name="idx_comp_status"),
         ]
 
 
@@ -518,6 +528,7 @@ class WarrantyClaim(models.Model):
         db_table = "warranty_claims"
         indexes = [
             models.Index(fields=["booking"], name="idx_wclaims_booking"),
+            models.Index(fields=["status"], name="idx_wc_status"),
         ]
 
 
@@ -533,6 +544,9 @@ class Ad(models.Model):
 
     class Meta:
         db_table = "ads"
+        indexes = [
+            models.Index(fields=["is_active"], name="idx_ad_active"),
+        ]
 
 
 class Voucher(models.Model):
@@ -582,6 +596,7 @@ class MembershipSubscription(models.Model):
         db_table = "membership_subscriptions"
         indexes = [
             models.Index(fields=["user"], name="idx_memsub_user"),
+            models.Index(fields=["status"], name="idx_ms_status"),
         ]
 
 
@@ -693,6 +708,7 @@ class Notification(models.Model):
         indexes = [
             models.Index(fields=["user_id", "is_read"], name="idx_notif_user"),
             models.Index(fields=["shop_id", "is_read"], name="idx_notif_shop"),
+            models.Index(fields=["role", "is_read"], name="idx_notif_role_read"),
         ]
 
 

@@ -35,13 +35,14 @@ from core.http import (
     parse_json_object_body,
     rate_limit_api,
 )
-from core.models import Booking, EmailOtpCode, LoginAttempt, PasswordResetCode, User, VehicleProfile
+from core.models import Booking, EmailOtpCode, LoginAttempt, MembershipSubscription, PasswordResetCode, User, VehicleProfile
 from core.services import (
     ADMIN_PATH,
     ADMIN_USER,
     IS_EPHEMERAL_ENV,
     VALID_ROLES,
     VALID_ZONES,
+    _hot_cache_clear,
     get_email_provider_status,
     is_booking_fully_settled,
     normalize_area_value,
@@ -54,6 +55,7 @@ from core.services import (
     orm_parallel_reads,
     orm_serialize_bookings_batch,
     orm_verify_and_consume_email_otp,
+    phone_candidates,
     sanitize_user,
     send_mech_email_async,
     validate_email_addr,
@@ -71,9 +73,7 @@ def auth_config_view(request):
     })
 
 
-@require_GET
-@rate_limit_api("api_get", 240, 60)
-def me_view(request):
+def _build_me_dict(request):
     sess = get_session(request)
     all_cfg = orm_get_all_settings({
         "membership_plans": DEFAULT_MEMBERSHIP_PLANS,
@@ -83,14 +83,14 @@ def me_view(request):
     g_cid = orm_get_google_client_id()
 
     if not sess:
-        return json_response({
+        return {
             "authenticated": False,
             "role": None,
             "csrf_token": get_token(request),
             "membership_plans": plans,
             "membership_status": orm_get_user_membership_summary(None),
             "google_client_id": g_cid,
-        })
+        }
 
     user_data = None
     vehicles = []
@@ -103,31 +103,54 @@ def me_view(request):
         if sess["role"] == "customer":
             me_fetched = orm_parallel_reads({
                 "user": lambda: User.objects.filter(id=uid).values().first(),
-                "mem_status": lambda: orm_get_user_membership_summary(uid),
+                "pending_sub": lambda: (
+                    MembershipSubscription.objects.filter(user_id=uid, status="PENDING_VERIFICATION")
+                    .order_by("-id")
+                    .values()
+                    .first()
+                ),
                 "vehicles": lambda: list(VehicleProfile.objects.filter(user_id=uid).order_by("-id").values()),
                 "bookings": lambda: list(Booking.objects.filter(user_id=uid).order_by("-id").values()[:120]),
             })
             u = me_fetched["user"]
             if u:
                 user_data = sanitize_user(u)
-                mem_status = me_fetched["mem_status"]
+                rows = me_fetched["bookings"]
+                mem_status = orm_get_user_membership_summary(
+                    uid,
+                    user_row=u,
+                    pending_sub=me_fetched["pending_sub"],
+                    user_bookings=rows,
+                )
+                vp_map = {}
                 for vd in me_fetched["vehicles"]:
                     try:
                         vd["specs"] = json.loads(vd.get("specs_json") or "{}")
                     except Exception:
                         vd["specs"] = {}
                     vehicles.append(vd)
-                rows = me_fetched["bookings"]
-                history = orm_serialize_bookings_batch(rows, viewer_role=sess["role"], viewer_uid=u["id"])
-                for r, sb in zip(rows, history):
-                    if not active_booking and not is_booking_fully_settled(r):
-                        active_booking = sb
+                    vp_map[int(vd["id"])] = vd
+                active_row = next((r for r in rows if not is_booking_fully_settled(r)), None)
+                full_ids = {int(active_row["id"])} if active_row else set()
+                history = orm_serialize_bookings_batch(
+                    rows,
+                    viewer_role=sess["role"],
+                    viewer_uid=u["id"],
+                    preloaded_vehicles=vp_map,
+                    full_detail_ids=full_ids,
+                )
+                if active_row:
+                    active_id = int(active_row["id"])
+                    for sb in history:
+                        if int(sb.get("id") or 0) == active_id:
+                            active_booking = sb
+                            break
         else:
             u = User.objects.filter(id=uid).values().first()
             if u:
                 user_data = sanitize_user(u)
 
-    return json_response({
+    return {
         "authenticated": True,
         "role": sess["role"],
         "username": sess["username"],
@@ -153,7 +176,13 @@ def me_view(request):
         "membership_plans": plans,
         "membership_status": mem_status,
         "google_client_id": g_cid,
-    })
+    }
+
+
+@require_GET
+@rate_limit_api("api_get", 240, 60)
+def me_view(request):
+    return json_response(_build_me_dict(request))
 
 
 @require_POST
@@ -194,7 +223,8 @@ def register_view(request):
     if email and User.objects.filter(email__iexact=email).exclude(email="").exists():
         return json_response({"error": "An account with this email / Gmail already exists. Please sign in."}, HTTPStatus.CONFLICT)
 
-    for ex_u in User.objects.filter(role="customer").exclude(phone="").values("id", "phone", "username", "email"):
+    cands = phone_candidates(norm_phone)
+    for ex_u in User.objects.filter(role="customer", phone__in=cands).values("id", "phone", "username", "email"):
         is_legacy_wa_guest = str(ex_u["username"] or "").startswith("wa_") and not (ex_u["email"] or "").strip()
         if not is_legacy_wa_guest and normalize_phone(ex_u["phone"]) == norm_phone:
             return json_response({"error": "An account with this mobile number already exists. Please sign in."}, HTTPStatus.CONFLICT)
@@ -512,6 +542,7 @@ def email_otp_verify_view(request):
         return json_response({"error": otp_err}, HTTPStatus.BAD_REQUEST)
 
     User.objects.filter(email__iexact=email_addr).update(email_verified=1)
+    _hot_cache_clear()
     return json_response({"ok": True, "email_verified": True})
 
 

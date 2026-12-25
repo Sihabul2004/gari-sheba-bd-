@@ -1,11 +1,14 @@
 """Plain Django ORM Views for All Workshop Portal Endpoints (Group 4 of Phase 3)."""
+import hashlib
 import hmac
 import json
+import time
 from datetime import timedelta
 from http import HTTPStatus
 
-from django.db import transaction
-from django.db.models import F, Q, Sum
+from django.db import connection, transaction
+from django.db.models import Count, F, Max, Q, Sum
+from django.http import HttpResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core.auth import invalidate_user_sessions
@@ -37,6 +40,7 @@ from core.models import (
     AdditionalVisitRequest,
     Booking,
     BookingIssue,
+    Complaint,
     DiagnosisReport,
     Notification,
     PartnerShop,
@@ -44,6 +48,7 @@ from core.models import (
     QuotationVersion,
     User,
     VehicleHandover,
+    WarrantyClaim,
     WorkPhoto,
     WorkshopCommissionPayment,
     WorkshopSettlement,
@@ -55,6 +60,10 @@ from core.services import (
     VALID_ZONES,
     WORKSHOP_FAULT_PARTIES,
     _hot_cache_clear,
+    _hot_cache_epoch,
+    _hot_cache_get,
+    _hot_cache_set,
+    is_shop_snoozed,
     normalize_area_value,
     haversine_km,
     orm_compute_workshop_score,
@@ -100,8 +109,99 @@ def workshop_technicians_disabled_view(request):
 def workshop_requests_view(request):
     sess = request.mech_session
     shop_id = sess["shop_id"]
+
+    shop = PartnerShop.objects.filter(id=shop_id).values().first()
+    if not shop:
+        return json_response({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+
+    uid_param = sess.get("user_id")
+    uid_val = int(uid_param) if uid_param is not None else -1
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+              b.cnt, b.max_id, b.max_upd, b.max_rated, b.max_rep,
+              n.max_nid, n.unread_cnt,
+              c.c_cnt, c.c_max,
+              w.w_cnt, w.w_max,
+              ws.ws_cnt, ws.ws_max,
+              wc.wc_cnt, wc.wc_max
+            FROM
+              (SELECT COUNT(*) AS cnt, MAX(id) AS max_id, MAX(updated_at) AS max_upd, MAX(rated_at) AS max_rated, MAX(workshop_replied_at) AS max_rep
+               FROM bookings
+               WHERE assigned_shop_id = %s OR (assigned_shop_id IS NULL AND status IN ('REQUESTED', 'SEARCHING_WORKSHOP'))) b,
+              (SELECT MAX(id) AS max_nid, COALESCE(SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_cnt
+               FROM notifications
+               WHERE shop_id = %s OR (user_id = %s AND role = 'workshop')) n,
+              (SELECT COUNT(*) AS c_cnt, MAX(id) AS c_max FROM complaints) c,
+              (SELECT COUNT(*) AS w_cnt, MAX(id) AS w_max FROM warranty_claims) w,
+              (SELECT COUNT(*) AS ws_cnt, MAX(id) AS ws_max FROM workshop_settlements WHERE shop_id = %s) ws,
+              (SELECT COUNT(*) AS wc_cnt, MAX(id) AS wc_max FROM workshop_commission_payments WHERE shop_id = %s) wc
+            """,
+            [shop_id, shop_id, uid_val, shop_id, shop_id],
+        )
+        fp_row = cur.fetchone()
+
+    fp_parts = (
+        shop.get("is_online"),
+        shop.get("is_available"),
+        shop.get("is_suspended"),
+        shop.get("commission_paused"),
+        shop.get("snooze_until"),
+        is_shop_snoozed(shop),
+        shop.get("max_active_jobs"),
+        shop.get("allow_custom_pricing"),
+        shop.get("shop_name"),
+        shop.get("owner_name"),
+        shop.get("phone"),
+        shop.get("zone"),
+        shop.get("address"),
+        shop.get("bio"),
+        shop.get("operating_hours"),
+        shop.get("capabilities_json"),
+        shop.get("custom_pricing_json"),
+        shop.get("commission_rate_override"),
+        shop.get("verification_status"),
+        shop.get("avg_eta_mins"),
+        shop.get("response_window_mins"),
+        shop.get("logo_path"),
+        shop.get("cover_path"),
+        shop.get("gallery_json"),
+        shop.get("service_areas_json"),
+        shop.get("holidays_json"),
+        shop.get("bkash_number"),
+        shop.get("nagad_number"),
+        shop.get("lat"),
+        shop.get("lng"),
+        uid_val,
+        fp_row,
+        _hot_cache_epoch(),
+    )
+    fp_str = json.dumps(fp_parts, default=str)
+    accepts_gz = "gzip" in (request.META.get("HTTP_ACCEPT_ENCODING") or "").lower()
+    fp_hash = hashlib.md5(fp_str.encode("utf-8")).hexdigest()[:16]
+    etag = f'"{fp_hash}{"-gz" if accepts_gz else ""}"'
+    inm_raw = (request.META.get("HTTP_IF_NONE_MATCH") or "").strip()
+    if inm_raw:
+        inm_tags = [t.strip() for t in inm_raw.split(",") if t.strip()]
+        if etag in inm_tags or f"W/{etag}" in inm_tags:
+            resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
+            resp["ETag"] = etag
+            resp["Cache-Control"] = "private, no-cache"
+            resp["Vary"] = "Accept-Encoding"
+            return resp
+
+    cached = _hot_cache_get(f"ws_req:{shop_id}")
+    if cached and cached[0] == fp_str and (time.monotonic() - cached[2]) <= 15.0:
+        payload = dict(cached[1])
+        payload["csrf_token"] = sess["csrf_token"]
+        resp = json_response(payload)
+        resp["ETag"] = etag
+        resp["Cache-Control"] = "private, no-cache"
+        resp["Vary"] = "Accept-Encoding"
+        return resp
+
     ws_data = orm_parallel_reads({
-        "shop": lambda: PartnerShop.objects.filter(id=shop_id).values().first(),
         "assigned": lambda: list(Booking.objects.filter(assigned_shop_id=shop_id).order_by("-id").values()),
         "open_bookings": lambda: list(
             Booking.objects.filter(
@@ -139,9 +239,6 @@ def workshop_requests_view(request):
             .values()
         ),
     })
-    shop = ws_data["shop"]
-    if not shop:
-        return json_response({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
 
     shop_clean = sanitize_shop(shop)
     preloaded_shops = {int(shop["id"]): shop_clean}
@@ -150,10 +247,8 @@ def workshop_requests_view(request):
     s_lng = float(shop["lng"] if shop["lng"] is not None else default_lng)
 
     assigned_rows = ws_data["assigned"]
-    active_cnt = sum(
-        1 for r in assigned_rows
-        if r["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
-    )
+    terminal_set = ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
+    active_cnt = sum(1 for r in assigned_rows if r["status"] not in terminal_set)
 
     nearby_candidates = []
     if shop["is_online"] and not shop["is_suspended"] and not shop["commission_paused"]:
@@ -203,12 +298,29 @@ def workshop_requests_view(request):
         dist_map[int(r["id"])] = haversine_km(s_lat, s_lng, b_lat, b_lng)
 
     nearby_rows = [item[3] for item in nearby_candidates]
+    all_rows = nearby_rows + assigned_rows
+    all_ids = [int(r["id"]) for r in all_rows]
+    # Keep full details on open/nearby + active jobs, summary on terminal historical jobs;
+    # preload complaints & warranty claims so open_complaints / open_warranty counts remain exact.
+    full_detail_ids = {int(r["id"]) for r in nearby_rows} | {
+        int(r["id"])
+        for r in assigned_rows
+        if r["status"] not in terminal_set
+        or (r["status"] == "CLOSED_WITHOUT_REPAIR" and r["payment_status"] == "PAYMENT_VERIFICATION_PENDING")
+    }
+    extra_meta = orm_parallel_reads({
+        "comps": lambda: list(Complaint.objects.filter(booking_id__in=all_ids).order_by("-id").values()) if all_ids else [],
+        "wclaims": lambda: list(WarrantyClaim.objects.filter(booking_id__in=all_ids).order_by("-id").values()) if all_ids else [],
+    })
     combined_serialized = orm_serialize_bookings_batch(
-        nearby_rows + assigned_rows,
+        all_rows,
         viewer_role="workshop",
         distance_map=dist_map,
         include_details=True,
         preloaded_shops=preloaded_shops,
+        preloaded_complaints=extra_meta["comps"],
+        preloaded_wclaims=extra_meta["wclaims"],
+        full_detail_ids=full_detail_ids,
     )
     n_cnt = len(nearby_rows)
     nearby = []
@@ -254,8 +366,7 @@ def workshop_requests_view(request):
         "at_capacity": active_cnt >= shop_clean["max_active_jobs"],
         "unread_notifications": sum(1 for n in ws_notifs if not n["is_read"]),
     }
-    return json_response({
-        "csrf_token": sess["csrf_token"],
+    base_payload = {
         "shop": shop_clean,
         "radius_km": 25,
         "counts": counts,
@@ -272,7 +383,15 @@ def workshop_requests_view(request):
             "commission_outstanding": max(0, comm_owed - comm_paid),
             "commission_config": orm_get_commission_config(),
         },
-    })
+    }
+    _hot_cache_set(f"ws_req:{shop_id}", (fp_str, base_payload, time.monotonic()))
+    payload = dict(base_payload)
+    payload["csrf_token"] = sess["csrf_token"]
+    resp = json_response(payload)
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "private, no-cache"
+    resp["Vary"] = "Accept-Encoding"
+    return resp
 
 
 @require_POST
@@ -354,6 +473,7 @@ def workshop_accept_view(request, code):
             title=f"Mechanic Coming — Accepted by {shop['shop_name']} ({norm_code})",
             message=f"{shop['shop_name']} accepted your {b['service_mode'].replace('_', ' ')} request. Your mechanic ({mech_name or shop['owner_name']}) is assigned and on the way!",
         )
+        _hot_cache_clear()
         row = _get_booking_by_code(norm_code)
     return json_response({"booking": orm_serialize_booking(row, viewer_role="workshop")})
 
@@ -426,6 +546,7 @@ def workshop_reject_view(request, code):
             )
         else:
             orm_log_audit(s["user_id"], "workshop", sh_name, "WORKSHOP_DECLINED_NEARBY", "booking", norm_code, reason)
+        _hot_cache_clear()
     return json_response({"ok": True, "booking_code": norm_code, "reason": reason})
 
 
@@ -570,6 +691,7 @@ def workshop_handover_view(request, code):
                 created_at=t,
                 updated_at=t,
             )
+        Booking.objects.filter(id=b["id"]).update(updated_at=t)
         orm_log_audit(s["user_id"], "workshop", s["username"], "VEHICLE_HANDOVER_RECORDED", "booking", norm_code, f"odo={odo} fuel={fuel} returned={bool(returned_at)}")
         orm_create_notification(
             user_id=b["user_id"],
@@ -1053,6 +1175,7 @@ def workshop_confirm_payment_view(request, code):
             f"Workshop confirmed ৳{totals_total} ({eff_method}) payment received; order completed immediately",
         )
         orm_log_audit(s["user_id"], "workshop", s["username"], "WORKSHOP_PAYMENT_CONFIRMED", "booking", norm_code, f"৳{totals_total} via {eff_method}")
+        _hot_cache_clear()
         row = _get_booking_by_code(norm_code)
         paid_now = True
 

@@ -1,5 +1,6 @@
 """Plain Django ORM Views for All Admin Operations Endpoints (Group 5 of Phase 3)."""
 import csv
+import hashlib
 import io
 import json
 import math
@@ -7,11 +8,13 @@ import os
 import random
 import re
 import secrets
+import sys
+import time
 from datetime import timedelta
 from http import HTTPStatus
 
-from django.db import IntegrityError, transaction
-from django.db.models import F, Sum
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -75,6 +78,9 @@ from core.services import (
     VALID_VEHICLES,
     VALID_ZONES,
     _hot_cache_clear,
+    _hot_cache_epoch,
+    _hot_cache_get,
+    _hot_cache_set,
     _send_email_sync,
     build_whatsapp_url,
     get_email_provider_status,
@@ -596,6 +602,7 @@ def admin_vouchers_view(request):
 @role_required("admin", hide_as_not_found=True)
 def admin_voucher_delete_view(request, voucher_id):
     Voucher.objects.filter(id=voucher_id).delete()
+    _hot_cache_clear()
     return json_response({"deleted": True})
 
 
@@ -618,12 +625,17 @@ def admin_complaint_update_view(request, complaint_id):
         return json_response({"error": "Complaint not found."}, HTTPStatus.NOT_FOUND)
     st = str(data.get("status", "RESOLVED")).strip().upper()
     res_note = str(data.get("admin_resolution", "")).strip()[:500]
+    t = now_iso()
+    comp_row = Complaint.objects.filter(id=complaint_id).values("booking_id").first()
     Complaint.objects.filter(id=complaint_id).update(
         status=st,
         admin_resolution=res_note,
         resolved_by_admin_id=s.get("user_id"),
-        resolved_at=now_iso(),
+        resolved_at=t,
     )
+    if comp_row:
+        Booking.objects.filter(id=comp_row["booking_id"]).update(updated_at=t)
+    _hot_cache_clear()
     orm_log_audit(s.get("user_id"), "admin", s["username"], "COMPLAINT_UPDATED", "complaint", complaint_id, f"{st}: {res_note}")
     return json_response({"complaint": Complaint.objects.filter(id=complaint_id).values().first()})
 
@@ -646,7 +658,12 @@ def admin_warranty_claim_update_view(request, claim_id):
         return json_response({"error": "Warranty claim not found."}, HTTPStatus.NOT_FOUND)
     st = str(data.get("status", "APPROVED")).strip().upper()
     note = str(data.get("admin_note", "")).strip()[:400]
-    WarrantyClaim.objects.filter(id=claim_id).update(status=st, admin_note=note, resolved_at=now_iso())
+    t = now_iso()
+    wc_row = WarrantyClaim.objects.filter(id=claim_id).values("booking_id").first()
+    WarrantyClaim.objects.filter(id=claim_id).update(status=st, admin_note=note, resolved_at=t)
+    if wc_row:
+        Booking.objects.filter(id=wc_row["booking_id"]).update(updated_at=t)
+    _hot_cache_clear()
     return json_response({"claim": WarrantyClaim.objects.filter(id=claim_id).values().first()})
 
 
@@ -680,7 +697,8 @@ def admin_settlement_update_view(request, settlement_id):
             settled_by_admin_id=s.get("user_id"),
             settled_at=t,
         )
-        Booking.objects.filter(id=ws["booking_id"]).update(shop_payout_status=new_st)
+        Booking.objects.filter(id=ws["booking_id"]).update(shop_payout_status=new_st, updated_at=now_iso())
+        _hot_cache_clear()
         orm_log_audit(s.get("user_id"), "admin", s["username"], "SETTLEMENT_UPDATED", "settlement", settlement_id, f"{new_st} ref={pref}")
         fresh = WorkshopSettlement.objects.filter(id=settlement_id).values().first()
     return json_response({"settlement": fresh})
@@ -736,6 +754,7 @@ def admin_payment_verify_view(request, payment_id):
         else:
             Booking.objects.filter(id=b["id"]).update(payment_status="REJECTED", updated_at=t)
         orm_log_audit(s.get("user_id"), "admin", s["username"], f"PAYMENT_{new_st}", "payment", payment_id, note)
+        _hot_cache_clear()
         fresh = Payment.objects.filter(id=payment_id).values().first()
     return json_response({"payment": fresh})
 
@@ -773,6 +792,7 @@ def admin_refunds_create_view(request):
         )
         Booking.objects.filter(id=b["id"]).update(payment_status="REFUND_PENDING", status="REFUND_PENDING", updated_at=now_iso())
         orm_record_status_change(b["id"], b["status"], "REFUND_PENDING", s.get("user_id"), "admin", s["username"], f"Refund initiated: ৳{amount} ({reason})")
+        _hot_cache_clear()
         fresh = Refund.objects.filter(id=rf.id).values().first()
     return json_response({"refund": fresh}, HTTPStatus.CREATED)
 
@@ -788,6 +808,7 @@ def admin_refund_update_view(request, refund_id):
         t = now_iso()
         Refund.objects.filter(id=refund_id).update(status="REFUNDED", processed_at=t)
         Booking.objects.filter(id=rf["booking_id"]).update(status="REFUNDED", payment_status="REFUNDED", updated_at=t)
+        _hot_cache_clear()
         fresh = Refund.objects.filter(id=refund_id).values().first()
     return json_response({"refund": fresh})
 
@@ -797,6 +818,53 @@ def admin_refund_update_view(request, refund_id):
 @role_required("admin", hide_as_not_found=True)
 def admin_bootstrap_view(request):
     s = request.mech_session
+
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+              (SELECT COUNT(*) FROM bookings),
+              (SELECT MAX(updated_at) FROM bookings),
+              (SELECT MAX(rated_at) FROM bookings),
+              (SELECT COUNT(*) FROM users),
+              (SELECT COUNT(*) FROM partner_shops),
+              (SELECT MAX(id) FROM audit_logs),
+              (SELECT COUNT(*) FROM payments),
+              (SELECT COUNT(*) FROM complaints),
+              (SELECT COUNT(*) FROM warranty_claims),
+              (SELECT COUNT(*) FROM membership_subscriptions),
+              (SELECT COUNT(*) FROM workshop_settlements),
+              (SELECT COUNT(*) FROM vouchers),
+              (SELECT COUNT(*) FROM ads)
+            """
+        )
+        fp_row = cur.fetchone()
+    fp_str = json.dumps([fp_row, _hot_cache_epoch()], default=str)
+    accepts_gz = "gzip" in (request.META.get("HTTP_ACCEPT_ENCODING") or "").lower()
+    fp_hash = hashlib.md5(fp_str.encode("utf-8")).hexdigest()[:16]
+    etag = f'"{fp_hash}{"-gz" if accepts_gz else ""}"'
+
+    inm_raw = (request.META.get("HTTP_IF_NONE_MATCH") or "").strip()
+    if inm_raw:
+        inm_tags = [t.strip() for t in inm_raw.split(",") if t.strip()]
+        if etag in inm_tags or f"W/{etag}" in inm_tags:
+            resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
+            resp["ETag"] = etag
+            resp["Cache-Control"] = "private, no-cache"
+            resp["Vary"] = "Accept-Encoding"
+            return resp
+
+    if "test" not in sys.argv:
+        cached_boot = _hot_cache_get("admin_bootstrap_bundle")
+        if cached_boot and cached_boot[0] == fp_str and (time.monotonic() - cached_boot[2]) <= 15.0:
+            payload = dict(cached_boot[1])
+            payload["csrf_token"] = s["csrf_token"]
+            resp = json_response(payload)
+            resp["ETag"] = etag
+            resp["Cache-Control"] = "private, no-cache"
+            resp["Vary"] = "Accept-Encoding"
+            return resp
+
     all_cfg = orm_get_all_settings({
         "membership_plans": DEFAULT_MEMBERSHIP_PLANS,
         "visit_fees": DEFAULT_VISIT_FEES,
@@ -808,7 +876,26 @@ def admin_bootstrap_view(request):
     diag_config = all_cfg.get("diagnosis_config", DEFAULT_DIAGNOSIS_CONFIG)
     g_cid = orm_get_google_client_id()
     wa_biz = orm_get_whatsapp_business_phone()
-    comm_cfg = orm_get_commission_config()
+
+    raw_comm = all_cfg.get("commission_config", DEFAULT_COMMISSION_CONFIG)
+    if not isinstance(raw_comm, dict):
+        raw_comm = dict(DEFAULT_COMMISSION_CONFIG)
+    try:
+        c_rate = max(0.0, min(50.0, round(float(raw_comm.get("default_rate_pct", 0.0) or 0.0), 2)))
+    except (TypeError, ValueError):
+        c_rate = 0.0
+    c_base = str(raw_comm.get("calculation_base") or "labor_and_parts").strip().lower()
+    if c_base not in VALID_COMMISSION_BASES:
+        c_base = "labor_and_parts"
+    c_cycle = str(raw_comm.get("settlement_cycle") or "weekly").strip().lower()
+    if c_cycle not in ("weekly", "biweekly", "monthly"):
+        c_cycle = "weekly"
+    comm_cfg = {
+        "default_rate_pct": c_rate,
+        "calculation_base": c_base,
+        "settlement_cycle": c_cycle,
+        "configured": bool(raw_comm.get("configured", False)),
+    }
 
     fetched = orm_parallel_reads({
         "bookings": lambda: list(Booking.objects.order_by("-id").values()),
@@ -873,20 +960,46 @@ def admin_bootstrap_view(request):
     jobs_by_shop = {}
     rej_counts_by_shop = {}
     paid_by_shop = {}
+    sos_bookings = 0
+    home_bookings = 0
+    in_workshop_bookings = 0
+    whatsapp_bookings = 0
+    completed_cnt = 0
+    cancelled_cnt = 0
+    active_open_cnt = 0
+    terminal_admin = ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")
+
     for b in booking_rows:
-        if (
-            b["service_mode"] == "roadside"
-            and not b["assigned_shop_id"]
-            and b["status"] in ("REQUESTED", "SEARCHING_WORKSHOP")
-            and (b["created_at"] or "") < five_mins_ago
-        ):
-            sos_watchdog.append({
-                "booking_code": b["booking_code"],
-                "customer_name": b["customer_name"],
-                "zone": b["zone"],
-                "created_at": b["created_at"],
-                "preferred_shop_id": b["preferred_shop_id"],
-            })
+        sm = b["service_mode"]
+        st = b["status"]
+        if sm == "roadside":
+            sos_bookings += 1
+            if (
+                not b["assigned_shop_id"]
+                and st in ("REQUESTED", "SEARCHING_WORKSHOP")
+                and (b["created_at"] or "") < five_mins_ago
+            ):
+                sos_watchdog.append({
+                    "booking_code": b["booking_code"],
+                    "customer_name": b["customer_name"],
+                    "zone": b["zone"],
+                    "created_at": b["created_at"],
+                    "preferred_shop_id": b["preferred_shop_id"],
+                })
+        elif sm == "home":
+            home_bookings += 1
+        elif sm == "in_workshop":
+            in_workshop_bookings += 1
+
+        if b["booking_source"] in ("WHATSAPP", "WHATSAPP_ADMIN"):
+            whatsapp_bookings += 1
+        if st == "COMPLETED":
+            completed_cnt += 1
+        elif st in ("CANCELLED", "REJECTED"):
+            cancelled_cnt += 1
+        if st not in terminal_admin:
+            active_open_cnt += 1
+
         ash = b["assigned_shop_id"]
         if ash:
             jobs_by_shop.setdefault(ash, []).append(b)
@@ -934,13 +1047,13 @@ def admin_bootstrap_view(request):
         "verified_workshops": sum(1 for sh in shops_rows if sh["verification_status"] == "VERIFIED"),
         "pending_workshops": sum(1 for sh in shops_rows if sh["verification_status"] != "VERIFIED"),
         "total_bookings": len(booking_rows),
-        "sos_bookings": sum(1 for b in booking_rows if b["service_mode"] == "roadside"),
-        "home_bookings": sum(1 for b in booking_rows if b["service_mode"] == "home"),
-        "in_workshop_bookings": sum(1 for b in booking_rows if b["service_mode"] == "in_workshop"),
-        "whatsapp_bookings": sum(1 for b in booking_rows if b["booking_source"] in ("WHATSAPP", "WHATSAPP_ADMIN")),
-        "completed": sum(1 for b in booking_rows if b["status"] == "COMPLETED"),
-        "cancelled": sum(1 for b in booking_rows if b["status"] in ("CANCELLED", "REJECTED")),
-        "active_open": sum(1 for b in booking_rows if b["status"] not in ("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED", "REJECTED")),
+        "sos_bookings": sos_bookings,
+        "home_bookings": home_bookings,
+        "in_workshop_bookings": in_workshop_bookings,
+        "whatsapp_bookings": whatsapp_bookings,
+        "completed": completed_cnt,
+        "cancelled": cancelled_cnt,
+        "active_open": active_open_cnt,
         "open_complaints": sum(1 for c in complaints if c["status"] in ("OPEN", "INVESTIGATING")),
         "open_warranty_claims": sum(1 for w in warranty_claims if w["status"] in ("SUBMITTED", "IN_REVIEW")),
         "pending_payments": sum(1 for p in pays if p["status"] == "PAYMENT_VERIFICATION_PENDING"),
@@ -958,8 +1071,7 @@ def admin_bootstrap_view(request):
         "sos_watchdog_count": len(sos_watchdog),
         "quote_spike_count": len(quote_spike_bookings),
     }
-    return json_response({
-        "csrf_token": s["csrf_token"],
+    base_payload = {
         "membership_plans": plans,
         "commission_config": comm_cfg,
         "analytics": analytics,
@@ -986,7 +1098,16 @@ def admin_bootstrap_view(request):
         "sos_watchdog": sos_watchdog,
         "workshop_scorecards": workshop_scorecards,
         "quote_spike_bookings": quote_spike_bookings,
-    })
+    }
+    if "test" not in sys.argv:
+        _hot_cache_set("admin_bootstrap_bundle", (fp_str, base_payload, time.monotonic()))
+    payload = dict(base_payload)
+    payload["csrf_token"] = s["csrf_token"]
+    resp = json_response(payload)
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "private, no-cache"
+    resp["Vary"] = "Accept-Encoding"
+    return resp
 
 
 @require_GET
@@ -1068,83 +1189,85 @@ def admin_commission_settings_view(request):
 @role_required("admin", hide_as_not_found=True)
 def admin_commission_ledger_view(request):
     comm_cfg = orm_get_commission_config()
-    shops = list(PartnerShop.objects.order_by("id").values())
-    ledger = []
-    comm_paid_map = {
-        row["shop_id"]: int(row["total_paid"] or 0)
-        for row in WorkshopCommissionPayment.objects.values("shop_id").annotate(total_paid=Sum("amount"))
-    }
-    paid_bookings_all = list(Booking.objects.filter(payment_status="PAID", assigned_shop_id__isnull=False).values())
+    fetched = orm_parallel_reads({
+        "shops": lambda: list(PartnerShop.objects.order_by("id").values()),
+        "comm_paid": lambda: {
+            row["shop_id"]: int(row["total_paid"] or 0)
+            for row in WorkshopCommissionPayment.objects.values("shop_id").annotate(total_paid=Sum("amount"))
+        },
+        "paid_bookings": lambda: list(Booking.objects.filter(payment_status="PAID", assigned_shop_id__isnull=False).values()),
+        "recent_payments": lambda: list(
+            WorkshopCommissionPayment.objects.order_by("-id")[:40].values(
+                "id", "shop_id", "amount", "payment_method", "reference", "note", "recorded_by_admin_id", "created_at",
+                shop_name=F("shop__shop_name"),
+            )
+        ),
+    })
     paid_by_shop = {}
-    for pb in paid_bookings_all:
+    for pb in fetched["paid_bookings"]:
         paid_by_shop.setdefault(pb["assigned_shop_id"], []).append(pb)
-
-    for sh in shops:
-        eff_rate, eff_base = orm_resolve_shop_commission_rule(shop_id=sh["id"])
-        paid_bookings = paid_by_shop.get(sh["id"], [])
-        gross_paid = 0
-        comm_owed = 0
-        for pb in paid_bookings:
-            b_tots = compute_booking_approved_totals(pb)
-            gross_paid += b_tots["total"]
-            c_val = int(pb["platform_commission"] or 0)
-            if c_val <= 0 and b_tots["total"] > 0:
-                c_val, _, _ = orm_compute_booking_commission(pb, totals=b_tots)
-            comm_owed += c_val
-        comm_paid = comm_paid_map.get(sh["id"], 0)
-        ledger.append({
-            "shop_id": sh["id"],
-            "shop_name": sh["shop_name"],
-            "owner_name": sh["owner_name"],
-            "phone": sh["phone"],
-            "zone": sh["zone"],
-            "commission_rate_pct": eff_rate,
-            "commission_rate_override": sh["commission_rate_override"],
-            "commission_base": eff_base,
-            "commission_paused": bool(sh["commission_paused"]),
-            "is_suspended": bool(sh["is_suspended"]),
-            "paid_jobs_count": len(paid_bookings),
-            "gross_paid": gross_paid,
-            "commission_owed": comm_owed,
-            "commission_paid": comm_paid,
-            "balance_due": max(0, comm_owed - comm_paid),
-        })
-    recent_payments = list(
-        WorkshopCommissionPayment.objects.order_by("-id")[:40].values(
-            "id", "shop_id", "amount", "payment_method", "reference", "note", "recorded_by_admin_id", "created_at",
-            shop_name=F("shop__shop_name"),
-        )
-    )
-    return json_response({"commission_config": comm_cfg, "ledger": ledger, "commission_payments": recent_payments})
+    ledger = _compute_shop_ledger(fetched["shops"], comm_cfg, paid_by_shop, fetched["comm_paid"])
+    return json_response({"commission_config": comm_cfg, "ledger": ledger, "commission_payments": fetched["recent_payments"]})
 
 
 @require_GET
 @rate_limit_api("api_get", 240, 60)
 @role_required("admin", hide_as_not_found=True)
 def admin_analytics_view(request):
-    total_bookings = Booking.objects.count()
-    whatsapp_bookings = Booking.objects.filter(booking_source__in=("WHATSAPP", "WHATSAPP_ADMIN")).count()
-    completed = Booking.objects.filter(status="COMPLETED").count()
-    active_open = Booking.objects.exclude(status__in=("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED")).count()
-    open_complaints = Complaint.objects.filter(status__in=("OPEN", "INVESTIGATING")).count()
-    pending_payments = Payment.objects.filter(status="PAYMENT_VERIFICATION_PENDING").count()
-    verified_rev = int(Payment.objects.filter(status="PAID").aggregate(s=Sum("amount"))["s"] or 0)
-    pending_settlements = int(WorkshopSettlement.objects.filter(status="PENDING").aggregate(s=Sum("net_shop_payout"))["s"] or 0)
-    audits = list(AuditLog.objects.order_by("-id")[:50].values())
-    return json_response({
-        "total_bookings": total_bookings,
-        "whatsapp_bookings": whatsapp_bookings,
-        "completed": completed,
-        "active_open": active_open,
-        "open_complaints": open_complaints,
-        "pending_payments": pending_payments,
-        "verified_revenue": verified_rev,
-        "pending_settlements": pending_settlements,
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+              (SELECT COUNT(*) FROM bookings),
+              (SELECT MAX(updated_at) FROM bookings),
+              (SELECT COUNT(*) FROM payments),
+              (SELECT COALESCE(SUM(amount), 0) FROM payments),
+              (SELECT COUNT(*) FROM partner_shops),
+              (SELECT COUNT(*) FROM workshop_settlements),
+              (SELECT COALESCE(SUM(net_shop_payout), 0) FROM workshop_settlements WHERE status = 'PENDING'),
+              (SELECT COUNT(*) FROM complaints),
+              (SELECT MAX(id) FROM audit_logs)
+            """
+        )
+        fp_row = cur.fetchone()
+    fp_str = json.dumps([fp_row, _hot_cache_epoch()], default=str)
+    cached = _hot_cache_get("admin_analytics_bundle")
+    if cached and cached[0] == fp_str and (time.monotonic() - cached[2]) <= 15.0:
+        return json_response(cached[1])
+
+    res = orm_parallel_reads({
+        "b_agg": lambda: Booking.objects.aggregate(
+            total_bookings=Count("id"),
+            whatsapp_bookings=Count("id", filter=Q(booking_source__in=("WHATSAPP", "WHATSAPP_ADMIN"))),
+            completed=Count("id", filter=Q(status="COMPLETED")),
+            active_open=Count("id", filter=~Q(status__in=("COMPLETED", "CANCELLED", "CLOSED_WITHOUT_REPAIR", "REFUNDED"))),
+        ),
+        "p_agg": lambda: Payment.objects.aggregate(
+            pending_payments=Count("id", filter=Q(status="PAYMENT_VERIFICATION_PENDING")),
+            verified_revenue=Sum("amount", filter=Q(status="PAID")),
+        ),
+        "open_complaints": lambda: Complaint.objects.filter(status__in=("OPEN", "INVESTIGATING")).count(),
+        "pending_settlements": lambda: int(WorkshopSettlement.objects.filter(status="PENDING").aggregate(s=Sum("net_shop_payout"))["s"] or 0),
+        "audits": lambda: list(AuditLog.objects.order_by("-id")[:50].values()),
+    })
+    b_agg = res["b_agg"]
+    p_agg = res["p_agg"]
+    payload = {
+        "total_bookings": int(b_agg["total_bookings"] or 0),
+        "whatsapp_bookings": int(b_agg["whatsapp_bookings"] or 0),
+        "completed": int(b_agg["completed"] or 0),
+        "active_open": int(b_agg["active_open"] or 0),
+        "open_complaints": res["open_complaints"],
+        "pending_payments": int(p_agg["pending_payments"] or 0),
+        "verified_revenue": int(p_agg["verified_revenue"] or 0),
+        "pending_settlements": res["pending_settlements"],
         "db_engine": DB_ENGINE,
         "ephemeral_storage": IS_EPHEMERAL_ENV and not USE_POSTGRES,
         "whatsapp_business_phone": orm_get_whatsapp_business_phone(),
-        "audit_logs": audits,
-    })
+        "audit_logs": res["audits"],
+    }
+    _hot_cache_set("admin_analytics_bundle", (fp_str, payload, time.monotonic()))
+    return json_response(payload)
 
 
 @require_GET
@@ -1413,6 +1536,7 @@ def admin_workshop_commission_payment_view(request, shop_id):
             created_at=now_iso(),
         )
         orm_log_audit(s.get("user_id"), "admin", s["username"], "WORKSHOP_COMMISSION_PAID", "shop", shop_id, f"৳{amount} via {pm} ref={ref}")
+        _hot_cache_clear()
         fresh = WorkshopCommissionPayment.objects.filter(id=wcp.id).values().first()
     return json_response({"payment": fresh}, HTTPStatus.CREATED)
 
@@ -1446,6 +1570,7 @@ def admin_blocked_phones_create_view(request):
 @role_required("admin", hide_as_not_found=True)
 def admin_blocked_phone_delete_view(request, phone):
     BlockedPhone.objects.filter(phone=str(phone).strip()).delete()
+    _hot_cache_clear()
     return json_response({"deleted": True})
 
 

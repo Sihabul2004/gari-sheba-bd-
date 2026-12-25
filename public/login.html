@@ -8,360 +8,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" data-async-font="1" />
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <style>
-    .auth-split {
-      min-height: 100vh;
-      display: grid;
-      grid-template-columns: 44% 56%;
-      background: #F8F7F4;
-    }
-    .auth-hero-panel {
-      position: relative;
-      overflow: hidden;
-      background: #181E24;
-      color: #F8F7F4;
-      padding: 36px 44px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 28px;
-      border-right: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .auth-hero-panel::after {
-      content: "";
-      position: absolute;
-      inset: auto 0 0 0;
-      height: 240px;
-      background: url("/hero-bay.webp") right bottom / cover no-repeat;
-      opacity: 0.22;
-      mask-image: linear-gradient(180deg, transparent 0%, #000 75%);
-      -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 75%);
-      pointer-events: none;
-    }
-    .auth-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 12px;
-      color: #ffffff;
-      position: relative;
-      z-index: 1;
-      width: fit-content;
-    }
-    .auth-brand img {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: #fff;
-      padding: 2px;
-      object-fit: contain;
-    }
-    .auth-hero-content {
-      position: relative;
-      z-index: 1;
-      max-width: 430px;
-    }
-    .auth-hero-title {
-      margin: 0 0 12px;
-      font-size: clamp(24px, 2.7vw, 32px);
-      line-height: 1.18;
-      font-weight: 500;
-      letter-spacing: -0.02em;
-      color: #FFFFFF;
-    }
-    .auth-hero-sub {
-      margin: 0 0 24px;
-      font-size: 15px;
-      line-height: 1.55;
-      color: #CBD5E1;
-    }
-    .auth-feature-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .auth-feature-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 13.5px;
-      color: #E2E8F0;
-    }
-    .auth-feature-ico {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: #CBD5E1;
-      flex-shrink: 0;
-    }
-    .auth-charter-card {
-      position: relative;
-      z-index: 1;
-      max-width: 430px;
-      padding: 16px 20px;
-      border-radius: 12px;
-      background: #232B32;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      border-top: 2px solid #B84218;
-      color: #E2E8F0;
-      font-size: 13px;
-      line-height: 1.55;
-    }
-    .auth-charter-quote {
-      font-size: 14px;
-      font-weight: 500;
-      color: #FFFFFF;
-      margin: 4px 0 8px;
-    }
-    .auth-ticket-rail {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      padding-top: 10px;
-      border-top: 1px dashed rgba(255, 255, 255, 0.16);
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: #94A3B8;
-    }
-    .auth-form-panel {
-      background: #F8F7F4;
-      padding: 24px 32px 48px;
-      display: flex;
-      flex-direction: column;
-    }
-    .auth-topbar {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 24px;
-    }
-    .auth-back-link {
-      font-size: 13px;
-      font-weight: 500;
-      color: #536B82;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .auth-back-link:hover {
-      color: #232B32;
-    }
-    .auth-center-wrap {
-      margin: auto;
-      width: 100%;
-      max-width: 430px;
-      min-width: 0;
-      box-sizing: border-box;
-    }
-    #googleLoginSlot {
-      max-width: 100%;
-      overflow: hidden;
-    }
-    @media (max-width: 560px) {
-      .form-grid-2 {
-        grid-template-columns: 1fr !important;
-      }
-    }
-    .auth-head-badge {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      background: #FDF2ED;
-      border: 1px solid #F7D3C4;
-      color: #B84218;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 12px;
-    }
-    .auth-page-h1 {
-      margin: 0 0 4px;
-      font-size: 24px;
-      font-weight: 500;
-      color: #232B32;
-    }
-    .auth-page-sub {
-      margin: 0 0 20px;
-      font-size: 14px;
-      color: #4B5660;
-    }
-    .auth-card {
-      position: relative;
-      overflow: hidden;
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid rgba(35, 43, 50, 0.10);
-      border-radius: 16px;
-      padding: 24px;
-      box-shadow: 0 8px 24px rgba(24, 30, 36, 0.06);
-    }
-    .auth-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      padding: 4px;
-      background: var(--surface-muted);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      margin-bottom: 18px;
-    }
-    .auth-tab {
-      min-height: 36px;
-      border: none;
-      border-radius: var(--radius-xs);
-      background: transparent;
-      color: var(--ink-secondary);
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .auth-tab.active {
-      background: var(--surface);
-      color: var(--ink);
-      font-weight: 600;
-      box-shadow: var(--shadow-sm);
-    }
-    .google-btn {
-      width: 100%;
-      min-height: 42px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--ink);
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      cursor: pointer;
-    }
-    .google-btn:hover {
-      background: var(--surface-muted);
-    }
-    .divider {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 14px 0;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .divider::before,
-    .divider::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: var(--border);
-    }
-    .auth-label-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-    .auth-label-row label {
-      margin-bottom: 0;
-    }
-    .auth-inline-link {
-      background: transparent;
-      border: none;
-      padding: 0;
-      color: #B84218;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: underline;
-    }
-    .auth-pass-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-    .auth-pass-wrap input {
-      padding-right: 40px;
-      width: 100%;
-    }
-    .auth-eye-btn {
-      position: absolute;
-      right: 10px;
-      background: transparent;
-      border: none;
-      color: #536B82;
-      cursor: pointer;
-      padding: 4px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .portal-note {
-      margin-top: 16px;
-      padding: 11px 13px;
-      border-radius: var(--radius-sm);
-      background: var(--surface-muted);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--ink-secondary);
-      line-height: 1.6;
-    }
-    @media (max-width: 960px) {
-      .auth-split {
-        grid-template-columns: 1fr;
-        min-height: auto;
-      }
-      .auth-hero-panel {
-        padding: 16px 20px;
-        gap: 12px;
-      }
-      .auth-hero-panel::after,
-      .auth-charter-card,
-      .auth-feature-list {
-        display: none;
-      }
-      .auth-hero-title {
-        font-size: 20px;
-        margin-bottom: 4px;
-      }
-      .auth-hero-sub {
-        margin-bottom: 0;
-        font-size: 13.5px;
-      }
-      .auth-form-panel {
-        padding: 20px 16px 40px;
-      }
-      .auth-card {
-        padding: 20px 16px;
-      }
-    }
-    @media (max-width: 520px) {
-      .auth-hero-content {
-        display: none;
-      }
-      .auth-hero-panel {
-        padding: 12px 16px;
-      }
-      .auth-topbar {
-        margin-bottom: 16px;
-      }
-    }
-  </style>
 </head>
 <body>
 <main class="auth-split">
-  <!-- Left Brand & Feature Panel -->
   <section class="auth-hero-panel">
     <a href="/" class="auth-brand">
-      <img src="/logo.jpg" alt="MECH" />
+      <img src="/logo.jpg" alt="MECH" width="40" height="40" />
       <div>
-        <div style="font-family:var(--font-display);font-size:18px;font-weight:600;color:#ffffff;">MECH Bangladesh</div>
+        <div style="font-family:var(--font-display);font-size:18px;font-weight:600;color:#fff;">MECH Bangladesh</div>
         <div style="font-size:11.5px;color:#94A3B8;">Workshop Marketplace</div>
       </div>
     </a>
@@ -373,19 +29,19 @@
       <div class="auth-feature-list">
         <div class="auth-feature-item">
           <span class="auth-feature-ico">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           </span>
           <span>SOS rescue, In-Home &amp; In-Workshop bay booking</span>
         </div>
         <div class="auth-feature-item">
           <span class="auth-feature-ico">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
           </span>
           <span>Digital garage with auto specs &amp; oil reminders</span>
         </div>
         <div class="auth-feature-item">
           <span class="auth-feature-ico">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </span>
           <span>Approved itemized quotes &amp; 4-digit OTP closure</span>
         </div>
@@ -393,7 +49,7 @@
     </div>
 
     <div class="auth-charter-card">
-      <div style="font-family:var(--font-mono);font-size:11px;color:#94A3B8;">Honest garage charter · 8:00 AM – 11:00 PM</div>
+      <div class="mono" style="font-size:11px;color:#94A3B8;">Honest garage charter · 8:00 AM – 11:00 PM</div>
       <div class="auth-charter-quote">Every repair quote is reviewed and approved by you before repair work begins.</div>
       <div class="auth-ticket-rail">
         <span>01 Request</span>
@@ -404,11 +60,10 @@
     </div>
   </section>
 
-  <!-- Right Auth Workspace Panel -->
   <section class="auth-form-panel">
     <div class="auth-topbar">
       <a href="/" class="auth-back-link">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
         <span>Back to Marketplace</span>
       </a>
       <div id="authLangSlot"></div>
@@ -452,7 +107,7 @@
             <div class="auth-pass-wrap">
               <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
               <button type="button" class="auth-eye-btn" id="toggleLoginPassBtn" aria-label="Show password">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
           </div>
@@ -477,7 +132,7 @@
               </div>
               <div class="field">
                 <label for="resetNewPass">New Password</label>
-                <input id="resetNewPass" type="password" placeholder="Min 6 characters" />
+                <input id="resetNewPass" type="password" placeholder="Min 8 characters" />
               </div>
             </div>
             <button type="button" class="btn btn-primary btn-sm btn-block" id="submitResetBtn">Update Password</button>
@@ -512,12 +167,12 @@
             <div class="field-error" id="regEmailErr" role="alert"></div>
             <input id="regEmail" type="email" placeholder="you@gmail.com" required />
           </div>
-          <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle,#f8fafc);margin-bottom:14px;">
+          <div class="field" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-subtle);margin-bottom:14px;">
             <label for="regOtpCode">Email Verification OTP (6 digits)</label>
             <div class="field-error" id="regOtpErr" role="alert"></div>
             <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
               <input id="regOtpCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1;min-width:0;" required />
-              <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button" style="white-space:nowrap;">Send OTP</button>
+              <button class="btn btn-secondary btn-sm" id="sendRegOtpBtn" type="button">Send OTP</button>
             </div>
             <div id="regOtpInfo" style="font-size:12px;color:var(--ink-secondary);margin-top:6px;">Enter your email above and click <strong>Send OTP</strong>, or use <strong>Continue with Google</strong> for 1-tap instant sign-up.</div>
           </div>
@@ -527,7 +182,7 @@
             <div class="auth-pass-wrap">
               <input id="regPassword" type="password" placeholder="At least 8 characters" required />
               <button type="button" class="auth-eye-btn" id="toggleRegPassBtn" aria-label="Show password">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
             <div class="pwd-meter" id="regPwdMeter" aria-hidden="true">
@@ -544,7 +199,8 @@
   </section>
 </main>
 
-<script src="/i18n.js?v=8"></script>
-<script src="/login.js?v=8"></script>
+<script src="/i18n.js?v=9" defer></script>
+<script src="/ui-components.js?v=9" defer></script>
+<script src="/login.js?v=9" defer></script>
 </body>
 </html>

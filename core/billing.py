@@ -814,7 +814,10 @@ def get_user_membership_summary(conn, user_id):
     }
 
 
-def orm_get_user_membership_summary(user_id):
+_UNSET = object()
+
+
+def orm_get_user_membership_summary(user_id, user_row=None, pending_sub=_UNSET, user_bookings=None):
     """ORM membership summary matching get_user_membership_summary payload."""
     from core.models import Booking, MembershipSubscription, User
     from core.services import orm_get_setting
@@ -835,7 +838,11 @@ def orm_get_user_membership_summary(user_id):
             "pending_subscription": None,
         }
 
-    u = User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    u = (
+        user_row
+        if user_row is not None
+        else User.objects.filter(id=user_id).values("membership_plan", "membership_expires_at").first()
+    )
     raw_plan = (u["membership_plan"] if u else "free") or "free"
     exp = (u["membership_expires_at"] if u else "") or ""
     today_str = dhaka_now().strftime("%Y-%m-%d")
@@ -844,23 +851,37 @@ def orm_get_user_membership_summary(user_id):
     cfg = plans.get(eff_plan, free_cfg)
 
     month_prefix = dhaka_now().strftime("%Y-%m")
-    used_month = (
-        Booking.objects.filter(
-            user_id=user_id,
-            membership_free_visit_used=1,
-            created_at__startswith=month_prefix,
-        )
-        .exclude(status="CANCELLED")
-        .count()
-    )
     total_fv = int(cfg.get("free_visits", 0))
+    if user_bookings is not None and len(user_bookings) < 120:
+        used_month = sum(
+            1
+            for b in user_bookings
+            if b.get("membership_free_visit_used") == 1
+            and b.get("status") != "CANCELLED"
+            and str(b.get("created_at") or "").startswith(month_prefix)
+        )
+    elif total_fv == 0 and raw_plan == "free":
+        used_month = 0
+    else:
+        used_month = (
+            Booking.objects.filter(
+                user_id=user_id,
+                membership_free_visit_used=1,
+                created_at__startswith=month_prefix,
+            )
+            .exclude(status="CANCELLED")
+            .count()
+        )
     rem_fv = max(0, total_fv - used_month)
-    pending_sub = (
-        MembershipSubscription.objects.filter(user_id=user_id, status="PENDING_VERIFICATION")
-        .order_by("-id")
-        .values()
-        .first()
-    )
+    if pending_sub is _UNSET:
+        pending_sub_val = (
+            MembershipSubscription.objects.filter(user_id=user_id, status="PENDING_VERIFICATION")
+            .order_by("-id")
+            .values()
+            .first()
+        )
+    else:
+        pending_sub_val = pending_sub
     return {
         "effective_plan": eff_plan,
         "stored_plan": raw_plan,
@@ -872,7 +893,7 @@ def orm_get_user_membership_summary(user_id):
         "warranty_days": int(cfg.get("warranty_days", 3)),
         "expires_at": exp[:10] if exp else "",
         "is_expired": is_expired,
-        "pending_subscription": pending_sub,
+        "pending_subscription": pending_sub_val,
     }
 
 

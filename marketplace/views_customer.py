@@ -33,6 +33,7 @@ from core.models import (
 from core.services import (
     VALID_VEHICLES,
     VALID_ZONES,
+    _hot_cache_clear,
     normalize_area_value,
     orm_get_setting,
     orm_log_audit,
@@ -179,6 +180,7 @@ def customer_profile_view(request):
             update_fields["saved_addresses_json"] = json.dumps(clean_addrs)
 
         User.objects.filter(id=sess["user_id"]).update(**update_fields)
+        _hot_cache_clear()
         u_fresh = User.objects.filter(id=sess["user_id"]).values().first()
         return json_response({"user": sanitize_user(u_fresh)})
 

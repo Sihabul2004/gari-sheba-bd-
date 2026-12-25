@@ -87,6 +87,7 @@ from core.services import (
     orm_shop_meets_booking_capabilities,
     orm_upsert_workshop_settlement,
     orm_verify_and_consume_email_otp,
+    phone_candidates,
     reject_tampered_client_financials,
     resolve_problem_price_for_shop,
     sanitize_shop,
@@ -693,6 +694,7 @@ def _bookings_customer_create_view(request):
             customer_name,
             "Booking created and broadcast to capable workshops within 25 km",
         )
+        _hot_cache_clear()
         serialized = _reload_serialized_customer(b_obj.id)
         return json_response({"booking": serialized, "tracking_secret": tracking_secret}, HTTPStatus.CREATED)
 
@@ -984,6 +986,7 @@ def bookings_quick_view(request):
             f"Customer chose independent workshop: {shop_label} (Marketplace disclaimer accepted)",
         )
         orm_log_audit(uid, "customer", customer_name, "MARKETPLACE_QUICK_BOOKING", "booking", booking_code, f"PreferredShop={pref_shop_id} Zone={zone} Mode={service_mode}")
+        _hot_cache_clear()
 
         wa_biz = orm_get_whatsapp_business_phone()
         wa_msg = (
@@ -1242,11 +1245,11 @@ def bookings_track_view(request):
         norm_ph, ph_err = validate_bd_phone(phone)
         if ph_err:
             return json_response({"error": ph_err}, HTTPStatus.BAD_REQUEST)
-        for r in Booking.objects.order_by("-id").values():
-            if normalize_phone(r["customer_phone"]) == norm_ph:
-                if sess["role"] == "admin" or r["user_id"] == v_uid:
-                    row = r
-                    break
+        cands = phone_candidates(norm_ph)
+        qs = Booking.objects.filter(customer_phone__in=cands) if cands else Booking.objects.none()
+        if sess["role"] != "admin":
+            qs = qs.filter(user_id=v_uid)
+        row = qs.order_by("-id").values().first()
     else:
         return json_response({"error": "Booking code or valid Bangladesh phone number is required."}, HTTPStatus.BAD_REQUEST)
 
@@ -1373,6 +1376,7 @@ def booking_admin_patch_view(request, code):
             norm_code,
             json.dumps({k: v for k, v in fields.items() if k != "updated_at"}),
         )
+        _hot_cache_clear()
         fresh = Booking.objects.filter(id=existing["id"]).values().first()
         return json_response({"booking": orm_serialize_booking(fresh, viewer_role="admin")})
 
@@ -1473,6 +1477,8 @@ def booking_messages_view(request, code):
                 user_id=b["user_id"], role="customer", booking_code=norm_code, category="chat",
                 title=f"Message from {sender_name} ({norm_code})", message=msg_text[:140],
             )
+        Booking.objects.filter(id=b["id"]).update(updated_at=now_iso())
+        _hot_cache_clear()
         return json_response({"message": BookingMessage.objects.filter(id=m_obj.id).values().first()}, HTTPStatus.CREATED)
 
 
@@ -1512,6 +1518,7 @@ def booking_cancel_view(request, code):
             b["customer_name"],
             reason,
         )
+        _hot_cache_clear()
         return json_response({"booking": _reload_serialized_customer(b["id"])})
 
 
@@ -2178,6 +2185,7 @@ def booking_submit_payment_view(request, code):
             )
             orm_record_status_change(b["id"], b["status"], b["status"], actor_uid, "customer", b["customer_name"], f"Payment submitted via {method} (৳{totals['total']})")
 
+        _hot_cache_clear()
         return json_response({"booking": _reload_serialized_customer(b["id"])})
 
 
@@ -2240,12 +2248,15 @@ def booking_complaints_view(request, code):
         if not _is_owner(b, sess=sess, tracking_secret=t_sec):
             return json_response({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
         actor_uid = sess.get("user_id") if sess else b["user_id"]
+        t = now_iso()
         Complaint.objects.create(
-            booking_id=b["id"], user_id=actor_uid, category=cat, description=desc, status="OPEN", created_at=now_iso()
+            booking_id=b["id"], user_id=actor_uid, category=cat, description=desc, status="OPEN", created_at=t
         )
         if cat == "BILLING_DISPUTE" and b["status"] not in ("COMPLETED", "CLOSED_WITHOUT_REPAIR"):
-            Booking.objects.filter(id=b["id"]).update(status="DISPUTED", updated_at=now_iso())
+            Booking.objects.filter(id=b["id"]).update(status="DISPUTED", updated_at=t)
             orm_record_status_change(b["id"], b["status"], "DISPUTED", actor_uid, "customer", b["customer_name"], f"Dispute opened: {desc}")
+        else:
+            Booking.objects.filter(id=b["id"]).update(updated_at=t)
         orm_create_notification(role="admin", booking_code=norm_code, category="complaint", title=f"Customer Complaint ({norm_code}): {cat}", message=desc[:200])
         if b["assigned_shop_id"]:
             orm_create_notification(role="workshop", shop_id=b["assigned_shop_id"], booking_code=norm_code, category="complaint", title=f"Complaint Filed ({norm_code})", message=f"{cat}: {desc[:180]}")
@@ -2272,9 +2283,11 @@ def booking_warranty_claim_view(request, code):
         if not _is_owner(b, sess=sess, tracking_secret=t_sec):
             return json_response({"error": "Not authorised."}, HTTPStatus.FORBIDDEN)
         actor_uid = sess.get("user_id") if sess else b["user_id"]
+        t = now_iso()
         WarrantyClaim.objects.create(
-            booking_id=b["id"], user_id=actor_uid, issue_description=desc, status="SUBMITTED", created_at=now_iso()
+            booking_id=b["id"], user_id=actor_uid, issue_description=desc, status="SUBMITTED", created_at=t
         )
+        Booking.objects.filter(id=b["id"]).update(updated_at=t)
         orm_create_notification(role="admin", booking_code=norm_code, category="warranty", title=f"Warranty Claim Submitted ({norm_code})", message=desc[:200])
         if b["assigned_shop_id"]:
             orm_create_notification(role="workshop", shop_id=b["assigned_shop_id"], booking_code=norm_code, category="warranty", title=f"Warranty Claim ({norm_code})", message=desc[:180])

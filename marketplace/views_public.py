@@ -1,9 +1,12 @@
 """Plain Django ORM Views for Public Discovery & Marketplace APIs (Group 1 of Phase 3)."""
+import hashlib
 import json
+import time
 from http import HTTPStatus
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Avg, Count, Q
+from django.http import HttpResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core.db import (
@@ -27,6 +30,7 @@ from core.services import (
     IS_EPHEMERAL_ENV,
     VALID_ZONES,
     _hot_cache_clear,
+    _hot_cache_epoch,
     _hot_cache_get,
     _hot_cache_get_swr,
     _hot_cache_set,
@@ -157,10 +161,32 @@ def _get_catalog_payload():
     return _hot_cache_get_swr("catalog", _build_catalog_payload)
 
 
+def _etag_json_response(request, payload, cache_key=None):
+    accepts_gz = "gzip" in (request.META.get("HTTP_ACCEPT_ENCODING") or "").lower()
+    suffix = "-gz" if accepts_gz else ""
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    h = hashlib.md5(raw).hexdigest()[:16]
+    etag = f'"{h}{suffix}"'
+    inm_raw = (request.META.get("HTTP_IF_NONE_MATCH") or "").strip()
+    if inm_raw:
+        inm_tags = [t.strip() for t in inm_raw.split(",") if t.strip()]
+        if etag in inm_tags or f"W/{etag}" in inm_tags:
+            resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
+            resp["ETag"] = etag
+            resp["Cache-Control"] = "public, no-cache"
+            resp["Vary"] = "Accept-Encoding"
+            return resp
+    resp = json_response(payload)
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "public, no-cache"
+    resp["Vary"] = "Accept-Encoding"
+    return resp
+
+
 @require_GET
 @rate_limit_api("api_get", 240, 60)
 def catalog_view(request):
-    return json_response(_get_catalog_payload())
+    return _etag_json_response(request, _get_catalog_payload(), cache_key="catalog")
 
 
 def _build_workshops_discover_cache():
@@ -439,9 +465,43 @@ def workshops_discover_view(request):
 @rate_limit_api("api_get", 240, 60)
 def workshop_detail_view(request, shop_id):
     ws_id = int(shop_id)
-    sh = PartnerShop.objects.filter(id=ws_id, is_suspended=0).values().first()
-    if not sh:
-        return json_response({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+    sess = get_session(request)
+    is_admin_or_self = bool(
+        sess and (sess["role"] == "admin" or (sess["role"] == "workshop" and sess.get("shop_id") == ws_id))
+    )
+    with connection.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+              ps.*,
+              b.b_cnt, b.b_max_upd, b.b_max_rated, b.b_max_rep
+            FROM partner_shops ps
+            CROSS JOIN (
+              SELECT COUNT(*) AS b_cnt, MAX(updated_at) AS b_max_upd, MAX(rated_at) AS b_max_rated, MAX(workshop_replied_at) AS b_max_rep
+              FROM bookings
+              WHERE assigned_shop_id = %s
+            ) b
+            WHERE ps.id = %s AND ps.is_suspended = 0
+            """,
+            [ws_id, ws_id],
+        )
+        row = cur.fetchone()
+        if not row:
+            return json_response({"error": "Workshop not found."}, HTTPStatus.NOT_FOUND)
+        cols = [col[0] for col in cur.description]
+
+    row_dict = dict(zip(cols, row))
+    b_cnt = row_dict.pop("b_cnt", 0)
+    b_max_upd = row_dict.pop("b_max_upd", None)
+    b_max_rated = row_dict.pop("b_max_rated", None)
+    b_max_rep = row_dict.pop("b_max_rep", None)
+    sh = row_dict
+
+    fp_str = json.dumps([sh, b_cnt, b_max_upd, b_max_rated, b_max_rep, _hot_cache_epoch()], default=str)
+    cache_key = f"ws_detail:{ws_id}:{int(is_admin_or_self)}"
+    cached = _hot_cache_get(cache_key)
+    if cached and cached[0] == fp_str and (time.monotonic() - cached[2]) <= 15.0:
+        return json_response(cached[1])
 
     sh_clean = sanitize_shop(sh)
     st = Booking.objects.filter(assigned_shop_id=ws_id, status="COMPLETED").aggregate(
@@ -477,14 +537,10 @@ def workshop_detail_view(request, shop_id):
         "diagnosis_config": DEFAULT_DIAGNOSIS_CONFIG,
     })
 
-    sess = get_session(request)
-    is_admin_or_self = bool(
-        sess and (sess["role"] == "admin" or (sess["role"] == "workshop" and sess.get("shop_id") == ws_id))
-    )
     rev_cnt = int(st["review_count"] or 0)
     avg_r = round(float(st["avg_rating"]), 1) if st["avg_rating"] is not None else 0.0
     zone = sh["zone"]
-    return json_response({
+    payload = {
         "workshop": {
             "id": sh["id"],
             "shop_name": sh["shop_name"],
@@ -526,7 +582,9 @@ def workshop_detail_view(request, shop_id):
             "reviews": reviews,
             "maps_url": f"https://www.openstreetmap.org/?mlat={sh['lat']}&mlon={sh['lng']}#map=15/{sh['lat']}/{sh['lng']}" if (sh["lat"] and sh["lng"]) else "",
         }
-    })
+    }
+    _hot_cache_set(cache_key, (fp_str, payload, time.monotonic()))
+    return json_response(payload)
 
 
 @require_http_methods(["GET", "POST"])
@@ -541,12 +599,11 @@ def ads_collection_view(request):
     sess = get_session(request)
     include_all = (request.GET.get("all") == "1") and bool(sess and sess["role"] == "admin")
     if not include_all:
-        return json_response(
-            _hot_cache_get_swr(
-                "ads_public",
-                lambda: {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())},
-            )
+        ads_payload = _hot_cache_get_swr(
+            "ads_public",
+            lambda: {"ads": list(Ad.objects.filter(is_active=1).order_by("id").values())},
         )
+        return _etag_json_response(request, ads_payload, cache_key="ads_public")
 
     qs = Ad.objects.all().order_by("-id")
     return json_response({"ads": list(qs.values())})
@@ -609,20 +666,11 @@ def _get_reviews_public_payload():
 @require_GET
 @rate_limit_api("api_get", 240, 60)
 def reviews_view(request):
-    return json_response(_get_reviews_public_payload())
+    return _etag_json_response(request, _get_reviews_public_payload(), cache_key="reviews_public")
 
 
-def build_home_bootstrap_dict(request):
-    """Assemble full homepage bootstrap payload from SWR caches + current session."""
-    from marketplace.views_auth import me_view
+def _build_home_public_bundle():
     from core.services import orm_get_google_client_id
-
-    me_resp = me_view(request)
-    try:
-        me_data = json.loads(me_resp.content.decode("utf-8"))
-    except Exception:
-        me_data = {"authenticated": False, "role": None}
-
     cat_data = _get_catalog_payload()
     ads_data = _hot_cache_get_swr(
         "ads_public",
@@ -630,10 +678,29 @@ def build_home_bootstrap_dict(request):
     )
     rev_data = _get_reviews_public_payload()
     base_disc = _hot_cache_get_swr("workshops_discover_all", _build_workshops_discover_cache)
+    return {
+        "catalog": cat_data,
+        "ads": ads_data.get("ads", []),
+        "reviews": rev_data,
+        "auth_config": {
+            "google_client_id": orm_get_google_client_id(),
+            "whatsapp_business_phone": cat_data.get("whatsapp_business_phone", ""),
+        },
+        "workshops_raw": base_disc["workshops"],
+        "available_areas": sorted({w["zone_label"] for w in base_disc["workshops"] if w.get("zone_label")}),
+    }
+
+
+def build_home_bootstrap_dict(request):
+    """Assemble full homepage bootstrap payload from SWR caches + fresh per-request me/csrf_token."""
+    from marketplace.views_auth import _build_me_dict
+
+    me_data = _build_me_dict(request)
+    pub = _hot_cache_get_swr("home_public_bundle", _build_home_public_bundle)
 
     now_str = now_iso()
     disc_shops = []
-    for raw_w in base_disc["workshops"]:
+    for raw_w in pub["workshops_raw"]:
         w_snoozed = bool(raw_w.get("snooze_until") and str(raw_w["snooze_until"]) > now_str)
         w = dict(raw_w)
         w["is_snoozed"] = w_snoozed
@@ -642,16 +709,13 @@ def build_home_bootstrap_dict(request):
 
     return {
         "me": me_data,
-        "catalog": cat_data,
-        "ads": ads_data.get("ads", []),
-        "reviews": rev_data,
-        "auth_config": {
-            "google_client_id": orm_get_google_client_id(),
-            "whatsapp_business_phone": cat_data.get("whatsapp_business_phone", ""),
-        },
+        "catalog": pub["catalog"],
+        "ads": pub["ads"],
+        "reviews": pub["reviews"],
+        "auth_config": pub["auth_config"],
         "discover": {
             "workshops": disc_shops,
-            "available_areas": sorted({w["zone_label"] for w in base_disc["workshops"] if w.get("zone_label")}),
+            "available_areas": pub["available_areas"],
         },
     }
 

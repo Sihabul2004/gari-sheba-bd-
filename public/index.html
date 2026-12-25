@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MECH — Trusted Vehicle Repair &amp; Workshop Marketplace (Dhaka)</title>
-  <meta name="description" content="Choose verified Dhaka car &amp; motorcycle workshops directly for SOS emergency rescue, In-Home mechanic visits, and In-Workshop service." />
+  <meta name="description" content="Choose verified Dhaka car and motorcycle workshops directly for SOS emergency rescue, In-Home mechanic visits, and In-Workshop service." />
   <meta name="theme-color" content="#232B32" />
   <link rel="icon" type="image/jpeg" href="/logo.jpg" />
   <link rel="manifest" href="/manifest.json" />
@@ -12,13 +12,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" data-async-font="1" />
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
 <body class="v3-body">
   <div class="ops-strip">
     <div class="container v3-ops-inner">
       <div class="v3-ops-left">
-        <span class="dot-live"></span>
+        <span class="dot-live" aria-hidden="true"></span>
         <span>Operating Hours: 8:00 AM – 11:00 PM · Open across verified workshop locations</span>
       </div>
       <div class="v3-ops-right">
@@ -32,7 +32,7 @@
   <header class="v3-navbar">
     <div class="container v3-nav-inner">
       <a href="/" class="brand">
-        <img src="/logo.jpg" alt="MECH" class="brand-logo" />
+        <img src="/logo.jpg" alt="MECH" class="brand-logo" width="36" height="36" />
         <div>
           <span>MECH</span>
           <span class="brand-sub">Workshop Marketplace BD</span>
@@ -49,7 +49,7 @@
       </nav>
 
       <div class="v3-nav-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="v3LangToggleBtn">বাংলা</button>
+        <div id="langSwitchSlot"></div>
         <button type="button" class="btn btn-secondary btn-sm v3-notif-btn" id="v3NotifBtn" style="display:none;" aria-label="Notifications">
           <span id="v3NotifIcon"></span>
           <span class="v3-notif-badge" id="v3NotifBadge" style="display:none;">0</span>
@@ -78,7 +78,7 @@
         <div class="v3-footer-brand">
           <div class="v3-footer-brand-row">
             <a href="/" class="v3-footer-logo-wrap">
-              <img src="/logo.jpg" alt="MECH" class="v3-footer-logo" />
+              <img src="/logo.jpg" alt="MECH" class="v3-footer-logo" width="32" height="32" />
             </a>
             <div>
               <div class="v3-footer-bname">MECH Bangladesh</div>
@@ -101,17 +101,17 @@
           <div class="v3-footer-heading">Support &amp; partners</div>
           <div class="v3-footer-right-actions">
             <a href="tel:01700000000" class="v3-footer-contact-row" id="v3FooterPhoneLink" data-i18n-skip="1">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
               <span id="v3FooterPhoneText">01700-000000</span>
             </a>
             <button type="button" class="v3-footer-contact-row" id="v3FooterWaBtn">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>WhatsApp</span>
             </button>
           </div>
           <div class="v3-footer-partner-row">
             <a href="/workshop" class="v3-footer-link">Workshop Portal</a>
-            <span aria-hidden="true" style="color:#475569;">·</span>
+            <span aria-hidden="true">·</span>
             <button type="button" class="v3-footer-link" id="v3FooterPartnerBtn">List Your Workshop</button>
           </div>
         </div>
@@ -120,7 +120,7 @@
       <div class="v3-footer-bottom">
         <div class="v3-footer-legal">
           <span>&copy; 2026 MECH Bangladesh</span>
-          <span aria-hidden="true" style="color:#475569;">·</span>
+          <span aria-hidden="true">·</span>
           <span>Cash · bKash · Nagad</span>
         </div>
         <div class="v3-footer-legal">
@@ -131,11 +131,10 @@
     </div>
   </footer>
 
-  <!-- Notification Drawer -->
   <aside id="v3NotifDrawer" class="v3-drawer" style="display:none;" aria-label="Notifications">
     <div class="v3-drawer-head">
       <strong>Notifications</strong>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div class="v3-nav-actions">
         <button type="button" class="btn btn-secondary btn-xs" id="v3MarkReadBtn">Mark all read</button>
         <button type="button" class="btn btn-secondary btn-xs" id="v3CloseNotifBtn">Close</button>
       </div>
@@ -143,7 +142,6 @@
     <div id="v3NotifList" class="v3-drawer-body"></div>
   </aside>
 
-  <!-- Global Modal -->
   <div id="v3ModalBackdrop" class="v3-modal-backdrop" style="display:none;">
     <div class="v3-modal" role="dialog" aria-modal="true" aria-labelledby="v3ModalTitle">
       <div class="v3-modal-head">
@@ -154,8 +152,7 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation -->
-  <nav class="v3-bottom-nav mobile-only" id="v3BottomNav" aria-label="Mobile Navigation">
+  <nav class="v3-bottom-nav" id="v3BottomNav" aria-label="Mobile Navigation">
     <button type="button" class="v3-bottom-item active" data-v3-view="home">
       <span class="v3-bnav-icon" data-icon="home"></span>
       <span>Home</span>
@@ -176,8 +173,8 @@
 
   <div id="v3Toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/i18n.js?v=8"></script>
-  <script src="/ui-components.js?v=8"></script>
-  <script src="/app.js?v=8"></script>
+  <script src="/i18n.js?v=9" defer></script>
+  <script src="/ui-components.js?v=9" defer></script>
+  <script src="/app.js?v=9" defer></script>
 </body>
 </html>

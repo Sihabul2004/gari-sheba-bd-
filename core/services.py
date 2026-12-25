@@ -87,20 +87,18 @@ ALLOWED_ORIGINS = {
 }
 IS_EPHEMERAL_ENV = bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL"))
 
-CSP_HEADER = (
-    "default-src 'self'; "
-    "script-src 'self' https://accounts.google.com/gsi/client; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; "
-    "font-src 'self' https://fonts.gstatic.com; "
-    "img-src 'self' data: https://*.googleusercontent.com; "
-    "connect-src 'self' https://accounts.google.com/gsi/; "
-    "frame-src https://accounts.google.com/gsi/; "
-    "object-src 'none'; "
-    "worker-src 'self'; "
-    "manifest-src 'self'; "
-    "base-uri 'self'; "
-    "frame-ancestors 'none'"
-)
+from core.middleware import CSP_HEADER  # noqa: F401
+
+
+def phone_candidates(raw_phone):
+    """Return indexed lookup variants for a normalized BD phone number."""
+    norm = normalize_phone(raw_phone)
+    if not norm:
+        return []
+    cands = [norm]
+    if norm.startswith("01") and len(norm) == 11:
+        cands.extend([f"+88{norm}", f"88{norm}"])
+    return cands
 
 STATIC_MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -148,6 +146,11 @@ _HOT_CACHE_LOCK = threading.Lock()
 _HOT_REFRESH_INFLIGHT = set()
 _HOT_CACHE_TTL = 180.0
 _HOT_CACHE_STALE_TTL = 86400.0
+_HOT_CACHE_EPOCH = 0
+
+
+def _hot_cache_epoch():
+    return _HOT_CACHE_EPOCH
 
 
 def _hot_cache_get(key):
@@ -214,11 +217,15 @@ def _hot_cache_get_swr(key, builder_fn):
 def _hot_cache_set(key, val):
     with _HOT_CACHE_LOCK:
         _HOT_CACHE[key] = (val, time.monotonic())
+        if not str(key).endswith("_etag_hash"):
+            _HOT_CACHE.pop(f"{key}_etag_hash", None)
 
 
 def _hot_cache_clear():
+    global _HOT_CACHE_EPOCH
     with _HOT_CACHE_LOCK:
         _HOT_CACHE.clear()
+        _HOT_CACHE_EPOCH += 1
 
 
 # Thread-safe in-memory session cache (TTL 30s) to eliminate duplicate DB round-trips per request
@@ -1231,6 +1238,7 @@ def serialize_bookings_batch(
     preloaded_payments=None,
     preloaded_complaints=None,
     preloaded_wclaims=None,
+    full_detail_ids=None,
 ):
     """
     Serialize multiple bookings in constant SQL queries instead of N+1 per-booking round-trips.
@@ -1442,7 +1450,7 @@ def serialize_bookings_batch(
             continue
 
         vp_details = None
-        if include_details != "summary":
+        if include_details != "summary" and (full_detail_ids is None or bid in full_detail_ids):
             if data.get("vehicle_profile_id"):
                 vp_details = vp_map.get(int(data["vehicle_profile_id"]))
             if not vp_details and data.get("vehicle_model"):
@@ -1727,17 +1735,59 @@ def orm_notify_payment_disbursed(b_row, amount, method_label):
 
 
 def orm_find_active_unpaid_booking(user_id=None, phone=""):
+    from django.db.models import Q
     from core.models import Booking
     norm = normalize_phone(phone)
-    qs = Booking.objects.exclude(status__in=("CANCELLED", "REFUNDED")).order_by("-id").values()
+    q = Q()
+    if user_id:
+        q |= Q(user_id=user_id)
+    if norm:
+        cands = phone_candidates(norm)
+        if cands:
+            q |= Q(customer_phone__in=cands)
+    if not q:
+        return None
+    qs = (
+        Booking.objects.filter(q)
+        .exclude(status__in=("CANCELLED", "REFUNDED"))
+        .exclude(status__in=("COMPLETED", "CLOSED_WITHOUT_REPAIR"), payment_status__in=("PAID", "REFUNDED"))
+        .order_by("-id")
+        .values()
+    )
     for r in qs:
         if is_booking_fully_settled(r):
             continue
-        if user_id and r["user_id"] == user_id:
-            return r
-        if norm and normalize_phone(r["customer_phone"]) == norm:
-            return r
+        return r
     return None
+
+
+def _probe_child_tables_exist(detail_ids, need_pays=True, need_comps=True, need_wclaims=True):
+    from django.db import connection
+    if not detail_ids:
+        return set()
+    ph = ",".join("%s" for _ in detail_ids)
+    checks = [
+        ("diag", f"EXISTS(SELECT 1 FROM diagnosis_reports WHERE booking_id IN ({ph}))", detail_ids),
+        ("sv", f"EXISTS(SELECT 1 FROM additional_visit_requests WHERE booking_id IN ({ph}))", detail_ids),
+        ("hist", f"EXISTS(SELECT 1 FROM booking_status_history WHERE booking_id IN ({ph}))", detail_ids),
+        ("photos", f"EXISTS(SELECT 1 FROM work_photos WHERE booking_id IN ({ph}))", detail_ids),
+        ("ho", f"EXISTS(SELECT 1 FROM vehicle_handovers WHERE booking_id IN ({ph}))", detail_ids),
+        ("msgs", f"EXISTS(SELECT 1 FROM booking_messages WHERE booking_id IN ({ph}))", detail_ids),
+    ]
+    if need_pays:
+        checks.append(("pays", f"EXISTS(SELECT 1 FROM payments WHERE booking_id IN ({ph}))", detail_ids))
+    if need_comps:
+        checks.append(("comps", f"EXISTS(SELECT 1 FROM complaints WHERE booking_id IN ({ph}))", detail_ids))
+    if need_wclaims:
+        checks.append(("wclaims", f"EXISTS(SELECT 1 FROM warranty_claims WHERE booking_id IN ({ph}))", detail_ids))
+    sql = "SELECT " + ", ".join(f"CASE WHEN {expr} THEN 1 ELSE 0 END" for _, expr, _ in checks)
+    params = []
+    for _, _, p in checks:
+        params.extend(p)
+    with connection.cursor() as cur:
+        cur.execute(sql, params)
+        row = cur.fetchone()
+    return {checks[i][0] for i, v in enumerate(row or ()) if v}
 
 
 def orm_serialize_bookings_batch(
@@ -1751,6 +1801,8 @@ def orm_serialize_bookings_batch(
     preloaded_payments=None,
     preloaded_complaints=None,
     preloaded_wclaims=None,
+    preloaded_vehicles=None,
+    full_detail_ids=None,
 ):
     from core.models import (
         AdditionalVisitRequest,
@@ -1793,9 +1845,16 @@ def orm_serialize_bookings_batch(
         for sr in PartnerShop.objects.filter(id__in=needed_shop_ids).values():
             shops_map[int(sr["id"])] = sanitize_shop(sr)
 
-    vp_map = {}
+    vp_map = dict(preloaded_vehicles) if preloaded_vehicles is not None else {}
     if include_details != "summary":
-        vp_ids = sorted({int(r["vehicle_profile_id"]) for r in rows if r["vehicle_profile_id"] and int(r["id"]) in visible_ids})
+        vp_ids = sorted({
+            int(r["vehicle_profile_id"])
+            for r in rows
+            if r["vehicle_profile_id"]
+            and int(r["id"]) in visible_ids
+            and int(r["vehicle_profile_id"]) not in vp_map
+            and (full_detail_ids is None or int(r["id"]) in full_detail_ids)
+        })
         if vp_ids:
             for vd in VehicleProfile.objects.filter(id__in=vp_ids).values():
                 try:
@@ -1831,19 +1890,36 @@ def orm_serialize_bookings_batch(
                 ).order_by("-version_num").values()
             )
 
-        if include_details is True:
-            read_jobs["diag"] = lambda: list(DiagnosisReport.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
-            read_jobs["sv"] = lambda: list(AdditionalVisitRequest.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
-            read_jobs["hist"] = lambda: list(BookingStatusHistory.objects.filter(booking_id__in=visible_ids).order_by("id").values())
-            read_jobs["photos"] = lambda: list(WorkPhoto.objects.filter(booking_id__in=visible_ids).order_by("id").values())
-            read_jobs["ho"] = lambda: list(VehicleHandover.objects.filter(booking_id__in=visible_ids).values())
-            read_jobs["msgs"] = lambda: list(BookingMessage.objects.filter(booking_id__in=visible_ids).order_by("id").values())
-            if preloaded_payments is None:
-                read_jobs["pays"] = lambda: list(Payment.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
-            if preloaded_complaints is None:
-                read_jobs["comps"] = lambda: list(Complaint.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
-            if preloaded_wclaims is None:
-                read_jobs["wclaims"] = lambda: list(WarrantyClaim.objects.filter(booking_id__in=visible_ids).order_by("-id").values())
+        detail_ids = (
+            [bid for bid in visible_ids if bid in full_detail_ids]
+            if (include_details is True and full_detail_ids is not None)
+            else (visible_ids if include_details is True else [])
+        )
+        if detail_ids:
+            existing_tables = _probe_child_tables_exist(
+                detail_ids,
+                need_pays=(preloaded_payments is None),
+                need_comps=(preloaded_complaints is None),
+                need_wclaims=(preloaded_wclaims is None),
+            )
+            if "diag" in existing_tables:
+                read_jobs["diag"] = lambda: list(DiagnosisReport.objects.filter(booking_id__in=detail_ids).order_by("-id").values())
+            if "sv" in existing_tables:
+                read_jobs["sv"] = lambda: list(AdditionalVisitRequest.objects.filter(booking_id__in=detail_ids).order_by("-id").values())
+            if "hist" in existing_tables:
+                read_jobs["hist"] = lambda: list(BookingStatusHistory.objects.filter(booking_id__in=detail_ids).order_by("id").values())
+            if "photos" in existing_tables:
+                read_jobs["photos"] = lambda: list(WorkPhoto.objects.filter(booking_id__in=detail_ids).order_by("id").values())
+            if "ho" in existing_tables:
+                read_jobs["ho"] = lambda: list(VehicleHandover.objects.filter(booking_id__in=detail_ids).values())
+            if "msgs" in existing_tables:
+                read_jobs["msgs"] = lambda: list(BookingMessage.objects.filter(booking_id__in=detail_ids).order_by("id").values())
+            if preloaded_payments is None and "pays" in existing_tables:
+                read_jobs["pays"] = lambda: list(Payment.objects.filter(booking_id__in=detail_ids).order_by("-id").values())
+            if preloaded_complaints is None and "comps" in existing_tables:
+                read_jobs["comps"] = lambda: list(Complaint.objects.filter(booking_id__in=detail_ids).order_by("-id").values())
+            if preloaded_wclaims is None and "wclaims" in existing_tables:
+                read_jobs["wclaims"] = lambda: list(WarrantyClaim.objects.filter(booking_id__in=detail_ids).order_by("-id").values())
 
         batch_res = orm_parallel_reads(read_jobs)
 
@@ -1861,7 +1937,7 @@ def orm_serialize_bookings_batch(
             for qv in batch_res["qvs_pending"]:
                 quotes_by_b.setdefault(int(qv["booking_id"]), []).append(qv)
 
-        if include_details is True:
+        if include_details is True and detail_ids:
             for dd in batch_res.get("diag", []):
                 try:
                     dd["photo_paths"] = json.loads(dd.get("photo_paths_json") or "[]")
@@ -1968,7 +2044,7 @@ def orm_serialize_bookings_batch(
             continue
 
         vp_details = None
-        if include_details != "summary":
+        if include_details != "summary" and (full_detail_ids is None or bid in full_detail_ids):
             if data.get("vehicle_profile_id"):
                 vp_details = vp_map.get(int(data["vehicle_profile_id"]))
             if not vp_details and data.get("vehicle_model"):
@@ -2148,14 +2224,22 @@ def orm_find_or_create_whatsapp_customer(customer_name, customer_phone, zone="ba
     """ORM equivalent of find_or_create_whatsapp_customer."""
     from core.models import User
     norm = normalize_phone(customer_phone)
-    for row in User.objects.filter(role="customer").values("id", "phone", "default_address"):
-        if normalize_phone(row["phone"]) == norm:
-            if address_text and not row["default_address"]:
-                User.objects.filter(id=row["id"]).update(
-                    default_address=address_text[:250],
-                    default_zone=zone if zone in VALID_ZONES else "bashundhara",
-                )
-            return row["id"]
+    cands = phone_candidates(norm)
+    row = (
+        User.objects.filter(role="customer", phone__in=cands)
+        .order_by("id")
+        .values("id", "phone", "default_address")
+        .first()
+        if cands
+        else None
+    )
+    if row:
+        if address_text and not row["default_address"]:
+            User.objects.filter(id=row["id"]).update(
+                default_address=address_text[:250],
+                default_zone=zone if zone in VALID_ZONES else "bashundhara",
+            )
+        return row["id"]
     base_uname = f"wa_{norm}"
     uname = base_uname
     n = 1

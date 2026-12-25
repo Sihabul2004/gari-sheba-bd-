@@ -1,4 +1,5 @@
 """Native Django Views for MECH HTML Portals, Static Assets, Uploads & SEO."""
+import gzip
 import hashlib
 import html
 import json
@@ -21,6 +22,7 @@ from core.services import (
 
 _ASSET_MEM_CACHE = {}
 _ASSET_MEM_LOCK = threading.Lock()
+_COMPRESSIBLE_EXTS = {".html", ".css", ".js", ".json", ".svg"}
 
 
 def _read_public_asset_cached(real_target):
@@ -29,13 +31,21 @@ def _read_public_asset_cached(real_target):
     with _ASSET_MEM_LOCK:
         cached = _ASSET_MEM_CACHE.get(real_target)
         if cached and cached[0] == mtime:
-            return cached[1], cached[2]
+            return cached[1], cached[2], cached[3], cached[4]
     with open(real_target, "rb") as f:
         raw = f.read()
-    etag = f'"{hashlib.md5(raw).hexdigest()[:16]}"'
+    base_hash = hashlib.md5(raw).hexdigest()[:16]
+    etag = f'"{base_hash}"'
+    ext = os.path.splitext(real_target)[1].lower()
+    if ext in _COMPRESSIBLE_EXTS:
+        gz_bytes = gzip.compress(raw, compresslevel=6)
+        gz_etag = f'"{base_hash}-gz"'
+    else:
+        gz_bytes = None
+        gz_etag = etag
     with _ASSET_MEM_LOCK:
-        _ASSET_MEM_CACHE[real_target] = (mtime, raw, etag)
-    return raw, etag
+        _ASSET_MEM_CACHE[real_target] = (mtime, raw, etag, gz_bytes, gz_etag)
+    return raw, etag, gz_bytes, gz_etag
 
 
 def _can_view_upload(filename, sess, tracking_secret):
@@ -80,15 +90,19 @@ def _can_view_upload(filename, sess, tracking_secret):
             (rel, rel, rel, rel),
         ).fetchone()
         if not b:
-            for dr in conn.execute("SELECT booking_id, photo_paths_json FROM diagnosis_reports").fetchall():
-                if rel in (dr["photo_paths_json"] or ""):
-                    b = conn.execute("SELECT * FROM bookings WHERE id = ?", (dr["booking_id"],)).fetchone()
-                    break
+            dr = conn.execute(
+                "SELECT booking_id FROM diagnosis_reports WHERE photo_paths_json LIKE ? LIMIT 1",
+                (f"%{rel}%",),
+            ).fetchone()
+            if dr:
+                b = conn.execute("SELECT * FROM bookings WHERE id = ?", (dr["booking_id"],)).fetchone()
         if not b:
-            for ho in conn.execute("SELECT booking_id, handover_photo_paths_json FROM vehicle_handovers").fetchall():
-                if rel in (ho["handover_photo_paths_json"] or ""):
-                    b = conn.execute("SELECT * FROM bookings WHERE id = ?", (ho["booking_id"],)).fetchone()
-                    break
+            ho = conn.execute(
+                "SELECT booking_id FROM vehicle_handovers WHERE handover_photo_paths_json LIKE ? LIMIT 1",
+                (f"%{rel}%",),
+            ).fetchone()
+            if ho:
+                b = conn.execute("SELECT * FROM bookings WHERE id = ?", (ho["booking_id"],)).fetchone()
         if not b:
             return False
         if sess:
@@ -159,6 +173,7 @@ def serve_public_asset(request, **_kwargs):
         "/styles.css": "styles.css",
         "/ui-components.js": "ui-components.js",
         "/i18n.js": "i18n.js",
+        "/i18n-bn.json": "i18n-bn.json",
         "/app.js": "app.js",
         "/logo.jpg": "logo.jpg",
         "/hero-bay.webp": "hero-bay.webp",
@@ -198,7 +213,7 @@ def serve_public_asset(request, **_kwargs):
 
     ext = os.path.splitext(real_target)[1].lower()
     ctype = STATIC_MIME_TYPES.get(ext, "application/octet-stream")
-    raw, etag = _read_public_asset_cached(real_target)
+    raw, etag, gz_bytes, gz_etag = _read_public_asset_cached(real_target)
 
     if target_name == "index.html":
         get_token(request)
@@ -216,22 +231,44 @@ def serve_public_asset(request, **_kwargs):
         resp["Pragma"] = "no-cache"
         return resp
 
-    if (request.META.get("HTTP_IF_NONE_MATCH") or "").strip() == etag:
-        resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
-        resp["ETag"] = etag
-        resp["Cache-Control"] = "public, max-age=86400" if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico") else "public, max-age=3600, stale-while-revalidate=86400"
-        return resp
-
-    resp = HttpResponse(raw, content_type=ctype)
-    resp["ETag"] = etag
-    if ext in (".jpg", ".jpeg", ".png", ".webp", ".ico"):
-        resp["Cache-Control"] = "public, max-age=86400"
-    elif ext in (".css", ".js"):
-        resp["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=86400"
-    else:
+    is_html_or_sw = target_name in ("login.html", "workshop.html", "admin.html", "sw.js")
+    if is_html_or_sw:
         get_token(request)
-        resp["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        cache_ctl = "no-cache, no-store, must-revalidate"
+    elif target_name in ("workshop.js", "admin.js"):
+        cache_ctl = "private, max-age=3600"
+    else:
+        cache_ctl = "public, max-age=86400"
+
+    accepts_gz = bool(
+        gz_bytes is not None
+        and "gzip" in (request.META.get("HTTP_ACCEPT_ENCODING") or "").lower()
+    )
+    active_etag = gz_etag if accepts_gz else etag
+
+    if not is_html_or_sw:
+        inm_raw = (request.META.get("HTTP_IF_NONE_MATCH") or "").strip()
+        if inm_raw:
+            inm_tags = [t.strip() for t in inm_raw.split(",") if t.strip()]
+            if active_etag in inm_tags or f"W/{active_etag}" in inm_tags:
+                resp = HttpResponse(status=HTTPStatus.NOT_MODIFIED)
+                resp["ETag"] = active_etag
+                resp["Cache-Control"] = cache_ctl
+                if gz_bytes is not None:
+                    resp["Vary"] = "Accept-Encoding"
+                return resp
+
+    body_bytes = gz_bytes if accepts_gz else raw
+    resp = HttpResponse(body_bytes, content_type=ctype)
+    if accepts_gz:
+        resp["Content-Encoding"] = "gzip"
+    if gz_bytes is not None:
+        resp["Vary"] = "Accept-Encoding"
+    if is_html_or_sw:
         resp["Pragma"] = "no-cache"
+    else:
+        resp["ETag"] = active_etag
+    resp["Cache-Control"] = cache_ctl
     return resp
 
 
