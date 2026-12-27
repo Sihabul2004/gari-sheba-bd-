@@ -818,7 +818,8 @@ function bindDynamicEvents(){
       if(reduced||!("IntersectionObserver"in window)){revEls.forEach(el=>el.classList.add("is-visible"));}
       else{
         const io=new IntersectionObserver(entries=>{entries.forEach(en=>{if(en.isIntersecting){en.target.classList.add("is-visible");io.unobserve(en.target);}});},{threshold:0.08,rootMargin:"0px 0px -32px 0px"});
-        revEls.forEach(el=>io.observe(el));
+        const vh=window.innerHeight||900;
+        revEls.forEach(el=>{const r=el.getBoundingClientRect();if(r.top<vh+40){el.classList.add("is-visible");}else{io.observe(el);}});
       }
     }
   })();
