@@ -722,3 +722,112 @@ html[data-theme="dark"] .mech-ticket-micro{color:#B5C0CB}
 @media (prefers-reduced-motion:reduce){
   .v3-orb-copper,.v3-orb-steel,.v3-live-ping-ring,.v3-radar-ring-outer,.v3-radar-ring-mid,.v3-radar-sweep,.v3-radar-pin::after,.v3-radar-float{animation:none!important}
 }
+/* ============================================================================
+   v17: Unified Open Hero Canvas (Exact match to user's aa.html design)
+   - Single open hero panel, zero inner card around the radar
+   - Removed engine/wheel slides; only the live 20 km dispatch radar remains
+   ============================================================================ */
+.v3-scene-hero.v3-open-hero{
+  background:#090C10!important;
+  border:1px solid rgba(255,255,255,0.08)!important;
+  border-radius:24px;
+  padding:0!important;
+  overflow:hidden;
+  margin-bottom:20px;
+}
+.v3-open-hero-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.18fr) minmax(0,0.82fr);
+  align-items:center;
+  gap:40px;
+  padding:60px 52px 62px!important;
+}
+.v3-open-hero .v3-hero-title{
+  font-size:clamp(34px,4.4vw,56px)!important;
+  line-height:1.06!important;
+  letter-spacing:-0.025em;
+  font-weight:800;
+  color:#FFFFFF;
+  margin:14px 0 18px;
+}
+.v3-open-hero .v3-hero-accent{
+  background:linear-gradient(90deg,#FB923C,#EA580C 55%,#F59E0B);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent!important;
+}
+.v3-open-hero .v3-hero-sub{
+  max-width:520px;
+  font-size:15.5px;
+  line-height:1.65;
+  color:#94A3B8;
+  margin:0 0 26px;
+}
+.v3-open-hero .v3-hero-eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  padding:6px 14px;border-radius:999px;
+  background:rgba(17,24,39,0.58);
+  border:1px solid rgba(255,255,255,0.09);
+  backdrop-filter:blur(12px);
+  color:#CBD5E1;font-size:12px;font-weight:500;
+}
+.v3-open-hero .v3-scene-actions{gap:12px;align-items:center}
+.v3-open-hero .btn-primary{
+  background:#EA580C;border-color:#EA580C;color:#FFFFFF;
+  padding:12px 22px;border-radius:12px;font-weight:600;
+  box-shadow:0 12px 28px -10px rgba(234,88,12,0.55);
+}
+.v3-open-hero .btn-primary:hover{background:#F97316;border-color:#F97316}
+.v3-open-hero .btn-hero-ghost{
+  background:rgba(17,24,39,0.62);border:1px solid rgba(255,255,255,0.12);
+  color:#F8FAFC;padding:12px 20px;border-radius:12px;font-weight:600;
+  backdrop-filter:blur(12px);
+}
+.v3-open-hero .btn-hero-ghost:hover{background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.2)}
+.v3-sos-dot{width:8px;height:8px;border-radius:999px;background:#EA580C;animation:rsPulse 1.5s ease-in-out infinite;flex-shrink:0}
+.v3-hero-tel{
+  color:#94A3B8;font-size:13.5px;font-weight:500;
+  padding:8px 10px;border-radius:10px;transition:color .2s ease;
+}
+.v3-hero-tel:hover{color:#FFFFFF}
+
+/* Open Radar directly on the hero canvas (no card/box/border around it) */
+.v3-open-radar-col{
+  display:flex;align-items:center;justify-content:center;
+  min-width:0;position:relative;z-index:2;padding:16px 0;
+}
+.v3-radar-box.v3-open-radar{
+  width:330px;height:330px;max-width:100%;aspect-ratio:1;
+}
+.v3-open-radar .v3-radar-core{
+  width:94px;height:94px;
+}
+.v3-open-radar .v3-radar-km{font-size:24px}
+.v3-open-radar .v3-radar-float{
+  padding:9px 13px;border-radius:13px;
+}
+.v3-open-radar .v3-radar-float.float-top{top:-4px;right:-14px}
+.v3-open-radar .v3-radar-float.float-bot{bottom:10px;left:-26px}
+.v3-open-radar .v3-radar-float strong{font-size:12px}
+.v3-open-radar .v3-radar-float span.mono{font-size:10.5px}
+
+@media (max-width:960px){
+  .v3-open-hero-grid{
+    grid-template-columns:1fr!important;
+    padding:36px 22px 42px!important;
+    gap:28px;
+  }
+  .v3-open-radar-col{padding:8px 0 4px}
+  .v3-radar-box.v3-open-radar{width:258px;height:258px}
+  .v3-open-radar .v3-radar-float.float-top{top:0;right:-4px}
+  .v3-open-radar .v3-radar-float.float-bot{bottom:0;left:-4px}
+}
+@media (max-width:520px){
+  .v3-open-hero-grid{padding:28px 18px 34px!important}
+  .v3-open-hero .v3-hero-title{font-size:32px!important}
+  .v3-open-hero .v3-hero-sub{font-size:14px}
+  .v3-radar-box.v3-open-radar{width:236px;height:236px}
+  .v3-open-radar .v3-radar-float{padding:6px 9px}
+  .v3-open-radar .v3-radar-float.float-top{top:-6px;right:-4px}
+  .v3-open-radar .v3-radar-float.float-bot{bottom:-6px;left:-4px}
+}
