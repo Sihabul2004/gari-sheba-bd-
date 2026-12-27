@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" data-async-font="1" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body class="v3-body">
   <div class="ops-strip">
@@ -73,41 +73,82 @@
     </div>
   </main>
 
-  <section class="v3-tow-strip v3-no-print" aria-hidden="true">
-    <svg class="v3-tow-svg" viewBox="0 0 1440 86" preserveAspectRatio="xMidYMax slice">
-      <!-- Subtle Dhaka skyline silhouette -->
-      <path d="M0 64 H90 V42 H118 V64 H170 V34 H196 V64 H255 V46 H295 V64 H410 V38 H442 V64 H512 V48 H560 V64 H680 V30 H708 V64 H780 V44 H830 V64 H960 V36 H996 V64 H1080 V50 H1125 V64 H1240 V32 H1272 V64 H1360 V46 H1400 V64 H1440 V86 H0 Z" fill="rgba(83,107,130,0.16)"/>
-      <!-- Asphalt Road -->
-      <rect x="0" y="64" width="1440" height="22" fill="#12171D"/>
-      <line x1="0" y1="64" x2="1440" y2="64" stroke="rgba(232,111,62,0.45)" stroke-width="1.5"/>
-      <line class="v3-tow-dash" x1="0" y1="75" x2="1440" y2="75" stroke="#EAB308" stroke-width="2" stroke-dasharray="22 22"/>
-      <!-- Animated Flatbed Tow Truck carrying sedan -->
-      <g class="v3-tow-rig">
-        <g class="v3-tow-body">
-          <!-- Flatbed trailer -->
-          <rect x="10" y="48" width="96" height="8" rx="2" fill="#536B82"/>
-          <!-- Sedan on flatbed -->
-          <path d="M20 48 L24 38 L38 30 H64 L78 38 L88 41 V48 Z" fill="#E2E8F0"/>
-          <path d="M39 33 H61 L71 39 H29 Z" fill="#232B32"/>
-          <circle cx="34" cy="48" r="5" fill="#181E24" stroke="#94A3B8" stroke-width="1.5"/>
-          <circle cx="72" cy="48" r="5" fill="#181E24" stroke="#94A3B8" stroke-width="1.5"/>
-          <!-- Tow Truck Cab -->
-          <path d="M106 56 V32 H132 L144 44 V56 Z" fill="#B84218"/>
-          <path d="M112 36 H129 L137 44 H112 Z" fill="#181E24"/>
-          <!-- Headlight cone -->
-          <polygon points="144,48 190,41 190,62 144,53" fill="rgba(253,224,71,0.16)"/>
-          <!-- Flashing SOS beacon -->
-          <rect class="v3-tow-beacon" x="116" y="27" width="8" height="5" rx="2" fill="#F59E0B"/>
-          <!-- Tow truck chassis -->
-          <rect x="10" y="54" width="134" height="5" rx="1.5" fill="#232B32"/>
-          <!-- Rotating Truck Wheels -->
-          <g class="v3-tow-wheel" style="transform-origin:34px 59px"><circle cx="34" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="34" y1="54" x2="34" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
-          <g class="v3-tow-wheel" style="transform-origin:84px 59px"><circle cx="84" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="84" y1="54" x2="84" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
-          <g class="v3-tow-wheel" style="transform-origin:128px 59px"><circle cx="128" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="128" y1="54" x2="128" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
+  <section class="v3-road-strip v3-no-print" aria-hidden="true">
+    <svg class="v3-road-svg" viewBox="0 0 800 108" preserveAspectRatio="xMidYMax meet">
+      <!-- Subtle city skyline silhouette (theme-aware) -->
+      <path class="rs-skyline" d="M0 82 H62 V54 H90 V82 H130 V44 H158 V82 H214 V58 H248 V82 H324 V48 H350 V82 H436 V56 H472 V82 H542 V40 H572 V82 H628 V54 H664 V82 H722 V46 H756 V82 H800 V108 H0 Z"/>
+      <!-- Road surface & lane line -->
+      <rect class="rs-road" x="-400" y="82" width="1600" height="28"/>
+      <line class="rs-curb" x1="-400" y1="82" x2="1200" y2="82" stroke-width="1.5"/>
+      <line class="rs-dash" x1="-380" y1="96" x2="1180" y2="96" stroke-width="2" stroke-dasharray="22 22"/>
+
+      <!-- Parked Car on the Road -->
+      <g class="rs-car" transform="translate(262, 18)">
+        <!-- Ground shadow -->
+        <ellipse class="rs-shadow" cx="110" cy="67" rx="108" ry="5"/>
+        <!-- Steam / heat wisps rising when hood opens -->
+        <g class="rs-steam">
+          <path d="M168 38 C164 28, 174 22, 169 12" fill="none" stroke-width="2" stroke-linecap="round"/>
+          <path d="M180 40 C176 30, 186 24, 181 14" fill="none" stroke-width="1.8" stroke-linecap="round"/>
+        </g>
+        <!-- Exposed Engine Bay (revealed under hood) -->
+        <rect class="rs-engine-bay" x="150" y="34" width="44" height="14" rx="2"/>
+        <rect class="rs-engine-block" x="156" y="36" width="24" height="10" rx="2"/>
+        <rect class="rs-scan-bar" x="152" y="36" width="38" height="3" rx="1.5"/>
+        <!-- Sedan Body -->
+        <path class="rs-car-body" d="M18 52 L24 36 L48 16 H112 L144 34 H152 V48 H198 L202 52 V60 H18 Z"/>
+        <!-- Side Windows -->
+        <path class="rs-window" d="M52 21 H108 L134 34 H36 Z"/>
+        <!-- Hinged Front Hood (rotates open from rear hinge at x=144, y=35) -->
+        <g class="rs-hood">
+          <path class="rs-hood-metal" d="M144 35 H198 L201 38 H144 Z"/>
+          <rect class="rs-hood-strut" x="158" y="35" width="3" height="2" rx="1"/>
+        </g>
+        <!-- Flashing Hazard Blinkers -->
+        <circle class="rs-hazard" cx="22" cy="48" r="3.5"/>
+        <circle class="rs-hazard" cx="198" cy="48" r="3.5"/>
+        <!-- Subtle Headlight glow -->
+        <polygon class="rs-headlight" points="202,47 238,40 238,59 202,54"/>
+        <!-- Wheels -->
+        <g transform="translate(56,60)"><circle class="rs-tire" r="12"/><circle class="rs-rim" r="5.5"/></g>
+        <g transform="translate(166,60)"><circle class="rs-tire" r="12"/><circle class="rs-rim" r="5.5"/></g>
+        <!-- Door handle & trim -->
+        <line class="rs-trim" x1="68" y1="42" x2="80" y2="42" stroke-width="2" stroke-linecap="round"/>
+        <line class="rs-trim" x1="100" y1="42" x2="112" y2="42" stroke-width="2" stroke-linecap="round"/>
+      </g>
+
+      <!-- MECH Technician walking up, opening hood & inspecting -->
+      <g class="rs-tech" transform="translate(486, 18)">
+        <!-- Shadow -->
+        <ellipse class="rs-shadow" cx="16" cy="66" rx="12" ry="3.5"/>
+        <!-- Legs (subtle walk swing) -->
+        <g class="rs-leg-l" style="transform-origin:14px 44px"><line class="rs-pants" x1="14" y1="44" x2="11" y2="63" stroke-width="5" stroke-linecap="round"/></g>
+        <g class="rs-leg-r" style="transform-origin:18px 44px"><line class="rs-pants" x1="18" y1="44" x2="21" y2="63" stroke-width="5" stroke-linecap="round"/></g>
+        <!-- Torso (burnt-copper MECH jacket/vest) -->
+        <g class="rs-torso" style="transform-origin:16px 44px">
+          <rect class="rs-vest" x="8" y="22" width="16" height="23" rx="6"/>
+          <rect class="rs-vest-stripe" x="10" y="32" width="12" height="3" rx="1.5"/>
+          <!-- Head + Cap -->
+          <circle class="rs-skin" cx="16" cy="14" r="7"/>
+          <path class="rs-cap" d="M8 13 A8 8 0 0 1 24 13 Z"/>
+          <path class="rs-cap" d="M4 13 H12 V15 H4 Z"/>
+          <!-- Arm reaching forward to inspect / hold clipboard -->
+          <g class="rs-arm" style="transform-origin:12px 26px">
+            <line class="rs-sleeve" x1="12" y1="26" x2="-4" y2="34" stroke-width="4.5" stroke-linecap="round"/>
+            <!-- Diagnostic Tablet / Clipboard -->
+            <rect class="rs-tablet" x="-11" y="31" width="9" height="12" rx="1.5" transform="rotate(-18 -6 37)"/>
+          </g>
         </g>
       </g>
+
+      <!-- Subtle floating status dot above inspection area -->
+      <g class="rs-status-bubble" transform="translate(414, 14)">
+        <rect class="rs-bubble-bg" x="0" y="0" width="92" height="22" rx="11"/>
+        <circle class="rs-bubble-dot" cx="12" cy="11" r="3.5"/>
+        <text class="rs-bubble-txt" x="21" y="14.5" font-size="9.5" font-family="JetBrains Mono, ui-monospace, monospace">Inspecting...</text>
+      </g>
     </svg>
-    <div class="v3-tow-label mono">MECH SOS &amp; Rescue Fleet · Active 8:00 AM – 11:00 PM Daily</div>
+    <div class="v3-road-label mono">On-site inspection · 8:00 AM – 11:00 PM</div>
   </section>
 
   <footer class="v3-footer-dark v3-no-print">
@@ -211,8 +252,8 @@
 
   <div id="v3Toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/i18n.js?v=14" defer></script>
-  <script src="/ui-components.js?v=14" defer></script>
-  <script src="/app.js?v=14" defer></script>
+  <script src="/i18n.js?v=15" defer></script>
+  <script src="/ui-components.js?v=15" defer></script>
+  <script src="/app.js?v=15" defer></script>
 </body>
 </html>

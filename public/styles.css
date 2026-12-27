@@ -418,3 +418,232 @@ html[data-theme="dark"] .v3-mode-card:hover,html[data-theme="dark"] .v3-garage-c
   .ex-part,.ex-guides,.ex-scan-line,.wh-spin,.wh-hud-outer,.wh-hud-inner,.wh-beam,.v3-tow-dash,.v3-tow-rig,.v3-tow-body,.v3-tow-wheel,.v3-tow-beacon{animation:none!important}
   .ex-guides,.ex-scan-line{opacity:0!important}
 }
+/* ============================================================================
+   v15: Theme-aware Roadside Technician Inspection Scene (White/Light <-> Dark)
+   + Minimalistic Balanced Mobile Footer (Left / Middle / Right)
+   ============================================================================ */
+
+/* Light / Default Mode tokens (white sky, cool-slate road, crisp charcoal & copper) */
+.v3-road-strip{
+  --rs-bg:#FFFFFF;
+  --rs-bg-top:#F8F7F4;
+  --rs-border:rgba(35,43,50,0.1);
+  --rs-skyline:rgba(83,107,130,0.14);
+  --rs-road:#DCE2E8;
+  --rs-curb:rgba(184,66,24,0.45);
+  --rs-dash:#FFFFFF;
+  --rs-shadow:rgba(24,30,36,0.18);
+  --rs-car:#2B3640;
+  --rs-window:#C5D3DF;
+  --rs-hood:#B84218;
+  --rs-bay:#1C242B;
+  --rs-block:#6C7F91;
+  --rs-tire:#1A2026;
+  --rs-rim:#CBD5E1;
+  --rs-trim:#94A3B8;
+  --rs-steam:rgba(100,116,139,0.55);
+  --rs-headlight:rgba(245,158,11,0.16);
+  --rs-pants:#232B32;
+  --rs-skin:#E2B89B;
+  --rs-vest:#B84218;
+  --rs-stripe:#F8F7F4;
+  --rs-cap:#232B32;
+  --rs-tablet:#FFFFFF;
+  --rs-bubble-bg:#FFFFFF;
+  --rs-bubble-border:rgba(35,43,50,0.16);
+  --rs-bubble-txt:#232B32;
+  --rs-label-bg:rgba(255,255,255,0.88);
+  --rs-label-txt:#4B5660;
+  position:relative;width:100%;
+  background:linear-gradient(180deg,var(--rs-bg-top) 0%,var(--rs-bg) 100%);
+  border-top:1px solid var(--rs-border);
+  overflow:hidden;line-height:0;
+  transition:background-color .28s var(--ease-out),border-color .28s var(--ease-out);
+}
+/* Dark Mode tokens (deep charcoal sky, dark asphalt, glowing amber & copper) */
+html[data-theme="dark"] .v3-road-strip{
+  --rs-bg:#0E1216;
+  --rs-bg-top:#12171D;
+  --rs-border:rgba(255,255,255,0.08);
+  --rs-skyline:rgba(83,107,130,0.2);
+  --rs-road:#171E25;
+  --rs-curb:rgba(232,111,62,0.5);
+  --rs-dash:#EAB308;
+  --rs-shadow:rgba(0,0,0,0.55);
+  --rs-car:#3B4A58;
+  --rs-window:#1A2229;
+  --rs-hood:#D95322;
+  --rs-bay:#0B0F13;
+  --rs-block:#8FA4B8;
+  --rs-tire:#090D11;
+  --rs-rim:#64748B;
+  --rs-trim:#CBD5E1;
+  --rs-steam:rgba(203,213,225,0.5);
+  --rs-headlight:rgba(253,224,71,0.18);
+  --rs-pants:#1E2730;
+  --rs-skin:#E2B89B;
+  --rs-vest:#E86F3E;
+  --rs-stripe:#F3F5F7;
+  --rs-cap:#E86F3E;
+  --rs-tablet:#CBD5E1;
+  --rs-bubble-bg:#181F27;
+  --rs-bubble-border:rgba(232,111,62,0.45);
+  --rs-bubble-txt:#F3F5F7;
+  --rs-label-bg:rgba(14,18,22,0.82);
+  --rs-label-txt:#B5C0CB;
+}
+
+.v3-road-svg{width:100%;height:108px;display:block}
+.rs-skyline{fill:var(--rs-skyline)}
+.rs-road{fill:var(--rs-road)}
+.rs-curb{stroke:var(--rs-curb)}
+.rs-dash{stroke:var(--rs-dash);opacity:.72}
+.rs-shadow{fill:var(--rs-shadow)}
+.rs-car-body{fill:var(--rs-car)}
+.rs-window{fill:var(--rs-window)}
+.rs-hood-metal{fill:var(--rs-hood)}
+.rs-hood-strut{fill:var(--rs-trim)}
+.rs-engine-bay{fill:var(--rs-bay)}
+.rs-engine-block{fill:var(--rs-block)}
+.rs-scan-bar{fill:#F27A52;animation:rsScan 10s ease-in-out infinite}
+.rs-tire{fill:var(--rs-tire)}
+.rs-rim{fill:var(--rs-rim)}
+.rs-trim{stroke:var(--rs-trim)}
+.rs-hazard{fill:#F59E0B;animation:rsHazard 1.1s steps(2,end) infinite}
+.rs-headlight{fill:var(--rs-headlight)}
+.rs-steam path{stroke:var(--rs-steam);animation:rsSteam 10s ease-in-out infinite}
+.rs-pants{stroke:var(--rs-pants)}
+.rs-vest{fill:var(--rs-vest)}
+.rs-vest-stripe{fill:var(--rs-stripe);opacity:.8}
+.rs-skin{fill:var(--rs-skin)}
+.rs-cap{fill:var(--rs-cap)}
+.rs-sleeve{stroke:var(--rs-vest)}
+.rs-tablet{fill:var(--rs-tablet);stroke:var(--rs-car);stroke-width:.8}
+.rs-bubble-bg{fill:var(--rs-bubble-bg);stroke:var(--rs-bubble-border);stroke-width:1.1}
+.rs-bubble-dot{fill:#22C55E;animation:rsPulse 1.4s ease-in-out infinite}
+.rs-bubble-txt{fill:var(--rs-bubble-txt)}
+.v3-road-label{position:absolute;right:18px;top:10px;font-size:11px;line-height:1.2;color:var(--rs-label-txt);background:var(--rs-label-bg);border:1px solid var(--rs-border);padding:4px 10px;border-radius:999px;pointer-events:none}
+
+/* Synchronized 10s Storyboard: Tech walks up -> opens hood -> inspects -> closes */
+.rs-hood{transform-origin:406px 53px;animation:rsHoodOpen 10s cubic-bezier(0.22,1,0.36,1) infinite}
+.rs-tech{animation:rsTechWalk 10s cubic-bezier(0.22,1,0.36,1) infinite;will-change:transform}
+.rs-leg-l{animation:rsLegL 10s ease-in-out infinite}
+.rs-leg-r{animation:rsLegR 10s ease-in-out infinite}
+.rs-torso{animation:rsLean 10s cubic-bezier(0.22,1,0.36,1) infinite}
+.rs-arm{animation:rsArmCheck 10s ease-in-out infinite}
+.rs-status-bubble{animation:rsBubble 10s ease-in-out infinite}
+
+@keyframes rsHoodOpen{
+  0%,22%{transform:rotate(0deg)}
+  33%,72%{transform:rotate(-54deg)}
+  84%,100%{transform:rotate(0deg)}
+}
+@keyframes rsTechWalk{
+  0%{transform:translate(610px,18px)}
+  20%,84%{transform:translate(468px,18px)}
+  100%{transform:translate(610px,18px)}
+}
+@keyframes rsLegL{
+  0%,6%,12%,18%,86%,92%,98%{transform:rotate(0deg)}
+  3%,15%,89%,95%{transform:rotate(14deg)}
+  9%,93%{transform:rotate(-12deg)}
+  20%,84%{transform:rotate(0deg)}
+}
+@keyframes rsLegR{
+  0%,6%,12%,18%,86%,92%,98%{transform:rotate(0deg)}
+  3%,15%,89%,95%{transform:rotate(-14deg)}
+  9%,93%{transform:rotate(12deg)}
+  20%,84%{transform:rotate(0deg)}
+}
+@keyframes rsLean{
+  0%,28%{transform:rotate(0deg)}
+  38%,68%{transform:rotate(-10deg)}
+  78%,100%{transform:rotate(0deg)}
+}
+@keyframes rsArmCheck{
+  0%,26%{transform:rotate(0deg)}
+  36%,48%,60%{transform:rotate(16deg)}
+  42%,54%,66%{transform:rotate(-6deg)}
+  76%,100%{transform:rotate(0deg)}
+}
+@keyframes rsScan{
+  0%,32%{opacity:0;transform:translateY(0)}
+  38%{opacity:.95;transform:translateY(0)}
+  52%{opacity:.95;transform:translateY(8px)}
+  66%{opacity:.95;transform:translateY(0)}
+  72%,100%{opacity:0;transform:translateY(0)}
+}
+@keyframes rsSteam{
+  0%,10%{opacity:0;transform:translateY(4px)}
+  22%,34%{opacity:.85;transform:translateY(-6px)}
+  46%,100%{opacity:0;transform:translateY(-14px)}
+}
+@keyframes rsBubble{
+  0%,32%{opacity:0;transform:translate(414px,18px)}
+  38%,70%{opacity:1;transform:translate(414px,10px)}
+  76%,100%{opacity:0;transform:translate(414px,18px)}
+}
+@keyframes rsHazard{0%,100%{fill:#F59E0B;opacity:1}50%{fill:#B45309;opacity:.25}}
+@keyframes rsPulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* Minimalistic Balanced Mobile Footer (Left / Middle / Right) */
+@media (max-width:767px){
+  .v3-road-svg{height:94px}
+  .v3-road-label{display:none}
+  .v3-footer-grid{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+    gap:16px 12px!important;
+    align-items:start!important;
+  }
+  .v3-footer-brand{
+    grid-column:1;
+    grid-row:1;
+    text-align:left;
+  }
+  .v3-footer-bdesc{font-size:12px;line-height:1.45;margin:6px 0 0}
+  .v3-footer-right{
+    grid-column:2!important;
+    grid-row:1!important;
+    justify-self:end!important;
+    align-items:flex-end!important;
+    text-align:right!important;
+  }
+  .v3-footer-right-actions,.v3-footer-partner-row{
+    justify-content:flex-end!important;
+    flex-wrap:wrap;
+    gap:6px 10px;
+  }
+  .v3-footer-center{
+    grid-column:1 / -1!important;
+    grid-row:2!important;
+    justify-self:center!important;
+    align-items:center!important;
+    text-align:center!important;
+    width:100%;
+    padding:12px 0;
+    border-top:1px solid rgba(255,255,255,0.08);
+    border-bottom:1px solid rgba(255,255,255,0.08);
+  }
+  .v3-footer-center .v3-footer-heading{display:none}
+  .v3-footer-center .v3-footer-links-inline{
+    justify-content:center!important;
+    gap:10px 18px!important;
+    width:100%;
+  }
+  .v3-footer-bottom{
+    flex-direction:row!important;
+    flex-wrap:wrap;
+    justify-content:space-between!important;
+    align-items:center!important;
+    gap:8px 12px;
+    padding-top:12px;
+  }
+  .v3-footer-legal{font-size:11.5px;gap:6px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .rs-hood,.rs-tech,.rs-leg-l,.rs-leg-r,.rs-torso,.rs-arm,.rs-scan-bar,.rs-steam path,.rs-status-bubble,.rs-hazard,.rs-bubble-dot{animation:none!important}
+  .rs-hood{transform:rotate(-54deg)}
+  .rs-tech{transform:translate(468px,18px)}
+  .rs-status-bubble{opacity:1;transform:translate(414px,10px)}
+}
