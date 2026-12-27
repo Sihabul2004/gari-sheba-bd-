@@ -201,15 +201,17 @@ function renderHeroFinderFooterStatus(){
 }
 
 function renderHeroTicket(mode){
-  const meta={roadside:{tag:"SOS rescue",cls:"sos",cta:"Find SOS garages"},home:{tag:"In-home visit",cls:"home",cta:"Find workshops"},in_workshop:{tag:"Workshop bay",cls:"",cta:"Browse garages"}}[mode]||{tag:"In-home visit",cls:"home",cta:"Find workshops"};
+  const meta={roadside:{idx:0,tag:"SOS rescue",cls:"sos",cta:"Find SOS garages",desc:"Instant roadside rescue with live GPS lock and open workshops within 20 km."},home:{idx:1,tag:"In-home visit",cls:"home",cta:"Find workshops",desc:"Verified mechanic visits your home or office parking with written upfront quotes."},in_workshop:{idx:2,tag:"Workshop bay",cls:"",cta:"Browse garages",desc:"Reserve a verified garage bay ahead of time with ৳0 inspection and OTP protection."}}[mode]||{idx:1,tag:"In-home visit",cls:"home",cta:"Find workshops",desc:"Verified mechanic visits your home or office parking with written upfront quotes."};
   const veh=state.heroFinderVehicle||"car",zone=state.heroFinderZone||"all",areas=state.availableAreas||[];
   return`<div class="mech-ticket" id="v3HeroTicket">
     <div class="mech-ticket-head-bar">
-      <div class="mech-ticket-tabs" role="tablist" aria-label="Service category">
+      <div class="mech-ticket-tabs has-pill" role="tablist" aria-label="Service category">
+        <span class="mech-ticket-pill${mode==="roadside"?" is-sos":""}" style="transform:translateX(${meta.idx*100}%);" aria-hidden="true"></span>
         ${[["roadside","SOS"],["home","In-Home"],["in_workshop","In-Workshop"]].map(([m,l])=>`<button type="button" class="mech-ticket-tab ${mode===m?"active":""}" data-ticket-mode="${m}">${l}</button>`).join("")}
       </div>
       <div class="mech-ticket-head" style="margin:0;"><span class="mech-finder-title">Quick workshop finder</span><span class="mech-ticket-mode-tag ${meta.cls}">${meta.tag}</span></div>
     </div>
+    <p class="mech-ticket-micro">${meta.desc}</p>
     <div class="mech-ticket-body">
       <div class="v3-finder-controls">
         <div class="mech-finder-veh" role="group" aria-label="Vehicle type">
@@ -281,15 +283,46 @@ function renderHome(){
   return`<section class="v3-scene-hero v3-engine-hero">
     <div class="v3-hero-grid">
       <div class="v3-scene-copy">
-        <div class="v3-hero-eyebrow">${icon("shield-check",13)} <span>Verified Dhaka Workshop Marketplace</span></div>
-        <h1 class="v3-hero-title">Dealer-level care for <span class="v3-hero-accent">your car &amp; bike</span></h1>
-        <p class="v3-hero-sub">${state.me?.authenticated?`<span data-i18n-skip="1">${esc(u.name||state.me.username)}</span> · ${vc} saved vehicle(s) ready for booking.`:`Compare verified garages directly for SOS rescue, doorstep visits, and bay repairs — with written quotes and 4-digit OTP protection.`}</p>
+        <div class="v3-hero-eyebrow"><span class="v3-live-ping" aria-hidden="true"><span class="v3-live-ping-ring"></span><span class="v3-live-ping-dot"></span></span> <span>Verified workshops live · 8 AM – 11 PM</span></div>
+        <h1 class="v3-hero-title">Precision care for <span class="v3-hero-accent">your car &amp; bike.</span></h1>
+        <p class="v3-hero-sub">${state.me?.authenticated?`<span data-i18n-skip="1">${esc(u.name||state.me.username)}</span> · ${vc} saved vehicle(s) ready for booking.`:`Compare verified garages directly for SOS rescue, doorstep visits, and bay repairs — with written quotes and 4-digit OTP protection. Zero login required to book.`}</p>
         <div class="v3-scene-actions">${mkBtn("btn-primary",`${icon("wrench",16)} Book a Service`,"",`data-start-mode="home"`)}${mkBtn("btn-hero-ghost",`${icon("zap",16)} SOS Help`,"",`data-start-mode="roadside"`)}${mkBtn("btn-hero-ghost",`${icon("message-square",15)} WhatsApp`,"v3HeroWaBtn")}</div>
+        <div class="v3-hero-inline-stats">
+          <span><strong class="mono">20 km</strong> live radius filter</span>
+          <span><strong class="mono">৳0</strong> bay inspection</span>
+          <span><strong class="mono">4-Digit</strong> OTP protection</span>
+        </div>
       </div>
+      <div class="v3-hero-grid-bg" aria-hidden="true"></div>
       <div class="v3-hero-ambient" aria-hidden="true"><span class="v3-orb v3-orb-copper"></span><span class="v3-orb v3-orb-steel"></span></div>
-      <div class="v3-hero-stage-carousel" id="v3HeroCarousel" aria-label="Animated engine and wheel showcase">
+      <div class="v3-hero-stage-carousel" id="v3HeroCarousel" aria-label="Animated dispatch radar, engine and wheel showcase">
         <div class="v3-hero-slides" id="v3HeroSlides">
           <div class="v3-hero-slide${(state.heroSlide||0)===0?" is-active":""}" data-hero-slide="0" aria-hidden="${(state.heroSlide||0)===0?"false":"true"}">
+            <div class="v3-radar-stage" role="img" aria-label="Live 20 km workshop dispatch radar">
+              <div class="v3-radar-box">
+                <div class="v3-radar-ring-outer"></div>
+                <div class="v3-radar-ring-mid"></div>
+                <div class="v3-radar-ring-inner"></div>
+                <div class="v3-radar-sweep"></div>
+                <div class="v3-radar-core">
+                  <span class="v3-radar-live mono">Live</span>
+                  <span class="v3-radar-km mono">20<small>km</small></span>
+                </div>
+                <span class="v3-radar-pin pin-sos" aria-hidden="true"></span>
+                <span class="v3-radar-pin pin-bay" aria-hidden="true"></span>
+                <div class="v3-radar-float float-top">
+                  <span class="v3-rf-ico is-copper">${icon("zap",14)}</span>
+                  <div><strong>SOS Rescue</strong><span class="mono">20 km radius</span></div>
+                </div>
+                <div class="v3-radar-float float-bot">
+                  <span class="v3-rf-ico is-green">${icon("shield-check",14)}</span>
+                  <div><strong>Verified Bays</strong><span class="mono">৳0 inspection</span></div>
+                </div>
+              </div>
+              <div class="v3-stage-pill mono"><span>01 / 04</span> · Live 20 km dispatch radar</div>
+            </div>
+          </div>
+          <div class="v3-hero-slide${(state.heroSlide||0)===1?" is-active":""}" data-hero-slide="1" aria-hidden="${(state.heroSlide||0)===1?"false":"true"}">
             <div class="v3-explode-wrap">
               <svg class="v3-explode-svg" viewBox="0 0 520 340" role="img" aria-label="Exploded V-engine diagram with parts separating sequentially">
                 <defs>
@@ -361,10 +394,10 @@ function renderHome(){
                 <!-- Horizontal Laser Scan Line -->
                 <line class="ex-scan-line" x1="90" y1="60" x2="430" y2="60" stroke="#F27A52" stroke-width="2" stroke-linecap="round"/>
               </svg>
-              <div class="v3-stage-pill mono"><span>01 / 03</span> · Exploded engine diagnostics</div>
+              <div class="v3-stage-pill mono"><span>02 / 04</span> · Exploded engine diagnostics</div>
             </div>
           </div>
-          <div class="v3-hero-slide${(state.heroSlide||0)===1?" is-active":""}" data-hero-slide="1" aria-hidden="${(state.heroSlide||0)===1?"false":"true"}">
+          <div class="v3-hero-slide${(state.heroSlide||0)===2?" is-active":""}" data-hero-slide="2" aria-hidden="${(state.heroSlide||0)===2?"false":"true"}">
             <div class="v3-wheel-wrap">
               <svg class="v3-wheel-svg" viewBox="0 0 420 340" role="img" aria-label="Rotating alloy wheel inside diagnostic HUD rings">
                 <defs>
@@ -400,10 +433,10 @@ function renderHome(){
                 <!-- Horizontal beam -->
                 <line class="wh-beam" x1="36" y1="170" x2="384" y2="170" stroke="rgba(242,122,82,0.45)" stroke-width="1.5"/>
               </svg>
-              <div class="v3-stage-pill mono"><span>02 / 03</span> · Wheel, brake &amp; suspension HUD</div>
+              <div class="v3-stage-pill mono"><span>03 / 04</span> · Wheel, brake &amp; suspension HUD</div>
             </div>
           </div>
-          <div class="v3-hero-slide${(state.heroSlide||0)===2?" is-active":""}" data-hero-slide="2" aria-hidden="${(state.heroSlide||0)===2?"false":"true"}">
+          <div class="v3-hero-slide${(state.heroSlide||0)===3?" is-active":""}" data-hero-slide="3" aria-hidden="${(state.heroSlide||0)===3?"false":"true"}">
             <div class="v3-hero-engine-wrap" id="v3EngineStage">
               <div class="v3-engine-orbit v3-orbit-outer"></div>
               <div class="v3-engine-orbit v3-orbit-inner"></div>
@@ -412,14 +445,14 @@ function renderHome(){
                 <div class="v3-engine-sheen"></div>
               </div>
               <div class="v3-engine-shadow"></div>
-              <div class="v3-stage-pill mono"><span>03 / 03</span> · 3D CNC engine cutaway</div>
+              <div class="v3-stage-pill mono"><span>04 / 04</span> · 3D CNC engine cutaway</div>
             </div>
           </div>
         </div>
         <div class="v3-hero-ctrl-row">
           <button type="button" class="v3-hero-arrow" id="v3HeroPrev" aria-label="Previous showcase slide">${icon("chevron-left",16)}</button>
           <div class="v3-hero-dots" role="tablist" aria-label="Hero showcase slides">
-            ${[0,1,2].map(i=>`<button type="button" class="v3-hero-dot${(state.heroSlide||0)===i?" is-active":""}" data-hero-dot="${i}" role="tab" aria-selected="${(state.heroSlide||0)===i?"true":"false"}" aria-label="Slide ${i+1}"></button>`).join("")}
+            ${[0,1,2,3].map(i=>`<button type="button" class="v3-hero-dot${(state.heroSlide||0)===i?" is-active":""}" data-hero-dot="${i}" role="tab" aria-selected="${(state.heroSlide||0)===i?"true":"false"}" aria-label="Slide ${i+1}"></button>`).join("")}
           </div>
           <button type="button" class="v3-hero-arrow" id="v3HeroNext" aria-label="Next showcase slide">${icon("chevron-right",16)}</button>
         </div>
@@ -793,7 +826,7 @@ function bindDynamicEvents(){
     const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if(wrap){
       const goSlide=idx=>{
-        const n=((idx%3)+3)%3;state.heroSlide=n;
+        const n=((idx%4)+4)%4;state.heroSlide=n;
         wrap.querySelectorAll("[data-hero-slide]").forEach(el=>{const on=Number(el.getAttribute("data-hero-slide"))===n;el.classList.toggle("is-active",on);el.setAttribute("aria-hidden",on?"false":"true");});
         wrap.querySelectorAll("[data-hero-dot]").forEach(d=>{const on=Number(d.getAttribute("data-hero-dot"))===n;d.classList.toggle("is-active",on);d.setAttribute("aria-selected",on?"true":"false");});
       };
