@@ -831,3 +831,14 @@ html[data-theme="dark"] .mech-ticket-micro{color:#B5C0CB}
   .v3-open-radar .v3-radar-float.float-top{top:-6px;right:-4px}
   .v3-open-radar .v3-radar-float.float-bot{bottom:-6px;left:-4px}
 }
+/* v18: Lock crisp white/light ink inside the dark unified hero across BOTH Light & Dark modes */
+.v3-scene-hero.v3-open-hero .v3-hero-title{color:#FFFFFF!important}
+.v3-scene-hero.v3-open-hero .v3-hero-sub{color:#CBD5E1!important}
+.v3-scene-hero.v3-open-hero .v3-hero-eyebrow{color:#E2E8F0!important;background:rgba(17,24,39,0.68)!important;border-color:rgba(255,255,255,0.12)!important}
+.v3-scene-hero.v3-open-hero .v3-hero-inline-stats{color:#B5C4D4!important;border-top-color:rgba(255,255,255,0.12)!important}
+.v3-scene-hero.v3-open-hero .v3-hero-inline-stats strong{color:#FFFFFF!important}
+.v3-scene-hero.v3-open-hero .btn-primary{background:#EA580C!important;border-color:#EA580C!important;color:#FFFFFF!important}
+.v3-scene-hero.v3-open-hero .btn-hero-ghost{background:rgba(17,24,39,0.72)!important;border-color:rgba(255,255,255,0.16)!important;color:#F8FAFC!important}
+.v3-scene-hero.v3-open-hero .v3-hero-tel{color:#CBD5E1!important}
+.v3-scene-hero.v3-open-hero .v3-hero-tel:hover{color:#FFFFFF!important}
+.v3-scene-hero.v3-open-hero .v3-scene-copy{opacity:1!important;transform:none!important;animation:none!important}
