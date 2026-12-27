@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" data-async-font="1" />
-  <link rel="stylesheet" href="/styles.css?v=12" />
+  <link rel="stylesheet" href="/styles.css?v=13" />
 </head>
 <body class="v3-body">
   <div class="ops-strip">
@@ -72,6 +72,43 @@
       </div>
     </div>
   </main>
+
+  <section class="v3-tow-strip v3-no-print" aria-hidden="true">
+    <svg class="v3-tow-svg" viewBox="0 0 1440 86" preserveAspectRatio="xMidYMax slice">
+      <!-- Subtle Dhaka skyline silhouette -->
+      <path d="M0 64 H90 V42 H118 V64 H170 V34 H196 V64 H255 V46 H295 V64 H410 V38 H442 V64 H512 V48 H560 V64 H680 V30 H708 V64 H780 V44 H830 V64 H960 V36 H996 V64 H1080 V50 H1125 V64 H1240 V32 H1272 V64 H1360 V46 H1400 V64 H1440 V86 H0 Z" fill="rgba(83,107,130,0.16)"/>
+      <!-- Asphalt Road -->
+      <rect x="0" y="64" width="1440" height="22" fill="#12171D"/>
+      <line x1="0" y1="64" x2="1440" y2="64" stroke="rgba(232,111,62,0.45)" stroke-width="1.5"/>
+      <line class="v3-tow-dash" x1="0" y1="75" x2="1440" y2="75" stroke="#EAB308" stroke-width="2" stroke-dasharray="22 22"/>
+      <!-- Animated Flatbed Tow Truck carrying sedan -->
+      <g class="v3-tow-rig">
+        <g class="v3-tow-body">
+          <!-- Flatbed trailer -->
+          <rect x="10" y="48" width="96" height="8" rx="2" fill="#536B82"/>
+          <!-- Sedan on flatbed -->
+          <path d="M20 48 L24 38 L38 30 H64 L78 38 L88 41 V48 Z" fill="#E2E8F0"/>
+          <path d="M39 33 H61 L71 39 H29 Z" fill="#232B32"/>
+          <circle cx="34" cy="48" r="5" fill="#181E24" stroke="#94A3B8" stroke-width="1.5"/>
+          <circle cx="72" cy="48" r="5" fill="#181E24" stroke="#94A3B8" stroke-width="1.5"/>
+          <!-- Tow Truck Cab -->
+          <path d="M106 56 V32 H132 L144 44 V56 Z" fill="#B84218"/>
+          <path d="M112 36 H129 L137 44 H112 Z" fill="#181E24"/>
+          <!-- Headlight cone -->
+          <polygon points="144,48 190,41 190,62 144,53" fill="rgba(253,224,71,0.16)"/>
+          <!-- Flashing SOS beacon -->
+          <rect class="v3-tow-beacon" x="116" y="27" width="8" height="5" rx="2" fill="#F59E0B"/>
+          <!-- Tow truck chassis -->
+          <rect x="10" y="54" width="134" height="5" rx="1.5" fill="#232B32"/>
+          <!-- Rotating Truck Wheels -->
+          <g class="v3-tow-wheel" style="transform-origin:34px 59px"><circle cx="34" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="34" y1="54" x2="34" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
+          <g class="v3-tow-wheel" style="transform-origin:84px 59px"><circle cx="84" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="84" y1="54" x2="84" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
+          <g class="v3-tow-wheel" style="transform-origin:128px 59px"><circle cx="128" cy="59" r="7" fill="#0E1216" stroke="#94A3B8" stroke-width="2"/><line x1="128" y1="54" x2="128" y2="64" stroke="#B84218" stroke-width="1.5"/></g>
+        </g>
+      </g>
+    </svg>
+    <div class="v3-tow-label mono">MECH SOS &amp; Rescue Fleet · Active 8:00 AM – 11:00 PM Daily</div>
+  </section>
 
   <footer class="v3-footer-dark v3-no-print">
     <div class="container">
@@ -174,8 +211,8 @@
 
   <div id="v3Toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/i18n.js?v=11" defer></script>
-  <script src="/ui-components.js?v=11" defer></script>
-  <script src="/app.js?v=11" defer></script>
+  <script src="/i18n.js?v=13" defer></script>
+  <script src="/ui-components.js?v=13" defer></script>
+  <script src="/app.js?v=13" defer></script>
 </body>
 </html>

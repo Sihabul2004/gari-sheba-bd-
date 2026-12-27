@@ -34,6 +34,7 @@ const state={
   view:"home",me:null,catalog:null,ads:[],reviewsData:null,authConfig:null,
   notifications:[],unreadCount:0,trackedBooking:null,sharedSummary:null,
   favoriteShopIds:loadFavs(),availableAreas:[],homeWorkshops:[],
+  heroSlide:0,heroAutoTimer:null,
   homeGarageFilter:"all",homeStageIdx:0,heroTicketMode:"home",
   heroFinderVehicle:"car",heroFinderZone:"all",heroFinderQuery:"",heroFinderProblemId:"",heroFinderUnknown:false,
   wizard:{
@@ -285,14 +286,143 @@ function renderHome(){
         <p class="v3-hero-sub">${state.me?.authenticated?`<span data-i18n-skip="1">${esc(u.name||state.me.username)}</span> · ${vc} saved vehicle(s) ready for booking.`:`Compare verified garages directly for SOS rescue, doorstep visits, and bay repairs — with written quotes and 4-digit OTP protection.`}</p>
         <div class="v3-scene-actions">${mkBtn("btn-primary",`${icon("wrench",16)} Book a Service`,"",`data-start-mode="home"`)}${mkBtn("btn-hero-ghost",`${icon("zap",16)} SOS Help`,"",`data-start-mode="roadside"`)}${mkBtn("btn-hero-ghost",`${icon("message-square",15)} WhatsApp`,"v3HeroWaBtn")}</div>
       </div>
-      <div class="v3-hero-engine-wrap" id="v3EngineStage" aria-hidden="true">
-        <div class="v3-engine-orbit v3-orbit-outer"></div>
-        <div class="v3-engine-orbit v3-orbit-inner"></div>
-        <div class="v3-engine-3d" id="v3Engine3D">
-          <img src="/hero-engine.webp" alt="Precision automotive engine cutaway rendered in MECH charcoal, steel blue, and burnt copper" class="v3-hero-engine-img" width="1080" height="608" fetchpriority="high" />
-          <div class="v3-engine-sheen"></div>
+      <div class="v3-hero-ambient" aria-hidden="true"><span class="v3-orb v3-orb-copper"></span><span class="v3-orb v3-orb-steel"></span></div>
+      <div class="v3-hero-stage-carousel" id="v3HeroCarousel" aria-label="Animated engine and wheel showcase">
+        <div class="v3-hero-slides" id="v3HeroSlides">
+          <div class="v3-hero-slide${(state.heroSlide||0)===0?" is-active":""}" data-hero-slide="0" aria-hidden="${(state.heroSlide||0)===0?"false":"true"}">
+            <div class="v3-explode-wrap">
+              <svg class="v3-explode-svg" viewBox="0 0 520 340" role="img" aria-label="Exploded V-engine diagram with parts separating sequentially">
+                <defs>
+                  <linearGradient id="mMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8FA4B8"/><stop offset="45%" stop-color="#4A5D6E"/><stop offset="100%" stop-color="#1E2730"/></linearGradient>
+                  <linearGradient id="mDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#374756"/><stop offset="100%" stop-color="#161C22"/></linearGradient>
+                  <linearGradient id="mCopper" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F29B74"/><stop offset="50%" stop-color="#B84218"/><stop offset="100%" stop-color="#7A2609"/></linearGradient>
+                </defs>
+                <!-- Background HUD ring -->
+                <circle cx="260" cy="182" r="126" fill="none" stroke="rgba(147,171,191,0.16)" stroke-width="1" stroke-dasharray="6 8"/>
+                <circle cx="260" cy="182" r="96" fill="none" stroke="rgba(184,66,24,0.22)" stroke-width="1"/>
+                <!-- Core Engine Block (anchor) -->
+                <g class="ex-part ex-core">
+                  <path d="M198 164 L236 142 L284 142 L322 164 L310 232 L210 232 Z" fill="url(#mDark)" stroke="#6D8498" stroke-width="1.4"/>
+                  <rect x="220" y="230" width="80" height="22" rx="5" fill="#1A2229" stroke="#536B82" stroke-width="1.2"/>
+                  <path d="M228 240 H292 M228 246 H292" stroke="rgba(232,111,62,0.45)" stroke-width="1.4" stroke-linecap="round"/>
+                  <circle cx="260" cy="196" r="24" fill="#12171D" stroke="url(#mMetal)" stroke-width="3"/>
+                  <circle cx="260" cy="196" r="9" fill="url(#mCopper)"/>
+                </g>
+                <!-- Left Cylinder Head / Valve Cover -->
+                <g class="ex-part ex-head-l">
+                  <path d="M138 118 L188 88 L224 148 L174 178 Z" fill="url(#mMetal)" stroke="#B7C7D6" stroke-width="1.2"/>
+                  <path d="M150 118 L184 98 M158 132 L192 112 M166 146 L200 126" stroke="#1C242B" stroke-width="2.5" stroke-linecap="round"/>
+                  <rect x="132" y="102" width="44" height="12" rx="4" transform="rotate(-31 154 108)" fill="url(#mCopper)"/>
+                </g>
+                <!-- Right Cylinder Head / Valve Cover -->
+                <g class="ex-part ex-head-r">
+                  <path d="M382 118 L332 88 L296 148 L346 178 Z" fill="url(#mMetal)" stroke="#B7C7D6" stroke-width="1.2"/>
+                  <path d="M370 118 L336 98 M362 132 L328 112 M354 146 L320 126" stroke="#1C242B" stroke-width="2.5" stroke-linecap="round"/>
+                  <rect x="344" y="102" width="44" height="12" rx="4" transform="rotate(31 366 108)" fill="url(#mCopper)"/>
+                </g>
+                <!-- Left Piston + Rod -->
+                <g class="ex-part ex-piston-l">
+                  <line x1="226" y1="128" x2="246" y2="178" stroke="#9FB8CE" stroke-width="5" stroke-linecap="round"/>
+                  <rect x="200" y="96" width="38" height="28" rx="4" transform="rotate(-24 219 110)" fill="url(#mMetal)" stroke="#DCE6EF" stroke-width="1.1"/>
+                  <line x1="205" y1="106" x2="233" y2="94" stroke="#B84218" stroke-width="2"/>
+                </g>
+                <!-- Right Piston + Rod -->
+                <g class="ex-part ex-piston-r">
+                  <line x1="294" y1="128" x2="274" y2="178" stroke="#9FB8CE" stroke-width="5" stroke-linecap="round"/>
+                  <rect x="282" y="96" width="38" height="28" rx="4" transform="rotate(24 301 110)" fill="url(#mMetal)" stroke="#DCE6EF" stroke-width="1.1"/>
+                  <line x1="287" y1="94" x2="315" y2="106" stroke="#B84218" stroke-width="2"/>
+                </g>
+                <!-- Top Intake Manifold -->
+                <g class="ex-part ex-intake">
+                  <rect x="218" y="66" width="84" height="24" rx="8" fill="url(#mMetal)" stroke="#D4E0EB" stroke-width="1.2"/>
+                  <rect x="230" y="72" width="12" height="12" rx="3" fill="#182028"/>
+                  <rect x="254" y="72" width="12" height="12" rx="3" fill="#182028"/>
+                  <rect x="278" y="72" width="12" height="12" rx="3" fill="#182028"/>
+                  <rect x="242" y="54" width="36" height="10" rx="4" fill="url(#mCopper)"/>
+                </g>
+                <!-- Front Pulley / Flywheel -->
+                <g class="ex-part ex-pulley">
+                  <circle cx="152" cy="212" r="28" fill="#1B242D" stroke="url(#mMetal)" stroke-width="5"/>
+                  <circle cx="152" cy="212" r="14" fill="none" stroke="url(#mCopper)" stroke-width="2.5" stroke-dasharray="8 6"/>
+                  <circle cx="152" cy="212" r="5" fill="#DCE6EF"/>
+                </g>
+                <!-- Exhaust / Turbo Snail -->
+                <g class="ex-part ex-turbo">
+                  <circle cx="368" cy="204" r="26" fill="url(#mMetal)" stroke="#C5D4E2" stroke-width="1.4"/>
+                  <circle cx="368" cy="204" r="12" fill="#141A20" stroke="url(#mCopper)" stroke-width="2.4"/>
+                  <rect x="356" y="168" width="24" height="16" rx="4" fill="url(#mCopper)"/>
+                </g>
+                <!-- Guide Lines -->
+                <g class="ex-guides" stroke="rgba(232,111,62,0.55)" stroke-width="1" stroke-dasharray="3 4">
+                  <line x1="260" y1="90" x2="260" y2="142"/>
+                  <line x1="176" y1="208" x2="210" y2="202"/>
+                  <line x1="342" y1="204" x2="310" y2="204"/>
+                </g>
+                <!-- Horizontal Laser Scan Line -->
+                <line class="ex-scan-line" x1="90" y1="60" x2="430" y2="60" stroke="#F27A52" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <div class="v3-stage-pill mono"><span>01 / 03</span> · Exploded engine diagnostics</div>
+            </div>
+          </div>
+          <div class="v3-hero-slide${(state.heroSlide||0)===1?" is-active":""}" data-hero-slide="1" aria-hidden="${(state.heroSlide||0)===1?"false":"true"}">
+            <div class="v3-wheel-wrap">
+              <svg class="v3-wheel-svg" viewBox="0 0 420 340" role="img" aria-label="Rotating alloy wheel inside diagnostic HUD rings">
+                <defs>
+                  <linearGradient id="wTire" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2D3741"/><stop offset="100%" stop-color="#0F1419"/></linearGradient>
+                  <linearGradient id="wRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#CFDCE7"/><stop offset="50%" stop-color="#6B7F92"/><stop offset="100%" stop-color="#26323D"/></linearGradient>
+                </defs>
+                <!-- Outer HUD Rings -->
+                <g class="wh-hud-outer">
+                  <circle cx="210" cy="170" r="142" fill="none" stroke="rgba(147,171,191,0.28)" stroke-width="1.5" stroke-dasharray="10 10"/>
+                  <circle cx="210" cy="170" r="132" fill="none" stroke="rgba(184,66,24,0.55)" stroke-width="2" stroke-dasharray="60 150"/>
+                </g>
+                <g class="wh-hud-inner">
+                  <circle cx="210" cy="170" r="120" fill="none" stroke="rgba(83,107,130,0.45)" stroke-width="3" stroke-dasharray="3 9"/>
+                </g>
+                <!-- Brake Caliper (stationary) -->
+                <path d="M256 120 A74 74 0 0 1 284 166 L264 172 A52 52 0 0 0 244 136 Z" fill="#B84218" stroke="#F29B74" stroke-width="1.2"/>
+                <!-- Spinning Wheel Assembly -->
+                <g class="wh-spin">
+                  <circle cx="210" cy="170" r="102" fill="url(#wTire)" stroke="#3D4B58" stroke-width="3"/>
+                  <circle cx="210" cy="170" r="76" fill="#171E25" stroke="url(#wRim)" stroke-width="6"/>
+                  <circle cx="210" cy="170" r="56" fill="none" stroke="rgba(207,220,231,0.28)" stroke-width="2" stroke-dasharray="4 6"/>
+                  <!-- 10 Alloy Spokes -->
+                  <g stroke="url(#wRim)" stroke-width="6.5" stroke-linecap="round">
+                    <line x1="210" y1="170" x2="210" y2="98"/><line x1="210" y1="170" x2="252" y2="112"/>
+                    <line x1="210" y1="170" x2="278" y2="148"/><line x1="210" y1="170" x2="278" y2="192"/>
+                    <line x1="210" y1="170" x2="252" y2="228"/><line x1="210" y1="170" x2="210" y2="242"/>
+                    <line x1="210" y1="170" x2="168" y2="228"/><line x1="210" y1="170" x2="142" y2="192"/>
+                    <line x1="210" y1="170" x2="142" y2="148"/><line x1="210" y1="170" x2="168" y2="112"/>
+                  </g>
+                  <circle cx="210" cy="170" r="19" fill="#1E2730" stroke="#B84218" stroke-width="3"/>
+                  <circle cx="210" cy="170" r="7" fill="#F29B74"/>
+                </g>
+                <!-- Horizontal beam -->
+                <line class="wh-beam" x1="36" y1="170" x2="384" y2="170" stroke="rgba(242,122,82,0.45)" stroke-width="1.5"/>
+              </svg>
+              <div class="v3-stage-pill mono"><span>02 / 03</span> · Wheel, brake &amp; suspension HUD</div>
+            </div>
+          </div>
+          <div class="v3-hero-slide${(state.heroSlide||0)===2?" is-active":""}" data-hero-slide="2" aria-hidden="${(state.heroSlide||0)===2?"false":"true"}">
+            <div class="v3-hero-engine-wrap" id="v3EngineStage">
+              <div class="v3-engine-orbit v3-orbit-outer"></div>
+              <div class="v3-engine-orbit v3-orbit-inner"></div>
+              <div class="v3-engine-3d" id="v3Engine3D">
+                <img src="/hero-engine.webp" alt="Precision automotive engine cutaway rendered in MECH charcoal, steel blue, and burnt copper" class="v3-hero-engine-img" width="1080" height="608" fetchpriority="high" />
+                <div class="v3-engine-sheen"></div>
+              </div>
+              <div class="v3-engine-shadow"></div>
+              <div class="v3-stage-pill mono"><span>03 / 03</span> · 3D CNC engine cutaway</div>
+            </div>
+          </div>
         </div>
-        <div class="v3-engine-shadow"></div>
+        <div class="v3-hero-ctrl-row">
+          <button type="button" class="v3-hero-arrow" id="v3HeroPrev" aria-label="Previous showcase slide">${icon("chevron-left",16)}</button>
+          <div class="v3-hero-dots" role="tablist" aria-label="Hero showcase slides">
+            ${[0,1,2].map(i=>`<button type="button" class="v3-hero-dot${(state.heroSlide||0)===i?" is-active":""}" data-hero-dot="${i}" role="tab" aria-selected="${(state.heroSlide||0)===i?"true":"false"}" aria-label="Slide ${i+1}"></button>`).join("")}
+          </div>
+          <button type="button" class="v3-hero-arrow" id="v3HeroNext" aria-label="Next showcase slide">${icon("chevron-right",16)}</button>
+        </div>
       </div>
     </div>
     <div class="v3-hotline-bar">
@@ -304,41 +434,41 @@ function renderHome(){
     </div>
   </section>
   <div class="v3-finder-dock mech-ticket-wrap is-docked" id="v3HeroTicketSlot" style="margin-bottom:24px;">${renderHeroTicket(state.heroTicketMode||"home")}</div>
-  <section class="v3-metrics-strip" aria-label="Platform highlights">
-    <div class="v3-metric-cell"><div class="v3-metric-num mono">${shopCount>0?shopCount:"—"}</div><div class="v3-metric-lbl">Verified workshops</div></div>
-    <div class="v3-metric-cell"><div class="v3-metric-num mono">3</div><div class="v3-metric-lbl">Service modes</div></div>
-    <div class="v3-metric-cell"><div class="v3-metric-num mono">${revCount>0?`${avgR}`:"New"}</div><div class="v3-metric-lbl">${revCount>0?`${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(avgR,13):""} <span>${revCount} review(s)</span>`:"Real ratings only"}</div></div>
-    <div class="v3-metric-cell"><div class="v3-metric-num mono">8–11 PM</div><div class="v3-metric-lbl">Daily operating hours</div></div>
+  <section class="v3-metrics-strip mech-reveal" aria-label="Platform highlights">
+    <div class="v3-metric-cell mech-reveal" style="--rev-d:0ms"><div class="v3-metric-num mono">${shopCount>0?shopCount:"—"}</div><div class="v3-metric-lbl">Verified workshops</div></div>
+    <div class="v3-metric-cell mech-reveal" style="--rev-d:80ms"><div class="v3-metric-num mono">3</div><div class="v3-metric-lbl">Service modes</div></div>
+    <div class="v3-metric-cell mech-reveal" style="--rev-d:160ms"><div class="v3-metric-num mono">${revCount>0?`${avgR}`:"New"}</div><div class="v3-metric-lbl">${revCount>0?`${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(avgR,13):""} <span>${revCount} review(s)</span>`:"Real ratings only"}</div></div>
+    <div class="v3-metric-cell mech-reveal" style="--rev-d:240ms"><div class="v3-metric-num mono">8–11 PM</div><div class="v3-metric-lbl">Daily operating hours</div></div>
   </section>
-  <section class="v3-mode-grid">${modes.map(([m,mc,bc,ic,bd,ti,de,cta,cl])=>`<button type="button" class="v3-mode-card ${mc}" data-start-mode="${m}"><div><span class="v3-mode-badge ${bc}">${icon(ic,14)}<span>${bd}</span></span><h2 class="v3-mode-title">${ti}</h2><p class="v3-mode-desc">${de}</p></div><div class="v3-mode-cta" style="color:${cl};"><span>${cta}</span>${icon("chevron-right",16)}</div></button>`).join("")}</section>
+  <section class="v3-mode-grid">${modes.map(([m,mc,bc,ic,bd,ti,de,cta,cl],idx)=>`<button type="button" class="v3-mode-card ${mc} mech-reveal" style="--rev-d:${idx*90}ms" data-start-mode="${m}"><div><span class="v3-mode-badge ${bc}">${icon(ic,14)}<span>${bd}</span></span><h2 class="v3-mode-title">${ti}</h2><p class="v3-mode-desc">${de}</p></div><div class="v3-mode-cta" style="color:${cl};"><span>${cta}</span>${icon("chevron-right",16)}</div></button>`).join("")}</section>
   ${renderHomeLiveGarages()}
-  <section class="v3-about-split">
+  <section class="v3-about-split mech-reveal">
     <div class="v3-about-copy">
       <div class="v3-about-eyebrow">Why MECH</div>
       <h2 class="v3-about-title">Built for transparent car &amp; motorcycle care</h2>
       <p class="v3-about-desc">Unlike blind mechanic dispatch, MECH puts you in control. Pick a verified workshop directly, approve every revised repair cost in writing, and close the job only with your secret 4-digit OTP.</p>
-      <div class="v3-about-grid">${whyItems.map(([ic,ti,de])=>`<div class="v3-about-card"><span class="v3-about-ico">${icon(ic,16)}</span><div><strong>${ti}</strong><p>${de}</p></div></div>`).join("")}</div>
+      <div class="v3-about-grid">${whyItems.map(([ic,ti,de],idx)=>`<div class="v3-about-card mech-reveal" style="--rev-d:${idx*80}ms"><span class="v3-about-ico">${icon(ic,16)}</span><div><strong>${ti}</strong><p>${de}</p></div></div>`).join("")}</div>
     </div>
-    <div class="v3-about-media">
+    <div class="v3-about-media mech-reveal" style="--rev-d:120ms">
       <img src="/hero-bay.webp" alt="Modern automotive repair bay with lift and diagnostic station" width="1200" height="675" loading="lazy" decoding="async" />
       <div class="v3-about-badge"><span class="mono" style="font-size:16px;font-weight:600;">৳0</span><span>Bay visit fee at partner workshops</span></div>
     </div>
   </section>
   ${renderHomeProtectionExplorer()}
-  <section class="v3-grid-2">
-    <div class="v3-track-panel">
+  <section class="v3-grid-2 mech-reveal">
+    <div class="v3-track-panel mech-reveal" style="--rev-d:0ms">
       ${fxBet(`<h3 style="margin:0;font-size:16px;">Track live order</h3><span class="v3-tag">${icon("lock",12)} 4-digit OTP protected</span>`,"margin-bottom:12px;")}
       ${fxRow(`<input id="v3HomeTrackCode" type="text" placeholder="Booking code (e.g. MECH-1001)" value="${esc(state.trackSearchInput)}" style="flex:1;min-width:180px;" />${mkBtn("btn-primary btn-sm","Track","v3HomeTrackBtn")}`)}
       ${fxBet(`<span style="font-size:13px;color:var(--ink-secondary);">Book over WhatsApp with synced history</span>${mkBtn("btn-secondary btn-xs","Book via WhatsApp","v3OpenWaBookBtn")}`,"margin-top:12px;padding-top:12px;border-top:1px solid var(--border);")}
     </div>
-    <div class="v3-track-panel">
+    <div class="v3-track-panel mech-reveal" style="--rev-d:90ms">
       ${fxBet(`<h3 style="margin:0;font-size:16px;">Own a Dhaka garage</h3><span class="v3-tag v3-tag-green">Zero listing fee</span>`,"margin-bottom:8px;")}
       <p class="card-sub" style="margin:0 0 12px;">Receive direct car and motorcycle service bookings from verified customers in your area.</p>
       ${mkBtn("btn-secondary btn-sm","Apply as partner workshop","v3HomePartnerBtn")}
     </div>
   </section>
-  ${ads.length?`<section><div class="v3-section-head"><h3 style="margin:0;font-size:17px;">Featured offers &amp; partner updates</h3><span class="v3-tag">Verified announcements</span></div><div class="v3-ad-grid">${ads.map(ad=>{const tx=`${ad.title||""} ${ad.cta_text||""}`.toLowerCase(),vh=/bike|motorcycle/.test(tx)?"bike":tx.includes("car")?"car":"";return`<article class="v3-ad-card"><div>${ad.badge||ad.badge_text?`<span class="v3-tag v3-tag-amber" style="margin-bottom:8px;">${esc(ad.badge||ad.badge_text)}</span>`:""}<strong style="display:block;font-size:15px;font-weight:500;margin-bottom:4px;">${esc(ad.title)}</strong><p class="card-sub">${esc(ad.subtitle||ad.description||"")}</p></div>${mkBtn("btn-secondary btn-xs",esc(ad.cta_text||"Book Service"),"",`style="width:fit-content;" data-start-mode="home" data-start-veh="${vh}"`)}</article>`;}).join("")}</div></section>`:""}
-  ${rl.length?`<section><div class="v3-section-head"><h3 style="margin:0;font-size:17px;">Verified customer reviews (${rs.total_reviews||rl.length})</h3><span class="v3-tag v3-tag-green mono" style="display:inline-flex;align-items:center;gap:6px;">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rs.average_rating||0,12):""} ${rs.average_rating||0} avg</span></div><div class="v3-grid-2">${rl.slice(0,4).map(rv=>`<div class="v3-spec-card v3-review-card" style="margin:0;" data-i18n-skip="1">${fxBet(`<strong>${esc(rv.customer_name||"Customer")}</strong><span class="v3-review-stars">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rv.rating_score,14):`${rv.rating_score} / 5`}</span>`)}<div class="card-sub" style="margin:4px 0 8px;">${esc(rv.shop_name||"Partner Workshop")} · ${esc(rv.issue_category||"")}</div><div style="font-size:13.5px;">${esc(rv.rating_comment||"Verified completed repair")}</div></div>`).join("")}</div></section>`:""}`;
+  ${ads.length?`<section class="mech-reveal"><div class="v3-section-head"><h3 style="margin:0;font-size:17px;">Featured offers &amp; partner updates</h3><span class="v3-tag">Verified announcements</span></div><div class="v3-ad-grid">${ads.map((ad,idx)=>{const tx=`${ad.title||""} ${ad.cta_text||""}`.toLowerCase(),vh=/bike|motorcycle/.test(tx)?"bike":tx.includes("car")?"car":"";return`<article class="v3-ad-card mech-reveal" style="--rev-d:${idx*80}ms"><div>${ad.badge||ad.badge_text?`<span class="v3-tag v3-tag-amber" style="margin-bottom:8px;">${esc(ad.badge||ad.badge_text)}</span>`:""}<strong style="display:block;font-size:15px;font-weight:500;margin-bottom:4px;">${esc(ad.title)}</strong><p class="card-sub">${esc(ad.subtitle||ad.description||"")}</p></div>${mkBtn("btn-secondary btn-xs",esc(ad.cta_text||"Book Service"),"",`style="width:fit-content;" data-start-mode="home" data-start-veh="${vh}"`)}</article>`;}).join("")}</div></section>`:""}
+  ${rl.length?`<section class="mech-reveal"><div class="v3-section-head"><h3 style="margin:0;font-size:17px;">Verified customer reviews (${rs.total_reviews||rl.length})</h3><span class="v3-tag v3-tag-green mono" style="display:inline-flex;align-items:center;gap:6px;">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rs.average_rating||0,12):""} ${rs.average_rating||0} avg</span></div><div class="v3-grid-2">${rl.slice(0,4).map((rv,idx)=>`<div class="v3-spec-card v3-review-card mech-reveal" style="margin:0;--rev-d:${idx*80}ms" data-i18n-skip="1">${fxBet(`<strong>${esc(rv.customer_name||"Customer")}</strong><span class="v3-review-stars">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rv.rating_score,14):`${rv.rating_score} / 5`}</span>`)}<div class="card-sub" style="margin:4px 0 8px;">${esc(rv.shop_name||"Partner Workshop")} · ${esc(rv.issue_category||"")}</div><div style="font-size:13.5px;">${esc(rv.rating_comment||"Verified completed repair")}</div></div>`).join("")}</div></section>`:""}`;
 }
 
 function getWizardServices(){
@@ -658,7 +788,40 @@ function bindDynamicEvents(){
   on("v3HomePartnerBtn",openPartnerApplyModal);
   on("v3OpenWaBookBtn",openWhatsAppBookingModal);
   on("v3HeroWaBtn",openWhatsAppBookingModal);
-  (()=>{const hero=document.querySelector(".v3-engine-hero"),rig=$("v3Engine3D");if(!hero||!rig||(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches))return;hero.onpointermove=e=>{const r=hero.getBoundingClientRect(),px=(e.clientX-r.left)/r.width-0.5,py=(e.clientY-r.top)/r.height-0.5;rig.style.setProperty("--mx",`${(px*11).toFixed(2)}deg`);rig.style.setProperty("--my",`${(-py*7).toFixed(2)}deg`);rig.classList.add("is-tilting");};hero.onpointerleave=()=>{rig.style.setProperty("--mx","0deg");rig.style.setProperty("--my","0deg");rig.classList.remove("is-tilting");};})();
+  (()=>{
+    const hero=document.querySelector(".v3-engine-hero"),rig=$("v3Engine3D"),wrap=$("v3HeroCarousel");
+    const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(wrap){
+      const goSlide=idx=>{
+        const n=((idx%3)+3)%3;state.heroSlide=n;
+        wrap.querySelectorAll("[data-hero-slide]").forEach(el=>{const on=Number(el.getAttribute("data-hero-slide"))===n;el.classList.toggle("is-active",on);el.setAttribute("aria-hidden",on?"false":"true");});
+        wrap.querySelectorAll("[data-hero-dot]").forEach(d=>{const on=Number(d.getAttribute("data-hero-dot"))===n;d.classList.toggle("is-active",on);d.setAttribute("aria-selected",on?"true":"false");});
+      };
+      on("v3HeroPrev",()=>goSlide((state.heroSlide||0)-1));
+      on("v3HeroNext",()=>goSlide((state.heroSlide||0)+1));
+      wrap.querySelectorAll("[data-hero-dot]").forEach(d=>{d.onclick=()=>goSlide(Number(d.getAttribute("data-hero-dot")));});
+      if(state.heroAutoTimer){clearInterval(state.heroAutoTimer);state.heroAutoTimer=null;}
+      if(!reduced){
+        let paused=false;
+        wrap.onmouseenter=()=>{paused=true;};
+        wrap.onmouseleave=()=>{paused=false;};
+        state.heroAutoTimer=setInterval(()=>{if(!paused&&state.view==="home"&&document.visibilityState!=="hidden")goSlide((state.heroSlide||0)+1);},6500);
+      }
+    }
+    if(hero&&rig&&!reduced){
+      hero.onpointermove=e=>{const r=hero.getBoundingClientRect(),px=(e.clientX-r.left)/r.width-0.5,py=(e.clientY-r.top)/r.height-0.5;rig.style.setProperty("--mx",`${(px*11).toFixed(2)}deg`);rig.style.setProperty("--my",`${(-py*7).toFixed(2)}deg`);rig.classList.add("is-tilting");};
+      hero.onpointerleave=()=>{rig.style.setProperty("--mx","0deg");rig.style.setProperty("--my","0deg");rig.classList.remove("is-tilting");};
+    }
+    // Native IntersectionObserver scroll reveal (HidayaSoft-inspired calm ease-out)
+    const revEls=document.querySelectorAll(".mech-reveal:not(.is-visible)");
+    if(revEls.length){
+      if(reduced||!("IntersectionObserver"in window)){revEls.forEach(el=>el.classList.add("is-visible"));}
+      else{
+        const io=new IntersectionObserver(entries=>{entries.forEach(en=>{if(en.isIntersecting){en.target.classList.add("is-visible");io.unobserve(en.target);}});},{threshold:0.08,rootMargin:"0px 0px -32px 0px"});
+        revEls.forEach(el=>io.observe(el));
+      }
+    }
+  })();
   on("v3SwitchModeHomeBtn",()=>navigateToView("home",{silent:true}));
   on("v3WizCancelBtn",()=>navigateToView("home",{silent:true}));
   on("v3UseAnotherVehBtn",()=>{state.wizard.using_another_vehicle=!state.wizard.using_another_vehicle;if(state.wizard.using_another_vehicle){state.wizard.vehicle_profile_id=null;state.wizard.vehicle_model="";state.wizard.matched_spec=null;}render();});
@@ -857,6 +1020,7 @@ async function init(){
   }else{await bootstrapData();render();if(iv)scrollTopNow();}
 
   qa("[data-v3-view]",b=>{b.onclick=()=>{const v=b.getAttribute("data-v3-view");navigateToView(v,{resetWizard:v==="wizard"});};});
+  (()=>{const nav=document.querySelector(".v3-navbar");if(!nav)return;const sync=()=>nav.classList.toggle("is-scrolled",window.scrollY>12);sync();window.addEventListener("scroll",sync,{passive:true});})();
   window.addEventListener("mech:langchange",()=>render());
   on("openPartnerApplyBtn",openPartnerApplyModal);
   on("v3FooterPartnerBtn",openPartnerApplyModal);

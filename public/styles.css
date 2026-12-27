@@ -303,3 +303,117 @@ html[data-theme="dark"] .mech-star.is-filled{fill:#FBBF24;stroke:#F59E0B}
 @media (prefers-reduced-motion:reduce){
   .v3-engine-3d,.v3-engine-orbit,.v3-engine-sheen::after,.v3-engine-hero .v3-scene-copy,.v3-metrics-strip .v3-metric-cell{animation:none!important}
 }
+/* ============================================================================
+   v13 Motion System:
+   - HidayaSoft-inspired calm IntersectionObserver reveals, blur header & hovers
+   - Multibrand-inspired sequential exploding V-engine & rotating wheel carousel
+   - Animated SVG flatbed tow-truck strip above footer
+   (GPU-composited transform/opacity only; honors prefers-reduced-motion)
+   ============================================================================ */
+
+/* Frosted scrolled header */
+.v3-navbar{transition:box-shadow .28s var(--ease-out),background-color .28s var(--ease-out),backdrop-filter .28s var(--ease-out)}
+.v3-navbar.is-scrolled{background:rgba(248,247,244,0.88)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 8px 28px -12px rgba(24,30,36,0.18)}
+html[data-theme="dark"] .v3-navbar.is-scrolled{background:rgba(14,18,22,0.88)!important;box-shadow:0 8px 32px -12px rgba(0,0,0,0.55)}
+.brand-logo,.v3-brand-logo{transition:transform .3s var(--ease-out)}
+.brand:hover .brand-logo,.v3-brand:hover .v3-brand-logo{transform:rotate(-8deg) scale(1.05)}
+
+/* Calm scroll-triggered reveals (HidayaSoft pacing: 0.72s ease-out, trigger once) */
+.mech-reveal{opacity:0;transform:translateY(22px);transition:opacity .72s cubic-bezier(0.22,1,0.36,1) var(--rev-d,0ms),transform .72s cubic-bezier(0.22,1,0.36,1) var(--rev-d,0ms);will-change:opacity,transform}
+.mech-reveal.is-visible{opacity:1;transform:translateY(0)}
+
+/* Refined hover micro-interactions */
+.v3-mode-card,.v3-garage-card,.v3-shop-card,.v3-ad-card,.v3-review-card,.v3-about-card{transition:transform .28s var(--ease-out),border-color .28s var(--ease-out),box-shadow .28s var(--ease-out)}
+.v3-mode-card:hover,.v3-garage-card:hover,.v3-shop-card:hover,.v3-ad-card:hover,.v3-review-card:hover{transform:translateY(-5px);border-color:rgba(184,66,24,0.42);box-shadow:0 16px 34px -16px rgba(184,66,24,0.28),0 6px 16px -8px rgba(24,30,36,0.12)}
+html[data-theme="dark"] .v3-mode-card:hover,html[data-theme="dark"] .v3-garage-card:hover,html[data-theme="dark"] .v3-shop-card:hover,html[data-theme="dark"] .v3-ad-card:hover,html[data-theme="dark"] .v3-review-card:hover{border-color:rgba(232,111,62,0.52);box-shadow:0 18px 36px -16px rgba(0,0,0,0.65),0 0 0 1px rgba(184,66,24,0.18)}
+.btn{transition:transform .22s var(--ease-out),background-color .22s var(--ease-out),border-color .22s var(--ease-out),box-shadow .22s var(--ease-out)}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0)}
+.v3-mode-cta svg,.btn svg:last-child{transition:transform .24s var(--ease-out)}
+.v3-mode-card:hover .v3-mode-cta svg{transform:translateX(4px)}
+
+/* Smooth modal & drawer entrance */
+.v3-modal-backdrop[style*="display: flex"],.v3-modal-backdrop[style*="display:flex"]{animation:mechFadeIn .2s var(--ease-out) both}
+.v3-modal{animation:mechModalPop .24s var(--ease-out) both}
+@keyframes mechFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes mechModalPop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+/* Ambient glow orbs inside hero */
+.v3-engine-hero{position:relative}
+.v3-hero-ambient{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.v3-engine-hero .v3-hero-grid,.v3-engine-hero .v3-hotline-bar{position:relative;z-index:2}
+.v3-orb{position:absolute;border-radius:50%;filter:blur(72px);opacity:.28}
+.v3-orb-copper{width:340px;height:340px;top:-90px;right:8%;background:#B84218}
+.v3-orb-steel{width:300px;height:300px;bottom:-60px;left:4%;background:#536B82}
+
+/* Hero 3-Slide Showcase Carousel */
+.v3-hero-stage-carousel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-width:0;position:relative;z-index:2}
+.v3-hero-slides{position:relative;width:100%;aspect-ratio:16/10;min-height:260px;max-height:360px}
+.v3-hero-slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.96) translateY(8px);pointer-events:none;transition:opacity .55s cubic-bezier(0.22,1,0.36,1),transform .55s cubic-bezier(0.22,1,0.36,1)}
+.v3-hero-slide.is-active{opacity:1;transform:scale(1) translateY(0);pointer-events:auto}
+.v3-explode-wrap,.v3-wheel-wrap{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;border-radius:16px;background:radial-gradient(ellipse at center,rgba(83,107,130,0.16),rgba(14,18,22,0.5) 70%);border:1px solid rgba(147,171,191,0.18);overflow:hidden}
+.v3-explode-svg,.v3-wheel-svg{width:100%;height:100%;max-height:320px;display:block}
+.v3-stage-pill{position:absolute;left:12px;bottom:10px;padding:4px 10px;border-radius:999px;background:rgba(14,18,22,0.78);border:1px solid rgba(255,255,255,0.12);color:#CBD5E1;font-size:11px;letter-spacing:.02em;backdrop-filter:blur(8px)}
+.v3-stage-pill span{color:#F29B74;font-weight:600}
+
+.v3-hero-ctrl-row{display:flex;align-items:center;gap:12px}
+.v3-hero-arrow{width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(24,30,36,0.72);color:#E2E8F0;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background-color .2s ease,border-color .2s ease,transform .2s ease}
+.v3-hero-arrow:hover{background:#B84218;border-color:#B84218;color:#FFF;transform:scale(1.06)}
+.v3-hero-dots{display:inline-flex;align-items:center;gap:6px}
+.v3-hero-dot{width:8px;height:8px;border-radius:999px;border:none;padding:0;background:rgba(148,163,184,0.42);transition:width .28s var(--ease-out),background-color .28s var(--ease-out)}
+.v3-hero-dot.is-active{width:26px;background:#E86F3E}
+
+/* Sequential Exploding V-Engine Animations (7.2s synced cycle) */
+.ex-part{transform-box:fill-box;transform-origin:center;will-change:transform}
+.ex-head-l{animation:exHeadL 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-head-r{animation:exHeadR 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-piston-l{animation:exPistonL 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-piston-r{animation:exPistonR 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-intake{animation:exIntake 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-pulley{animation:exPulley 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-turbo{animation:exTurbo 7.2s cubic-bezier(0.22,1,0.36,1) infinite}
+.ex-guides{animation:exGuides 7.2s ease-in-out infinite}
+.ex-scan-line{animation:exScan 7.2s ease-in-out infinite;filter:drop-shadow(0 0 6px rgba(242,122,82,0.85))}
+
+@keyframes exIntake{0%,10%{transform:translateY(0)}22%,70%{transform:translateY(-28px)}86%,100%{transform:translateY(0)}}
+@keyframes exHeadL{0%,14%{transform:translate(0,0) rotate(0)}28%,70%{transform:translate(-34px,-18px) rotate(-6deg)}86%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes exHeadR{0%,18%{transform:translate(0,0) rotate(0)}32%,70%{transform:translate(34px,-18px) rotate(6deg)}86%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes exPistonL{0%,22%{transform:translate(0,0)}36%,70%{transform:translate(-22px,-34px)}86%,100%{transform:translate(0,0)}}
+@keyframes exPistonR{0%,26%{transform:translate(0,0)}40%,70%{transform:translate(22px,-34px)}86%,100%{transform:translate(0,0)}}
+@keyframes exPulley{0%,30%{transform:translate(0,0) rotate(0)}44%,70%{transform:translate(-32px,8px) rotate(-90deg)}86%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes exTurbo{0%,32%{transform:translate(0,0) rotate(0)}46%,70%{transform:translate(32px,6px) rotate(45deg)}86%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes exGuides{0%,14%{opacity:0}30%,70%{opacity:.95}84%,100%{opacity:0}}
+@keyframes exScan{0%,36%{opacity:0;transform:translateY(0)}42%{opacity:.95;transform:translateY(0)}66%{opacity:.95;transform:translateY(210px)}72%,100%{opacity:0;transform:translateY(210px)}}
+
+/* Rotating Alloy Wheel & Diagnostic HUD */
+.wh-spin{transform-origin:210px 170px;animation:whSpin 5.5s linear infinite;will-change:transform}
+.wh-hud-outer{transform-origin:210px 170px;animation:whSpin 18s linear infinite}
+.wh-hud-inner{transform-origin:210px 170px;animation:whSpinRev 11s linear infinite}
+.wh-beam{animation:whBeam 2.8s ease-in-out infinite}
+@keyframes whSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes whSpinRev{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+@keyframes whBeam{0%,100%{opacity:.22;stroke-width:1}50%{opacity:.9;stroke-width:2.2}}
+
+/* Animated Flatbed Tow-Truck Road Strip above Footer */
+.v3-tow-strip{position:relative;width:100%;background:#0E1216;border-top:1px solid rgba(255,255,255,0.06);overflow:hidden;line-height:0}
+.v3-tow-svg{width:100%;height:76px;display:block}
+.v3-tow-dash{animation:v3TowDash 1.2s linear infinite}
+.v3-tow-rig{animation:v3TowDrive 18s linear infinite;will-change:transform}
+.v3-tow-body{animation:v3TowBounce .9s ease-in-out infinite}
+.v3-tow-wheel{animation:whSpin .85s linear infinite}
+.v3-tow-beacon{animation:v3TowBeacon .75s steps(2,end) infinite}
+.v3-tow-label{position:absolute;right:18px;top:10px;font-size:11px;line-height:1.2;color:#94A3B8;background:rgba(14,18,22,0.72);border:1px solid rgba(255,255,255,0.1);padding:4px 10px;border-radius:999px;pointer-events:none}
+@keyframes v3TowDash{from{stroke-dashoffset:0}to{stroke-dashoffset:-44}}
+@keyframes v3TowDrive{from{transform:translateX(-210px)}to{transform:translateX(1520px)}}
+@keyframes v3TowBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.4px)}}
+@keyframes v3TowBeacon{0%,100%{fill:#F59E0B;opacity:1}50%{fill:#DC2626;opacity:.45}}
+
+@media (max-width:960px){
+  .v3-hero-slides{aspect-ratio:16/11;min-height:220px}
+  .v3-tow-label{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .mech-reveal{opacity:1!important;transform:none!important;transition:none!important}
+  .ex-part,.ex-guides,.ex-scan-line,.wh-spin,.wh-hud-outer,.wh-hud-inner,.wh-beam,.v3-tow-dash,.v3-tow-rig,.v3-tow-body,.v3-tow-wheel,.v3-tow-beacon{animation:none!important}
+  .ex-guides,.ex-scan-line{opacity:0!important}
+}
