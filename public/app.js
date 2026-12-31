@@ -293,11 +293,6 @@ function renderHome(){
           ${mkBtn("btn-hero-ghost",`<span class="v3-sos-dot" aria-hidden="true"></span> <span>SOS Rescue</span>`,"",`data-start-mode="roadside"`)}
           <a href="${esc(telHref)}" class="v3-hero-tel mono" data-i18n-skip="1">${esc(bizPhone)}</a>
         </div>
-        <div class="v3-hero-inline-stats">
-          <span><strong class="mono">20 km</strong> live radius filter</span>
-          <span><strong class="mono">৳0</strong> bay inspection</span>
-          <span><strong class="mono">4-Digit</strong> OTP protection</span>
-        </div>
       </div>
       <div class="v3-open-radar-col" role="img" aria-label="Live 20 km workshop dispatch radar">
         <div class="v3-radar-box v3-open-radar">
@@ -320,6 +315,11 @@ function renderHome(){
             <div><strong>Verified Bay Open</strong><span class="mono">৳0 bay inspection</span></div>
           </div>
         </div>
+      </div>
+      <div class="v3-hero-inline-stats">
+        <span><strong class="mono">20 km</strong> live radius filter</span>
+        <span><strong class="mono">৳0</strong> bay inspection</span>
+        <span><strong class="mono">4-Digit</strong> OTP protection</span>
       </div>
     </div>
   </section>

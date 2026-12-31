@@ -842,3 +842,163 @@ html[data-theme="dark"] .mech-ticket-micro{color:#B5C0CB}
 .v3-scene-hero.v3-open-hero .v3-hero-tel{color:#CBD5E1!important}
 .v3-scene-hero.v3-open-hero .v3-hero-tel:hover{color:#FFFFFF!important}
 .v3-scene-hero.v3-open-hero .v3-scene-copy{opacity:1!important;transform:none!important;animation:none!important}
+/* ============================================================================
+   v19: Responsive Polish across Mobile (375px), Tablet (768px) & Desktop (1440px)
+   1) Side-by-side hero text + 20km radar on ALL viewports (including phones)
+   2) Enlarged, edge-to-edge themed roadside technician inspection scene
+   3) Perfectly aligned minimalistic footer & .v3-footer-bottom on mobile & tablet
+   ============================================================================ */
+
+/* 1) Hero inline stats span cleanly beneath side-by-side columns */
+.v3-open-hero-grid .v3-hero-inline-stats{grid-column:1 / -1;margin-top:4px}
+
+/* Tablet (768px - 1023px): side-by-side hero & radar */
+@media (max-width:1023px){
+  .v3-open-hero-grid{
+    grid-template-columns:minmax(0,1.18fr) minmax(0,0.82fr)!important;
+    padding:34px 26px 32px!important;
+    gap:20px 22px!important;
+  }
+  .v3-open-hero .v3-hero-title{font-size:34px!important;margin:10px 0 12px}
+  .v3-open-hero .v3-hero-sub{font-size:14px;margin:0 0 18px}
+  .v3-open-radar-col{padding:4px 0!important}
+  .v3-radar-box.v3-open-radar{width:224px!important;height:224px!important}
+  .v3-open-radar .v3-radar-core{width:76px;height:76px}
+  .v3-open-radar .v3-radar-km{font-size:20px}
+  .v3-open-radar .v3-radar-float{padding:6px 10px}
+  .v3-open-radar .v3-radar-float.float-top{top:-4px;right:-8px}
+  .v3-open-radar .v3-radar-float.float-bot{bottom:-4px;left:-14px}
+}
+
+/* Mobile (<= 767px): side-by-side hero text (left) + live 20km radar (right) */
+@media (max-width:767px){
+  .v3-open-hero-grid{
+    grid-template-columns:minmax(0,1.22fr) minmax(0,0.78fr)!important;
+    padding:18px 14px 18px!important;
+    gap:12px 10px!important;
+    align-items:center!important;
+  }
+  .v3-open-hero .v3-hero-eyebrow{
+    padding:4px 9px;font-size:10px;gap:6px;line-height:1.25;max-width:100%;
+  }
+  .v3-open-hero .v3-hero-title{
+    font-size:20px!important;line-height:1.12!important;margin:8px 0 8px!important;
+  }
+  .v3-open-hero .v3-hero-sub{
+    font-size:11.5px!important;line-height:1.45!important;margin:0 0 12px!important;
+  }
+  .v3-open-hero .v3-scene-actions{gap:6px!important;flex-wrap:wrap}
+  .v3-open-hero .btn-primary{
+    padding:8px 11px!important;font-size:11.5px!important;border-radius:9px!important;
+  }
+  .v3-open-hero .btn-hero-ghost{
+    padding:8px 10px!important;font-size:11.5px!important;border-radius:9px!important;
+  }
+  .v3-open-hero .v3-hero-tel{
+    font-size:11px!important;padding:4px 2px!important;
+  }
+  .v3-open-radar-col{padding:0!important;justify-content:center}
+  .v3-radar-box.v3-open-radar{width:128px!important;height:128px!important}
+  .v3-open-radar .v3-radar-core{width:48px!important;height:48px!important}
+  .v3-open-radar .v3-radar-live{font-size:7px!important}
+  .v3-open-radar .v3-radar-km{font-size:14px!important}
+  .v3-open-radar .v3-radar-km small{font-size:8px!important}
+  .v3-open-radar .v3-radar-pin.pin-sos{width:7px;height:7px}
+  .v3-open-radar .v3-radar-pin.pin-bay{width:6px;height:6px}
+  .v3-open-radar .v3-radar-float{display:none!important}
+  .v3-open-hero-grid .v3-hero-inline-stats{
+    margin-top:4px!important;padding-top:12px!important;
+    gap:6px 14px!important;font-size:11px!important;justify-content:space-between;
+  }
+}
+
+/* 2) Enlarged, edge-to-edge themed roadside technician inspection scene */
+.v3-road-strip::before{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:26px;
+  background:var(--rs-road);border-top:1.5px solid var(--rs-curb);z-index:0;pointer-events:none;
+}
+.v3-road-strip::after{
+  content:"";position:absolute;left:0;right:0;bottom:12px;height:2px;
+  background:repeating-linear-gradient(90deg,var(--rs-dash) 0 22px,transparent 22px 44px);
+  opacity:.72;z-index:0;pointer-events:none;
+}
+.v3-road-svg{
+  position:relative;z-index:1;
+  width:100%;height:136px;max-width:520px;margin:0 auto;display:block;
+}
+@keyframes rsTechWalk{
+  0%{transform:translate(562px,18px)}
+  20%,84%{transform:translate(468px,18px)}
+  100%{transform:translate(562px,18px)}
+}
+@media (max-width:767px){
+  .v3-road-svg{height:126px!important;max-width:100%!important}
+  .v3-road-strip::before{height:28px}
+  .v3-road-strip::after{bottom:13px}
+}
+
+/* 3) Clean, balanced Footer & .v3-footer-bottom on Tablet (768-1023px) & Mobile (<=767px) */
+@media (min-width:768px) and (max-width:1023px){
+  .v3-footer-grid{
+    display:grid!important;
+    grid-template-columns:minmax(0,1.15fr) minmax(0,0.85fr) minmax(0,1fr)!important;
+    gap:20px!important;align-items:start!important;
+  }
+  .v3-footer-center{justify-self:center;align-items:center;text-align:center}
+  .v3-footer-center .v3-footer-links-inline{justify-content:center}
+  .v3-footer-right{justify-self:end;align-items:flex-end;text-align:right}
+  .v3-footer-right-actions,.v3-footer-partner-row{justify-content:flex-end}
+  .v3-footer-bottom{
+    display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;
+    justify-content:space-between!important;align-items:center!important;
+    gap:10px 20px!important;padding-top:16px!important;
+  }
+  .v3-footer-legal{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+}
+
+@media (max-width:767px){
+  .v3-footer-dark{padding:24px 0 88px!important}
+  .v3-footer-grid{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+    gap:14px 12px!important;align-items:start!important;
+  }
+  .v3-footer-bdesc{display:none!important}
+  .v3-footer-brand-row{gap:8px!important}
+  .v3-footer-bname{font-size:13.5px!important}
+  .v3-footer-hours{font-size:11px!important}
+  .v3-footer-heading{font-size:10.5px!important;margin-bottom:6px!important}
+  .v3-footer-right{
+    grid-column:2!important;grid-row:1!important;
+    justify-self:end!important;align-items:flex-end!important;text-align:right!important;
+  }
+  .v3-footer-right-actions{
+    display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:5px!important;
+  }
+  .v3-footer-partner-row{
+    display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:4px!important;margin-top:6px!important;
+  }
+  .v3-footer-contact-row,.v3-footer-link{font-size:12px!important}
+  .v3-footer-center{
+    grid-column:1 / -1!important;grid-row:2!important;
+    justify-self:stretch!important;align-items:center!important;text-align:center!important;
+    width:100%!important;padding:11px 0!important;margin:2px 0!important;
+    border-top:1px solid rgba(255,255,255,0.09);
+    border-bottom:1px solid rgba(255,255,255,0.09);
+  }
+  .v3-footer-center .v3-footer-links-inline{
+    display:flex!important;justify-content:center!important;align-items:center!important;
+    gap:8px 20px!important;width:100%!important;flex-wrap:wrap;
+  }
+  .v3-footer-bottom{
+    display:flex!important;flex-direction:column!important;
+    align-items:center!important;justify-content:center!important;
+    text-align:center!important;gap:8px!important;
+    padding-top:14px!important;margin-top:0!important;border-top:none!important;
+  }
+  .v3-footer-legal{
+    display:flex!important;flex-wrap:wrap!important;
+    justify-content:center!important;align-items:center!important;
+    gap:4px 10px!important;font-size:11.5px!important;text-align:center!important;
+  }
+}
