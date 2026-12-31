@@ -1002,3 +1002,133 @@ html[data-theme="dark"] .mech-ticket-micro{color:#B5C0CB}
     gap:4px 10px!important;font-size:11.5px!important;text-align:center!important;
   }
 }
+/* ============================================================================
+   v20: Seamless Open Hero (No Panel Box) + 100% Theme-Aware White / Dark Modes
+   - Default (White) mode: EVERYTHING is crisp white/alabaster (hero, radar,
+     floating chips, top ops-strip, road scene, and footer)
+   - Dark mode: EVERYTHING is deep charcoal (#090C10 / #0E1216)
+   ============================================================================ */
+
+/* 1) Remove the boxed panel around the hero — blend directly into page */
+.v3-scene-hero.v3-open-hero{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  overflow:visible!important;
+  margin-bottom:14px!important;
+}
+.v3-open-hero .v3-hero-ambient{overflow:hidden;border-radius:0}
+
+/* 2) DEFAULT (WHITE / LIGHT) MODE — Hero, Radar, Ops-strip & Footer in White */
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-grid-bg{
+  background-image:
+    linear-gradient(to right,rgba(35,43,50,0.05) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(35,43,50,0.05) 1px,transparent 1px)!important;
+}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-orb{opacity:.14!important}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-eyebrow{
+  background:rgba(255,255,255,0.9)!important;
+  border-color:rgba(35,43,50,0.12)!important;
+  color:#232B32!important;
+  box-shadow:0 2px 10px -4px rgba(24,30,36,0.1);
+}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-title{color:#181E24!important}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-sub{color:#4B5660!important}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .btn-hero-ghost{
+  background:#FFFFFF!important;
+  border-color:rgba(35,43,50,0.16)!important;
+  color:#181E24!important;
+  box-shadow:0 2px 8px -4px rgba(24,30,36,0.12);
+}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .btn-hero-ghost:hover{
+  background:#F8F7F4!important;
+  border-color:rgba(184,66,24,0.45)!important;
+}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-tel{color:#4B5660!important}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-tel:hover{color:#181E24!important}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-inline-stats{
+  color:#4B5660!important;
+  border-top-color:rgba(35,43,50,0.12)!important;
+}
+html:not([data-theme="dark"]) .v3-scene-hero.v3-open-hero .v3-hero-inline-stats strong{color:#181E24!important}
+
+/* Live 20 km Radar in White / Light Mode */
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-ring-outer{border-color:rgba(35,43,50,0.2)!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-ring-mid{border-color:rgba(83,107,130,0.22)!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-ring-inner{
+  border-color:rgba(184,66,24,0.34)!important;
+  background:rgba(255,255,255,0.72)!important;
+}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-sweep{
+  background:conic-gradient(from 0deg,transparent 0deg,transparent 275deg,rgba(234,88,12,0.24) 360deg)!important;
+  opacity:.95;
+}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-core{
+  background:#FFFFFF!important;
+  border-color:rgba(234,88,12,0.45)!important;
+  box-shadow:0 10px 28px -10px rgba(234,88,12,0.26),0 2px 8px rgba(24,30,36,0.08)!important;
+}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-live{color:#B84218!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-km{color:#181E24!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-km small{color:#536B82!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-float{
+  background:rgba(255,255,255,0.94)!important;
+  border-color:rgba(35,43,50,0.12)!important;
+  box-shadow:0 12px 28px -12px rgba(24,30,36,0.18)!important;
+  color:#181E24!important;
+}
+html:not([data-theme="dark"]) .v3-open-radar .v3-radar-float span.mono{color:#536B82!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-rf-ico.is-copper{background:rgba(184,66,24,0.12)!important;color:#B84218!important}
+html:not([data-theme="dark"]) .v3-open-radar .v3-rf-ico.is-green{background:rgba(22,163,74,0.12)!important;color:#15803D!important}
+
+/* Top Ops Strip & Footer in White / Light Mode */
+html:not([data-theme="dark"]) .ops-strip{
+  background:#FFFFFF!important;
+  color:#4B5660!important;
+  border-bottom:1px solid rgba(35,43,50,0.1)!important;
+}
+html:not([data-theme="dark"]) .v3-strip-link,
+html:not([data-theme="dark"]) .v3-strip-btn{color:#232B32!important}
+html:not([data-theme="dark"]) .v3-strip-link:hover,
+html:not([data-theme="dark"]) .v3-strip-btn:hover{color:#B84218!important}
+
+html:not([data-theme="dark"]) .v3-footer-dark{
+  background:#FFFFFF!important;
+  color:#232B32!important;
+  border-top:1px solid rgba(35,43,50,0.1)!important;
+}
+html:not([data-theme="dark"]) .v3-footer-bname{color:#181E24!important}
+html:not([data-theme="dark"]) .v3-footer-hours,
+html:not([data-theme="dark"]) .v3-footer-bdesc,
+html:not([data-theme="dark"]) .v3-footer-heading,
+html:not([data-theme="dark"]) .v3-footer-legal{color:#536B82!important}
+html:not([data-theme="dark"]) .v3-footer-link,
+html:not([data-theme="dark"]) .v3-footer-contact-row,
+html:not([data-theme="dark"]) .v3-footer-legal-link{color:#232B32!important}
+html:not([data-theme="dark"]) .v3-footer-link:hover,
+html:not([data-theme="dark"]) .v3-footer-contact-row:hover,
+html:not([data-theme="dark"]) .v3-footer-legal-link:hover{color:#B84218!important}
+html:not([data-theme="dark"]) .v3-footer-bottom,
+html:not([data-theme="dark"]) .v3-footer-center{border-color:rgba(35,43,50,0.1)!important}
+
+/* 3) DARK MODE — Seamless deep charcoal everywhere */
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-title{color:#FFFFFF!important}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-sub{color:#CBD5E1!important}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-eyebrow{
+  color:#E2E8F0!important;background:rgba(17,24,39,0.68)!important;border-color:rgba(255,255,255,0.12)!important;
+}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-inline-stats{
+  color:#B5C4D4!important;border-top-color:rgba(255,255,255,0.12)!important;
+}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-inline-stats strong{color:#FFFFFF!important}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .btn-hero-ghost{
+  background:rgba(17,24,39,0.72)!important;border-color:rgba(255,255,255,0.16)!important;color:#F8FAFC!important;
+}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-tel{color:#CBD5E1!important}
+html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-tel:hover{color:#FFFFFF!important}
+
+/* Adjust hero padding slightly since outer box is gone */
+.v3-open-hero-grid{padding:36px 8px 34px!important}
+@media (max-width:1023px){.v3-open-hero-grid{padding:24px 4px 24px!important}}
+@media (max-width:767px){.v3-open-hero-grid{padding:14px 2px 16px!important}}
