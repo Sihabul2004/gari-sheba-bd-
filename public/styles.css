@@ -1057,3 +1057,52 @@ html[data-theme="dark"] .v3-scene-hero.v3-open-hero .v3-hero-tel:hover{color:#FF
   .v3-footer-partner-row span[aria-hidden="true"]{display:none}
   .v3-footer-partner-row{flex-direction:column;align-items:flex-end;gap:4px}
 }
+/* ============================================================================
+   v22: Branded Circular MECH Logo Loader (Shared across all 3 portals + Login)
+   ============================================================================ */
+.mech-logo-loader{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:36px 20px;width:100%;text-align:center;
+}
+.mech-logo-loader.is-page{min-height:46vh}
+.mech-loader-orbit{
+  position:relative;width:76px;height:76px;
+  display:flex;align-items:center;justify-content:center;
+}
+.mech-loader-ring{
+  position:absolute;inset:0;border-radius:999px;pointer-events:none;
+}
+.mech-loader-ring.is-outer{
+  border:3px solid rgba(184,66,24,0.16);
+  border-top-color:#EA580C;
+  border-right-color:#B84218;
+  animation:whSpin .95s linear infinite;
+}
+.mech-loader-ring.is-inner{
+  inset:7px;
+  border:2.5px solid rgba(83,107,130,0.18);
+  border-bottom-color:#536B82;
+  border-left-color:#94A3B8;
+  animation:whSpinRev 1.45s linear infinite;
+}
+.mech-loader-img{
+  width:44px;height:44px;border-radius:999px;object-fit:cover;
+  border:2px solid rgba(255,255,255,0.9);
+  box-shadow:0 4px 14px rgba(24,30,36,0.16);
+  position:relative;z-index:1;
+}
+.mech-loader-text{
+  font-size:13px;font-weight:500;color:var(--ink-secondary);letter-spacing:.01em;
+}
+.mech-loader-overlay{
+  position:fixed;inset:0;z-index:200;display:none;
+  align-items:center;justify-content:center;
+  background:rgba(248,247,244,0.82);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+html[data-theme="dark"] .mech-loader-overlay{background:rgba(9,12,16,0.84)}
+html[data-theme="dark"] .mech-loader-img{border-color:rgba(255,255,255,0.2)}
+html[data-theme="dark"] .mech-loader-text{color:#CBD5E1}
+@media (prefers-reduced-motion:reduce){
+  .mech-loader-ring{animation:none!important}
+}

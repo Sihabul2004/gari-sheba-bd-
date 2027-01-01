@@ -380,7 +380,7 @@ function getWizardFilteredShops(){
 
 function renderWizardStep3ShopList(){
   const w=state.wizard,shops=getWizardFilteredShops();
-  if(w.workshops_loading)return`<div class="v3-skel-grid"><div class="v3-skel v3-skel-card"></div><div class="v3-skel v3-skel-card"></div></div>`;
+  if(w.workshops_loading)return window.MECH_UI?.loaderHtml?window.MECH_UI.loaderHtml("Finding open workshops..."):`<div class="v3-skel-grid"><div class="v3-skel v3-skel-card"></div></div>`;
   if(!shops.length)return`<div class="v3-track-panel" style="text-align:center;padding:28px 18px;"><h3 style="margin:0 0 6px;">No open workshops found matching your filters</h3><p class="card-sub" style="margin:0 0 14px;">${w.outside_radius_count>0?`${w.outside_radius_count} matching workshop(s) exist outside your ${w.radius_km} km radius in other Dhaka corridors.`:`Workshops matching this exact filter may currently be busy or offline.`}</p>${fxRow((w.favorites_only?mkBtn("btn-secondary btn-sm","Show All Workshops","v3ClearFavFilterBtn"):"")+(w.radius_km>0?mkBtn("btn-primary btn-sm","Expand to All Dhaka Workshops","v3ExpandEmptyBtn"):""),"justify-content:center;")}</div>`;
   return`<div class="v3-shop-grid">${shops.map(sh=>{
     const cs=sh.cover_path?`background-image:url('${esc(sh.cover_path)}');`:"",dl=sh.approx_distance_km!=null?`${sh.approx_distance_km} km away`:esc(sh.zone_label);
@@ -563,7 +563,7 @@ async function openShopModal(id){
 }
 
 function openSwitchWorkshopModal(b){
-  openModal(`Select Replacement Workshop (${b.booking_code})`,`<div id="v3SwitchList">Loading open workshops...</div>`);
+  openModal(`Select Replacement Workshop (${b.booking_code})`,`<div id="v3SwitchList">${window.MECH_UI?.loaderHtml?window.MECH_UI.loaderHtml("Loading open workshops..."):"Loading open workshops..."}</div>`);
   const zc=ZONES[b.zone]||ZONES.bashundhara,p=new URLSearchParams({service_mode:b.service_mode||"home",vehicle:b.vehicle_type||"car",open_only:"1",radius_km:"0",lat:String(b.lat||zc.lat),lng:String(b.lng||zc.lng),sort:"nearest"});
   api(`/api/workshops/discover?${p}`).then(res=>{
     const list=res.workshops||[],box=$("v3SwitchList");if(!box)return;

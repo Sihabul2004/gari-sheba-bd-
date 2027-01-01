@@ -47,32 +47,42 @@
     }
 
     function readCsrfCookie() {
-      if (cachedCsrfToken) return cachedCsrfToken;
       const m = document.cookie.match(/(?:^|;\s*)gc_csrf=([^;]+)/);
-      return m ? decodeURIComponent(m[1]) : "";
+      if (m && m[1]) return decodeURIComponent(m[1]);
+      return cachedCsrfToken || "";
+    }
+
+    async function refreshFreshCsrf() {
+      try {
+        const r = await fetch("/api/auth/config", { credentials: "same-origin", cache: "no-store" });
+        const cfg = await r.json();
+        if (cfg && cfg.csrf_token) {
+          cachedCsrfToken = cfg.csrf_token;
+          return cfg.csrf_token;
+        }
+      } catch (_) {}
+      return readCsrfCookie();
     }
 
     async function postAuthJson(url, payload) {
       let csrf = readCsrfCookie();
-      if (!csrf) {
-        try {
-          const cfg = await getAuthConfig();
-          csrf = cfg.csrf_token || readCsrfCookie();
-          if (!csrf) {
-            const meRes = await fetch("/api/me", { credentials: "same-origin" });
-            const meData = await meRes.json();
-            csrf = meData.csrf_token || readCsrfCookie();
-          }
-        } catch (_) {}
+      if (!csrf) csrf = await refreshFreshCsrf();
+      const send = (tok) => {
+        const headers = { "Content-Type": "application/json" };
+        if (tok) headers["X-CSRF-Token"] = tok;
+        return fetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload || {}),
+          credentials: "same-origin",
+        });
+      };
+      let res = await send(csrf);
+      if (res.status === 403) {
+        const fresh = await refreshFreshCsrf();
+        if (fresh && fresh !== csrf) res = await send(fresh);
       }
-      const headers = { "Content-Type": "application/json" };
-      if (csrf) headers["X-CSRF-Token"] = csrf;
-      return fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload || {}),
-        credentials: "same-origin",
-      });
+      return res;
     }
 
     async function parseJsonSafe(res) {
@@ -156,12 +166,13 @@
         sessionStorage.removeItem("mech_ws_boot_v1");
         sessionStorage.removeItem("mech_adm_boot_v1");
       } catch (_) {}
+      window.MECH_UI?.showLoader?.("Opening your workspace...");
       if (isSafeRelativeRedirect(nextUrl) && data.role === "customer") {
-        window.location.href = nextUrl;
+        window.location.replace(nextUrl);
       } else if (isSafeRelativeRedirect(data.redirect)) {
-        window.location.href = data.redirect;
+        window.location.replace(data.redirect);
       } else {
-        window.location.href = "/";
+        window.location.replace("/");
       }
     }
 
@@ -236,17 +247,27 @@
         window.google.accounts.id.initialize({
           client_id: cfg.google_client_id,
           ux_mode: "popup",
-          use_fedcm_for_prompt: true,
+          use_fedcm_for_prompt: false,
           auto_select: false,
           cancel_on_tap_outside: true,
           callback: async (resp) => {
             clearErr();
+            if (!resp || !resp.credential) {
+              showErr("Google did not return a login credential. Please try again.");
+              return;
+            }
+            window.MECH_UI?.showLoader?.("Signing in with Google...");
             try {
               const res = await postAuthJson("/api/auth/google", { credential: resp.credential });
               const d = await parseJsonSafe(res);
-              if (res.ok) routeAfterAuth(d);
-              else showErr(d.error || "Google sign-in failed.");
+              if (res.ok) {
+                routeAfterAuth(d);
+              } else {
+                window.MECH_UI?.hideLoader?.();
+                showErr(d.error || "Google sign-in failed.");
+              }
             } catch {
+              window.MECH_UI?.hideLoader?.();
               showErr("Network error during Google sign-in.");
             }
           },
@@ -294,17 +315,20 @@
       const btn = document.getElementById("loginBtn");
       btn.disabled = true;
       btn.textContent = "Signing in...";
+      window.MECH_UI?.showLoader?.("Signing in...");
       try {
         const res = await postAuthJson("/api/login", { username, password });
         const data = await parseJsonSafe(res);
         if (res.ok && data.redirect) {
           routeAfterAuth(data);
         } else {
+          window.MECH_UI?.hideLoader?.();
           showErr(data.error || "Invalid credentials.");
           btn.disabled = false;
           btn.textContent = "Sign in";
         }
       } catch {
+        window.MECH_UI?.hideLoader?.();
         showErr("Network error while signing in.");
         btn.disabled = false;
         btn.textContent = "Sign in";
