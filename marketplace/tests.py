@@ -2076,3 +2076,19 @@ class PonytailAuditRegressionTests(TestCase):
         self.assertEqual(r_fin.status_code, 200)
         self.assertEqual(Payment.objects.filter(booking_id=b.id, status="PAYMENT_VERIFICATION_PENDING").count(), 0)
         self.assertEqual(Payment.objects.filter(booking_id=b.id, status="PAID").count(), 1)
+
+    def test_4_admin_backup_export_is_admin_only_and_sanitized(self):
+        c_anon = Client()
+        self.assertEqual(c_anon.get("/api/admin/export/backup").status_code, 404)
+
+        c_adm = Client()
+        sess = c_adm.session
+        sess["mech_role"] = "admin"
+        sess["mech_username"] = "admin"
+        sess.save()
+        r = c_adm.get("/api/admin/export/backup")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("application/json", r["Content-Type"])
+        data = json.loads(r.content.decode("utf-8"))
+        for key in ("exported_at", "partner_shops", "bookings", "payments", "workshop_settlements", "service_catalog", "system_settings"):
+            self.assertIn(key, data)

@@ -41,7 +41,7 @@ const state={
     step:1,service_mode:"home",vehicle_type:"car",vehicle_profile_id:null,using_another_vehicle:false,
     vehicle_model:"",matched_spec:null,selected_issues:[],problem_search:"",unknown_diagnosis:false,
     parts_supplied_by:"workshop",issue_notes:"",zone:"bashundhara",address_text:"",lat:null,lng:null,
-    gps_label:"",radius_km:20,shop_query:"",shop_sort:"nearest",favorites_only:false,workshops:[],
+    gps_label:"",radius_km:20,shop_query:"",shop_sort:"nearest",favorites_only:false,map_view:false,workshops:[],
     outside_radius_count:0,workshops_loading:false,selected_shop:null,scheduled_date:"",
     scheduled_slot:"Within 45–60 Mins",photo_data:"",customer_name:"",customer_phone:"",
     customer_email:"",disclaimer_accepted:false,submitting:false
@@ -378,11 +378,22 @@ function getWizardFilteredShops(){
   return list;
 }
 
+function osmEmbedHtml(lat,lng,label="Dhaka"){
+  const la=Number(lat)||23.8103,ln=Number(lng)||90.4125,d=0.018;
+  const bbox=`${(ln-d).toFixed(5)},${(la-d).toFixed(5)},${(ln+d).toFixed(5)},${(la+d).toFixed(5)}`;
+  const src=`https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${la.toFixed(5)},${ln.toFixed(5)}`;
+  const ext=`https://www.openstreetmap.org/?mlat=${la.toFixed(5)}&mlon=${ln.toFixed(5)}#map=15/${la.toFixed(5)}/${ln.toFixed(5)}`;
+  return`<div class="v3-osm-wrap"><iframe class="v3-osm-frame" src="${src}" title="${esc(label)} map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><a href="${ext}" target="_blank" rel="noopener noreferrer" class="v3-osm-ext">${icon("map-pin",12)} Open full map</a></div>`;
+}
+
 function renderWizardStep3ShopList(){
   const w=state.wizard,shops=getWizardFilteredShops();
   if(w.workshops_loading)return window.MECH_UI?.loaderHtml?window.MECH_UI.loaderHtml("Finding open workshops..."):`<div class="v3-skel-grid"><div class="v3-skel v3-skel-card"></div></div>`;
   if(!shops.length)return`<div class="v3-track-panel" style="text-align:center;padding:28px 18px;"><h3 style="margin:0 0 6px;">No open workshops found matching your filters</h3><p class="card-sub" style="margin:0 0 14px;">${w.outside_radius_count>0?`${w.outside_radius_count} matching workshop(s) exist outside your ${w.radius_km} km radius in other Dhaka corridors.`:`Workshops matching this exact filter may currently be busy or offline.`}</p>${fxRow((w.favorites_only?mkBtn("btn-secondary btn-sm","Show All Workshops","v3ClearFavFilterBtn"):"")+(w.radius_km>0?mkBtn("btn-primary btn-sm","Expand to All Dhaka Workshops","v3ExpandEmptyBtn"):""),"justify-content:center;")}</div>`;
-  return`<div class="v3-shop-grid">${shops.map(sh=>{
+  const zc=ZONES[w.zone]||ZONES.bashundhara;
+  const focusShop=shops[0]||{};
+  const mapBlock=w.map_view?`<div style="margin-bottom:14px;">${osmEmbedHtml(focusShop.lat||w.lat||zc.lat,focusShop.lng||w.lng||zc.lng,focusShop.shop_name||"Nearby MECH Workshops")}</div>`:"";
+  return`${mapBlock}<div class="v3-shop-grid">${shops.map(sh=>{
     const cs=sh.cover_path?`background-image:url('${esc(sh.cover_path)}');`:"",dl=sh.approx_distance_km!=null?`${sh.approx_distance_km} km away`:esc(sh.zone_label);
     const pl=sh.matched_problem_price!=null?`Custom issue price: ${bdt(sh.matched_problem_price)}`:(w.service_mode==="in_workshop"?`Inspection from ${bdt(sh.est_inspection_price)}`:`Visit fee est. ${bdt(sh.est_mode_price)}`);
     const isFav=state.favoriteShopIds.includes(Number(sh.id));
@@ -421,7 +432,7 @@ function renderWizard(){
     ${fxBet(mkBtn("btn-secondary","Back","v3Step2BackBtn")+mkBtn("btn-primary",`Find Open Workshops (${w.radius_km||"All"} km) ${icon("chevron-right",15)}`,"v3Step2NextBtn"))}`;
   }else if(w.step===3){
     body=`${fxBet(`<div><strong>${w.radius_km>0?`Open Workshops Within ${w.radius_km} km`:"All Open Dhaka Workshops"}</strong><div class="card-sub">Filtered strictly for: <strong>${w.vehicle_type.toUpperCase()}</strong> · <strong>${esc(mt[w.service_mode])}</strong></div></div>${w.radius_km>0?mkBtn("btn-secondary btn-xs","Expand to All Dhaka","v3ExpandDhakaBtn"):mkBtn("btn-secondary btn-xs","Strict 20 km Only","v3Limit20KmBtn")}`,"margin-bottom:10px;")}
-    <div class="v3-filter-bar"><input id="v3ShopQueryInput" type="search" placeholder="Search workshop name or street..." value="${esc(w.shop_query)}" style="flex:1;min-width:170px;" /><select id="v3ShopSortSelect" style="min-width:155px;"><option value="nearest" ${w.shop_sort==="nearest"?"selected":""}>Sort: Nearest</option><option value="recommended" ${w.shop_sort==="recommended"?"selected":""}>Sort: Recommended</option><option value="highest_rated" ${w.shop_sort==="highest_rated"?"selected":""}>Sort: Highest Rated</option><option value="most_reviewed" ${w.shop_sort==="most_reviewed"?"selected":""}>Sort: Most Reviewed</option><option value="lowest_price" ${w.shop_sort==="lowest_price"?"selected":""}>Sort: Lowest Est. Price</option></select>${mkBtn(`btn-xs ${w.favorites_only?"btn-primary":"btn-secondary"}`,`${icon("heart",13)} Saved (${state.favoriteShopIds.length})`,"v3FavOnlyBtn")}</div>
+    <div class="v3-filter-bar"><input id="v3ShopQueryInput" type="search" placeholder="Search workshop name or street..." value="${esc(w.shop_query)}" style="flex:1;min-width:170px;" /><select id="v3ShopSortSelect" style="min-width:155px;"><option value="nearest" ${w.shop_sort==="nearest"?"selected":""}>Sort: Nearest</option><option value="recommended" ${w.shop_sort==="recommended"?"selected":""}>Sort: Recommended</option><option value="highest_rated" ${w.shop_sort==="highest_rated"?"selected":""}>Sort: Highest Rated</option><option value="most_reviewed" ${w.shop_sort==="most_reviewed"?"selected":""}>Sort: Most Reviewed</option><option value="lowest_price" ${w.shop_sort==="lowest_price"?"selected":""}>Sort: Lowest Est. Price</option></select>${mkBtn(`btn-xs ${w.map_view?"btn-primary":"btn-secondary"}`,`${icon("map-pin",13)} ${w.map_view?"Hide Map":"Map View"}`,"v3ToggleMapViewBtn")}${mkBtn(`btn-xs ${w.favorites_only?"btn-primary":"btn-secondary"}`,`${icon("heart",13)} Saved (${state.favoriteShopIds.length})`,"v3FavOnlyBtn")}</div>
     <div id="v3WizShopsWrap">${renderWizardStep3ShopList()}</div>
     <div style="margin-top:16px;">${mkBtn("btn-secondary","Back to Location","v3Step3BackBtn")}</div>`;
   }else{
@@ -491,8 +502,19 @@ function renderSignInCard(title,desc,slug){
 function renderVehiclesView(){
   if(!state.me?.authenticated)return renderSignInCard("Sign in first to access My Vehicles","Please sign in or create your MECH account to save multiple cars and motorcycles with photos, auto-loaded specs, oil change alerts, and 1-tap booking.","vehicles");
   const vs=state.me.vehicles||[];
+  const vehAlerts=v=>{
+    const out=[],odo=Number(v.odometer_km||0),oil=Number(v.next_oil_km||0),nowMs=Date.now();
+    if(odo>0&&oil>0&&odo>=oil-300)out.push(`<span class="v3-tag v3-tag-red">${odo>=oil?"Oil Service Overdue":"Oil Service Due Soon"}</span>`);
+    [["Tax Token",v.tax_token_expiry],["Fitness",v.fitness_expiry]].forEach(([lbl,dt])=>{
+      if(!dt)return;const d=Date.parse(dt);if(!Number.isFinite(d))return;
+      const days=Math.ceil((d-nowMs)/86400000);
+      if(days<0)out.push(`<span class="v3-tag v3-tag-red">${lbl} Expired</span>`);
+      else if(days<=30)out.push(`<span class="v3-tag v3-tag-amber">${lbl} Due in ${days}d</span>`);
+    });
+    return out.join("");
+  };
   return`<div class="v3-track-panel"><div style="margin-bottom:14px;"><h2 style="margin:0;font-size:19px;">My Vehicles (Digital Garage)</h2><div class="card-sub">Add vehicle photo, model specs, oil change km, and Tax Token / Fitness expiry dates.</div></div>
-    <div class="v3-grid-2" style="margin-bottom:20px;">${!vs.length?`<div style="color:var(--ink-secondary);">No saved vehicles yet. Add your car or motorcycle below</div>`:vs.map(v=>`<div class="v3-spec-card"><div style="display:flex;gap:12px;align-items:flex-start;">${v.photo_path?`<img src="${esc(v.photo_path)}" alt="${esc(v.brand_model)}" class="v3-veh-thumb" width="64" height="52" loading="lazy" decoding="async" />`:`<div class="v3-veh-thumb">${icon(v.vehicle_type==="car"?"car":"bike",24)}</div>`}<div style="flex:1;min-width:0;" data-i18n-skip="1"><strong style="font-size:15px;">${esc(v.brand_model)}</strong><div style="font-size:12px;color:var(--mech-steel);">${v.vehicle_type.toUpperCase()} · ${esc(v.plate_number||"No plate")} · ${esc(v.year||"")} · ${v.odometer_km||0} km</div><div class="v3-spec-badges">${v.engine_cc?`<span class="v3-tag">${esc(v.engine_cc)}</span>`:""}${v.fuel_type?`<span class="v3-tag">${esc(v.fuel_type)}</span>`:""}${v.transmission?`<span class="v3-tag">${esc(v.transmission)}</span>`:""}${v.next_oil_km?`<span class="v3-tag v3-tag-amber">Next Oil: ${v.next_oil_km} km</span>`:""}${v.tax_token_expiry?`<span class="v3-tag">Tax Token: ${esc(v.tax_token_expiry)}</span>`:""}${v.fitness_expiry?`<span class="v3-tag">Fitness: ${esc(v.fitness_expiry)}</span>`:""}</div>${(v.specs?.features||[]).length?`<div style="font-size:11.5px;color:var(--mech-steel);margin-top:6px;">Features: ${esc(v.specs.features.join(", "))}</div>`:""}</div></div>${fxRow(mkBtn("btn-primary btn-xs","Book Service","",`data-book-this-veh="${v.id}"`)+mkBtn("btn-secondary btn-xs","Remove","",`data-del-veh="${v.id}"`),"margin-top:10px;")}</div>`).join("")}</div>
+    <div class="v3-grid-2" style="margin-bottom:20px;">${!vs.length?`<div style="color:var(--ink-secondary);">No saved vehicles yet. Add your car or motorcycle below</div>`:vs.map(v=>`<div class="v3-spec-card"><div style="display:flex;gap:12px;align-items:flex-start;">${v.photo_path?`<img src="${esc(v.photo_path)}" alt="${esc(v.brand_model)}" class="v3-veh-thumb" width="64" height="52" loading="lazy" decoding="async" />`:`<div class="v3-veh-thumb">${icon(v.vehicle_type==="car"?"car":"bike",24)}</div>`}<div style="flex:1;min-width:0;" data-i18n-skip="1"><strong style="font-size:15px;">${esc(v.brand_model)}</strong><div style="font-size:12px;color:var(--mech-steel);">${v.vehicle_type.toUpperCase()} · ${esc(v.plate_number||"No plate")} · ${esc(v.year||"")} · ${v.odometer_km||0} km</div><div class="v3-spec-badges">${vehAlerts(v)}${v.engine_cc?`<span class="v3-tag">${esc(v.engine_cc)}</span>`:""}${v.fuel_type?`<span class="v3-tag">${esc(v.fuel_type)}</span>`:""}${v.transmission?`<span class="v3-tag">${esc(v.transmission)}</span>`:""}${v.next_oil_km?`<span class="v3-tag v3-tag-amber">Next Oil: ${v.next_oil_km} km</span>`:""}${v.tax_token_expiry?`<span class="v3-tag">Tax Token: ${esc(v.tax_token_expiry)}</span>`:""}${v.fitness_expiry?`<span class="v3-tag">Fitness: ${esc(v.fitness_expiry)}</span>`:""}</div>${(v.specs?.features||[]).length?`<div style="font-size:11.5px;color:var(--mech-steel);margin-top:6px;">Features: ${esc(v.specs.features.join(", "))}</div>`:""}</div></div>${fxRow(mkBtn("btn-primary btn-xs","Book Service","",`data-book-this-veh="${v.id}"`)+mkBtn("btn-secondary btn-xs","Remove","",`data-del-veh="${v.id}"`),"margin-top:10px;")}</div>`).join("")}</div>
     <h3 style="margin:0 0 10px;font-size:16px;">Add New Vehicle</h3>
     <div class="form-grid-2">
       ${mkFld("v3NewVehType","Vehicle Type",`<select id="v3NewVehType"><option value="car">Car / SUV</option><option value="bike">Motorcycle</option></select>`)}
@@ -555,11 +577,14 @@ async function loadTrackBooking(code,secret="",sw=false){
 }
 
 async function openShopModal(id){
+  window.MECH_UI?.showLoader?.("Loading workshop profile...");
   try{
     const sh=(await api(`/api/workshops/${id}`)).workshop||{},revs=sh.reviews||[];
-    const osm=sh.lat&&sh.lng?`https://www.openstreetmap.org/?mlat=${sh.lat}&mlon=${sh.lng}#map=15/${sh.lat}/${sh.lng}`:"";
-    openModal(sh.shop_name||"Workshop Profile",`<div data-i18n-skip="1"><div class="card-sub" style="margin-bottom:8px;">${esc(sh.address||"")} · Hours: ${esc(sh.operating_hours||"8 AM–11 PM")}${osm?` · <a href="${esc(osm)}" target="_blank" rel="noopener noreferrer" style="color:var(--mech-copper);font-weight:600;">View Map</a>`:""}</div><p style="margin:0 0 10px;font-size:13.5px;">${esc(sh.bio||"")}</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span class="v3-tag v3-tag-green mono" style="display:inline-flex;align-items:center;gap:5px;">${sh.review_count>0?`${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(sh.avg_rating,12):icon("star",12)} ${sh.avg_rating} (${sh.review_count} reviews)`:"New workshop"}</span>${sh.bkash_number?`<span class="v3-tag">bKash: ${esc(sh.bkash_number)}</span>`:""}${sh.nagad_number?`<span class="v3-tag">Nagad: ${esc(sh.nagad_number)}</span>`:""}</div><strong style="font-size:14px;">Customer Reviews (${revs.length})</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">${!revs.length?`<div class="card-sub">No reviews yet — verified reviews appear once completed bookings are rated.</div>`:revs.map(rv=>`<div class="v3-spec-card" style="margin:0;">${fxBet(`<strong>${esc(rv.customer_name)}</strong><span class="v3-review-stars">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rv.rating_score,14):rv.rating_score}</span>`)}<div style="font-size:13px;margin-top:4px;">${esc(rv.rating_comment)}</div>${rv.workshop_reply?`<div style="font-size:12px;color:var(--mech-copper);margin-top:4px;">Reply: ${esc(rv.workshop_reply)}</div>`:""}</div>`).join("")}</div></div>`);
-  }catch(e){showToast(e.message,true);}
+    window.MECH_UI?.hideLoader?.();
+    const zc=ZONES[String(sh.zone||"").toLowerCase()]||ZONES.bashundhara;
+    const mapHtml=osmEmbedHtml(sh.lat||zc.lat,sh.lng||zc.lng,sh.shop_name||"Workshop");
+    openModal(sh.shop_name||"Workshop Profile",`<div data-i18n-skip="1"><div class="card-sub" style="margin-bottom:8px;">${esc(sh.address||"")} · Hours: ${esc(sh.operating_hours||"8 AM–11 PM")}</div><p style="margin:0 0 10px;font-size:13.5px;">${esc(sh.bio||"")}</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span class="v3-tag v3-tag-green mono" style="display:inline-flex;align-items:center;gap:5px;">${sh.review_count>0?`${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(sh.avg_rating,12):icon("star",12)} ${sh.avg_rating} (${sh.review_count} reviews)`:"New workshop"}</span>${sh.bkash_number?`<span class="v3-tag">bKash: ${esc(sh.bkash_number)}</span>`:""}${sh.nagad_number?`<span class="v3-tag">Nagad: ${esc(sh.nagad_number)}</span>`:""}</div>${mapHtml}<strong style="font-size:14px;display:block;margin-top:12px;">Customer Reviews (${revs.length})</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">${!revs.length?`<div class="card-sub">No reviews yet — verified reviews appear once completed bookings are rated.</div>`:revs.map(rv=>`<div class="v3-spec-card" style="margin:0;">${fxBet(`<strong>${esc(rv.customer_name)}</strong><span class="v3-review-stars">${window.MECH_UI?.starsHtml?window.MECH_UI.starsHtml(rv.rating_score,14):rv.rating_score}</span>`)}<div style="font-size:13px;margin-top:4px;">${esc(rv.rating_comment)}</div>${rv.workshop_reply?`<div style="font-size:12px;color:var(--mech-copper);margin-top:4px;">Reply: ${esc(rv.workshop_reply)}</div>`:""}</div>`).join("")}</div></div>`);
+  }catch(e){window.MECH_UI?.hideLoader?.();showToast(e.message,true);}
 }
 
 function openSwitchWorkshopModal(b){
@@ -740,6 +765,7 @@ function bindDynamicEvents(){
 
   if($("v3ShopQueryInput"))$("v3ShopQueryInput").oninput=e=>{state.wizard.shop_query=e.target.value;const w=$("v3WizShopsWrap");if(w){w.innerHTML=renderWizardStep3ShopList();bindShopCards();applyLang();}else render();};
   if($("v3ShopSortSelect"))$("v3ShopSortSelect").onchange=e=>{state.wizard.shop_sort=e.target.value;discoverWorkshops();};
+  on("v3ToggleMapViewBtn",()=>{state.wizard.map_view=!state.wizard.map_view;render();});
   on("v3FavOnlyBtn",()=>{state.wizard.favorites_only=!state.wizard.favorites_only;render();});
   on("v3ExpandDhakaBtn",()=>{state.wizard.radius_km=0;discoverWorkshops();});
   on("v3Limit20KmBtn",()=>{state.wizard.radius_km=20;discoverWorkshops();});

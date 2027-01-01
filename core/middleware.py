@@ -11,7 +11,7 @@ CSP_HEADER = (
     "font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data: https://*.googleusercontent.com https://*.gstatic.com; "
     "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; "
-    "frame-src https://accounts.google.com; "
+    "frame-src https://accounts.google.com https://www.openstreetmap.org; "
     "object-src 'none'; "
     "worker-src 'self'; "
     "manifest-src 'self'; "

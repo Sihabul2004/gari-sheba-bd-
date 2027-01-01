@@ -375,14 +375,6 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def generate_booking_code(conn):
-    row = conn.execute("SELECT MAX(id) AS max_id FROM bookings").fetchone()
-    next_num = 1001 + (row["max_id"] or 0)
-    code = f"MECH-{next_num}"
-    while conn.execute("SELECT 1 FROM bookings WHERE booking_code = ?", (code,)).fetchone():
-        next_num += 1
-        code = f"MECH-{next_num}"
-    return code
 
 
 def verify_image_magic_bytes(raw_bytes):
@@ -582,88 +574,8 @@ def send_mech_email_async(to_email, subject, text_body, html_body=""):
     return True
 
 
-def send_payment_receipt_email(conn, booking_row, amount_bdt, payment_method):
-    """Automatically email customer an official payment receipt when Workshop confirms payment."""
-    if not booking_row or not booking_row["user_id"]:
-        return False
-    u = conn.execute("SELECT name, email FROM users WHERE id = ?", (booking_row["user_id"],)).fetchone()
-    if not u or not u["email"]:
-        return False
-    shop_name = "MECH Partner Workshop"
-    if booking_row["assigned_shop_id"]:
-        sh = conn.execute("SELECT shop_name FROM partner_shops WHERE id = ?", (booking_row["assigned_shop_id"],)).fetchone()
-        if sh:
-            shop_name = sh["shop_name"]
-    code = booking_row["booking_code"]
-    inv = booking_row["invoice_number"] or f"INV-{code}"
-    w_exp = booking_row["warranty_expires_at"] or f"{booking_row['warranty_days']} days"
-    subject = f"MECH Payment Receipt — {code} (৳{amount_bdt:,} Confirmed)"
-    text_body = (
-        f"Assalamu Alaikum {u['name']},\n\n"
-        f"Your payment has been confirmed on MECH Bangladesh.\n"
-        f"Booking Code: {code}\n"
-        f"Invoice Number: {inv}\n"
-        f"Partner Workshop: {shop_name}\n"
-        f"Vehicle: {booking_row['vehicle_model'] or booking_row['vehicle_type']}\n"
-        f"Confirmed Amount Paid: ৳{amount_bdt:,}\n"
-        f"Payment Method: {payment_method}\n"
-        f"Workmanship Warranty: Valid until {w_exp}\n\n"
-        f"ANTI-FRAUD CHECK: If you paid a different amount than ৳{amount_bdt:,}, please sign in at "
-        f"https://gari-sheba-bd.onrender.com and report it under Complaints & Support immediately.\n\n"
-        f"Thank you for trusting MECH Bangladesh."
-    )
-    html_body = f"""
-    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-      <div style="background:#181e24;color:#ffffff;padding:20px 24px;">
-        <div style="font-size:12px;letter-spacing:1px;color:#ff8b5c;font-weight:700;">MECH BANGLADESH · OFFICIAL RECEIPT</div>
-        <h2 style="margin:6px 0 0;font-size:20px;">Payment Confirmed: ৳{amount_bdt:,}</h2>
-      </div>
-      <div style="padding:22px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
-        <p style="margin-top:0;">Assalamu Alaikum <strong>{u['name']}</strong>,</p>
-        <p><strong>{shop_name}</strong> has confirmed receipt of your payment for booking <strong>{code}</strong>.</p>
-        <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;">
-          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Invoice</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">{inv}</td></tr>
-          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Vehicle</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{booking_row['vehicle_model'] or booking_row['vehicle_type']}</td></tr>
-          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Payment Method</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{payment_method}</td></tr>
-          <tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#64748b;">Warranty</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;">{w_exp}</td></tr>
-          <tr><td style="padding:10px 0;font-weight:700;">Confirmed Amount</td><td style="padding:10px 0;text-align:right;font-weight:700;color:#b84a1e;font-size:16px;">৳{amount_bdt:,}</td></tr>
-        </table>
-        <div style="background:#fef9ec;border:1px solid #f59e0b;border-radius:8px;padding:12px;font-size:12.5px;color:#78350f;">
-          <strong>Paid a different amount?</strong> If the workshop collected more or less than ৳{amount_bdt:,}, please open
-          <a href="https://gari-sheba-bd.onrender.com" style="color:#b84a1e;font-weight:600;">MECH Complaints &amp; Support</a> immediately.
-        </div>
-      </div>
-    </div>
-    """
-    sent = send_mech_email_async(u["email"], subject, text_body, html_body)
-    if sent:
-        log_audit(conn, booking_row["user_id"], "system", "MECH Mailer", "PAYMENT_RECEIPT_EMAILED", "booking", code, f"Receipt emailed to {u['email']} (৳{amount_bdt})")
-    return sent
 
 
-def find_or_create_whatsapp_customer(conn, customer_name, customer_phone, zone="bashundhara", address_text=""):
-    """Link to existing customer account matching phone, or create one so WhatsApp history lives in the website DB."""
-    norm = normalize_phone(customer_phone)
-    for row in conn.execute("SELECT * FROM users WHERE role = 'customer'").fetchall():
-        if normalize_phone(row["phone"]) == norm:
-            if address_text and not row["default_address"]:
-                conn.execute("UPDATE users SET default_address = ?, default_zone = ? WHERE id = ?", (address_text, zone, row["id"]))
-            return row["id"]
-    base_uname = f"wa_{norm}"
-    uname = base_uname
-    n = 1
-    while conn.execute("SELECT 1 FROM users WHERE LOWER(username) = ?", (uname.lower(),)).fetchone():
-        uname = f"{base_uname}_{n}"
-        n += 1
-    t = now_iso()
-    cur = conn.execute(
-        """
-        INSERT INTO users (name, phone, email, default_zone, default_address, default_landmark, username, password_hash, role, membership_plan, membership_since, created_at)
-        VALUES (?, ?, '', ?, ?, '', ?, ?, 'customer', 'free', ?, ?)
-        """,
-        (customer_name, customer_phone, zone if zone in VALID_ZONES else "bashundhara", address_text[:250], uname, hash_password(secrets.token_hex(16)), t, t),
-    )
-    return cur.lastrowid
 
 
 def validate_person_name(raw_name, label="Full name"):
@@ -715,12 +627,6 @@ def sanitize_user(row):
     return d
 
 
-def is_phone_blocked(conn, raw_phone):
-    norm = normalize_phone(raw_phone)
-    if not norm:
-        return False
-    row = conn.execute("SELECT 1 FROM blocked_phones WHERE phone = ? LIMIT 1", (norm,)).fetchone()
-    return bool(row)
 
 
 def is_shop_snoozed(shop_row):
@@ -796,13 +702,6 @@ def sanitize_shop(row):
     return d
 
 
-def get_shop_active_jobs_count(conn, shop_id):
-    return int(
-        conn.execute(
-            "SELECT COUNT(*) FROM bookings WHERE assigned_shop_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED', 'REJECTED')",
-            (shop_id,),
-        ).fetchone()[0]
-    )
 
 
 def get_catalog_capabilities_map(conn):
@@ -883,16 +782,6 @@ def orm_get_google_client_id():
     return saved or DEFAULT_GOOGLE_CLIENT_ID
 
 
-def derive_unique_username(conn, raw_hint):
-    base = re.sub(r"[^a-z0-9_.-]", "", str(raw_hint or "").lower().split("@")[0])[:24]
-    if len(base) < 3 or base == ADMIN_USER.lower():
-        base = f"user_{secrets.token_hex(3)}"
-    cand = base
-    suffix = 1
-    while conn.execute("SELECT id FROM users WHERE LOWER(username) = ?", (cand,)).fetchone():
-        suffix += 1
-        cand = f"{base[:20]}_{suffix}"
-    return cand
 
 
 def _load_all_platform_settings_cached():
@@ -1075,15 +964,6 @@ def orm_log_audit(actor_user_id, actor_role, actor_name, action, target_type, ta
     )
 
 
-def record_status_change(conn, booking_id, from_status, to_status, actor_uid, actor_role, actor_name, note=""):
-    conn.execute(
-        """
-        INSERT INTO booking_status_history
-        (booking_id, from_status, to_status, changed_by_user_id, changed_by_role, changed_by_name, note, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (booking_id, from_status, to_status, actor_uid, actor_role, actor_name, note, now_iso()),
-    )
 
 
 def verify_and_consume_email_otp(conn, email_addr, raw_code, purposes, max_attempts=5):
@@ -1538,29 +1418,8 @@ def is_booking_fully_settled(b_row):
     return False
 
 
-def find_active_unpaid_booking(conn, user_id=None, phone=""):
-    rows = conn.execute("SELECT * FROM bookings ORDER BY id DESC").fetchall()
-    norm = normalize_phone(phone)
-    for r in rows:
-        if is_booking_fully_settled(r):
-            continue
-        if user_id and r["user_id"] == user_id:
-            return r
-        if norm and normalize_phone(r["customer_phone"]) == norm:
-            return r
-    return None
 
 
-def compute_workshop_score(conn, shop_row, dist_km, active_cnt=None):
-    """Score workshops by distance, verification status, availability, and active workload."""
-    if active_cnt is None:
-        active_cnt = conn.execute(
-            "SELECT COUNT(*) FROM bookings WHERE assigned_shop_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED', 'CLOSED_WITHOUT_REPAIR', 'REFUNDED')",
-            (shop_row["id"],),
-        ).fetchone()[0]
-    ver_bonus = 0 if shop_row["verification_status"] == "VERIFIED" else 8
-    avail_bonus = 0 if shop_row["is_available"] else 15
-    return dist_km + (active_cnt * 2.5) + ver_bonus + avail_bonus
 
 
 # ── Pure Django ORM Domain & Serialization Helpers (Phase 3+) ────────────────

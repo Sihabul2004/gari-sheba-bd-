@@ -62,6 +62,7 @@ from core.models import (
     PartnerShop,
     PasswordResetCode,
     Payment,
+    PlatformSetting,
     QuotationVersion,
     Refund,
     ServiceCatalog,
@@ -1142,6 +1143,35 @@ def admin_export_csv_view(request):
     resp = HttpResponse(csv_bytes, status=HTTPStatus.OK, content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="mech_{exp_type}_{dhaka_now().strftime("%Y%m%d")}.csv"'
     resp["Content-Length"] = str(len(csv_bytes))
+    return resp
+
+
+@require_GET
+@rate_limit_api("api_get", 30, 300)
+@role_required("admin", hide_as_not_found=True)
+def admin_export_backup_json_view(request):
+    """Download a sanitized JSON snapshot of core marketplace tables (no password hashes or secrets)."""
+    secret_keys = {"smtp_pass", "brevo_api_key", "email_webhook_secret", "email_webhook_url"}
+    payload = {
+        "exported_at": now_iso(),
+        "partner_shops": list(PartnerShop.objects.order_by("id").values()),
+        "bookings": [
+            {k: v for k, v in b.items() if k not in ("tracking_secret", "completion_code")}
+            for b in Booking.objects.order_by("-id").values()[:5000]
+        ],
+        "payments": list(Payment.objects.order_by("-id").values()[:5000]),
+        "workshop_settlements": list(WorkshopSettlement.objects.order_by("-id").values()[:5000]),
+        "service_catalog": list(ServiceCatalog.objects.order_by("id").values()),
+        "system_settings": [
+            r for r in PlatformSetting.objects.order_by("key").values("key", "value_json", "updated_at")
+            if str(r.get("key") or "").lower() not in secret_keys
+        ],
+    }
+    raw = json.dumps(payload, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    resp = HttpResponse(raw, status=HTTPStatus.OK, content_type="application/json; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="mech_backup_{dhaka_now().strftime("%Y%m%d")}.json"'
+    resp["Content-Length"] = str(len(raw))
+    resp["Cache-Control"] = "no-store"
     return resp
 
 
