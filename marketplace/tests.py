@@ -14,7 +14,7 @@ from django.contrib.sessions.models import Session as DjangoSession
 from django.core.exceptions import ValidationError as DjValidationError
 from django.core.management import call_command
 from django.db import connections
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, TestCase
 
 os.environ.setdefault("MECH_SKIP_DOTENV", "1")
 
@@ -1977,3 +1977,102 @@ class Phase4CleanupTests(SimpleTestCase):
         r_404 = Client().get("/api/does-not-exist")
         self.assertEqual(r_404.status_code, 404)
         self.assertEqual(r_404.json()["error"], "Endpoint not found.")
+
+
+class PonytailAuditRegressionTests(TestCase):
+    """Regression tests for Ponytail audit fixes (#1 dev_otp prod block, #3 HEAD /, #4 Quick Finish payment dedup)."""
+
+    def setUp(self):
+        _clear_rate_limits()
+        from core.services import RATE_LIMITER
+        RATE_LIMITER._hits.clear()
+
+    def test_1_production_email_otp_never_leaks_dev_otp(self):
+        from unittest.mock import patch
+
+        c = Client(enforce_csrf_checks=True)
+        csrf = c.get("/api/auth/config").json()["csrf_token"]
+        with patch.dict(os.environ, {"RENDER": "true"}, clear=False):
+            with patch("marketplace.views_auth.get_email_provider_status", return_value={"configured": False}):
+                r = c.post(
+                    "/api/auth/email-otp/send",
+                    data=json.dumps({"email": "prod_guard_test@example.com", "purpose": "register"}),
+                    content_type="application/json",
+                    HTTP_X_CSRF_TOKEN=csrf,
+                )
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn("dev_otp", r.json())
+
+    def test_2_head_root_and_robots_return_200(self):
+        c = Client()
+        self.assertEqual(c.head("/").status_code, 200)
+        self.assertEqual(c.head("/robots.txt").status_code, 200)
+
+    def test_3_workshop_quick_finish_updates_existing_pending_payment(self):
+        from core.models import Booking, PartnerShop, Payment, User
+
+        t = mech_db.now_iso()
+        shop = PartnerShop.objects.create(
+            shop_name="Audit Garage",
+            owner_name="Owner",
+            phone="01711009988",
+            zone="bashundhara",
+            address="Block A",
+            capabilities_json='["general_inspection"]',
+            is_suspended=0,
+            created_at=t,
+        )
+        ws_user = User.objects.create(
+            username="audit_ws_owner",
+            password_hash=mech_db.hash_password("StrongPass1!"),
+            role="workshop",
+            shop_id=shop.id,
+            name="Owner",
+            phone="01711009988",
+            email="audit_ws@example.com",
+            created_at=t,
+        )
+        b = Booking.objects.create(
+            booking_code="MECH-AUD1",
+            customer_name="Cust",
+            customer_phone="01711001122",
+            vehicle_type="car",
+            vehicle_model="Corolla",
+            service_mode="in_workshop",
+            zone="bashundhara",
+            address_text="Block B",
+            assigned_shop_id=shop.id,
+            status="IN_PROGRESS",
+            repair_status="IN_PROGRESS",
+            payment_status="PAYMENT_VERIFICATION_PENDING",
+            completion_code="4321",
+            labor_cost=1200,
+            created_at=t,
+            updated_at=t,
+        )
+        Payment.objects.create(
+            booking_id=b.id,
+            invoice_number="INV-MECH-AUD1",
+            payment_method="bKash_Manual",
+            transaction_ref="BKASH9988",
+            amount=1200,
+            status="PAYMENT_VERIFICATION_PENDING",
+            created_at=t,
+        )
+        c = Client(enforce_csrf_checks=True)
+        sess = c.session
+        sess["mech_role"] = "workshop"
+        sess["mech_user_id"] = ws_user.id
+        sess["mech_shop_id"] = shop.id
+        sess["mech_username"] = ws_user.username
+        sess.save()
+        ws_csrf = c.get("/api/auth/config").json()["csrf_token"]
+        r_fin = c.post(
+            f"/api/workshop/bookings/{b.booking_code}/quick-finish",
+            data=json.dumps({"otp_code": "4321", "payment_method": "bKash_Manual"}),
+            content_type="application/json",
+            HTTP_X_CSRF_TOKEN=ws_csrf,
+        )
+        self.assertEqual(r_fin.status_code, 200)
+        self.assertEqual(Payment.objects.filter(booking_id=b.id, status="PAYMENT_VERIFICATION_PENDING").count(), 0)
+        self.assertEqual(Payment.objects.filter(booking_id=b.id, status="PAID").count(), 1)

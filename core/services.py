@@ -22,19 +22,9 @@ from email.message import EmailMessage
 import sys
 
 from core.billing import (
-    approve_pending_quotation,
     compute_booking_approved_totals,
-    compute_booking_commission,
     compute_totals,
     compute_voucher_discount,
-    create_quotation_version,
-    get_commission_config,
-    get_diagnosis_pricing,
-    get_membership_benefits,
-    get_user_membership_summary,
-    resolve_shop_commission_rule,
-    sync_voucher_used_count,
-    validate_voucher,
 )
 from core.db import (
     ALL_WORKSHOP_CAPABILITIES,
@@ -1093,34 +1083,6 @@ def record_status_change(conn, booking_id, from_status, to_status, actor_uid, ac
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (booking_id, from_status, to_status, actor_uid, actor_role, actor_name, note, now_iso()),
-    )
-
-
-def upsert_workshop_settlement(conn, booking_row, gross_amount):
-    if not booking_row["assigned_shop_id"]:
-        return
-    totals = compute_booking_approved_totals(booking_row)
-    comm_calc, rate_pct, calc_base = compute_booking_commission(conn, booking_row, totals=totals)
-    existing_comm = int(booking_row["platform_commission"] or 0)
-    comm = existing_comm if existing_comm > 0 else comm_calc
-    if booking_row["commission_rate_snapshot"] is None or not booking_row["commission_base_snapshot"]:
-        conn.execute(
-            "UPDATE bookings SET platform_commission = ?, commission_rate_snapshot = ?, commission_base_snapshot = ? WHERE id = ?",
-            (comm, rate_pct, calc_base, booking_row["id"]),
-        )
-    elif existing_comm != comm:
-        conn.execute("UPDATE bookings SET platform_commission = ? WHERE id = ?", (comm, booking_row["id"]))
-    net = max(0, int(gross_amount) - comm)
-    conn.execute(
-        """
-        INSERT INTO workshop_settlements (booking_id, shop_id, gross_amount, platform_commission, net_shop_payout, status, created_at)
-        VALUES (?, ?, ?, ?, ?, 'PENDING', ?)
-        ON CONFLICT(booking_id) DO UPDATE SET
-            gross_amount = excluded.gross_amount,
-            platform_commission = excluded.platform_commission,
-            net_shop_payout = excluded.net_shop_payout
-        """,
-        (booking_row["id"], booking_row["assigned_shop_id"], int(gross_amount), comm, net, now_iso()),
     )
 
 

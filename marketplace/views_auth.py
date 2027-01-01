@@ -19,6 +19,7 @@ from core.db import (
     DEFAULT_MEMBERSHIP_PLANS,
     dhaka_now,
     hash_password,
+    is_production_env,
     normalize_phone,
     now_iso,
     validate_bd_phone,
@@ -513,6 +514,11 @@ def email_otp_send_view(request):
     if email_cfg:
         send_mech_email_async(email_addr, subj, txt, html)
         return json_response({"ok": True, "message": "A 6-digit code has been sent to your email (valid for 10 minutes)."})
+    if is_production_env():
+        return json_response(
+            {"error": "Email OTP service is temporarily unavailable. Please use Continue with Google or contact support."},
+            HTTPStatus.SERVICE_UNAVAILABLE,
+        )
     return json_response({
         "ok": True,
         "message": f"Local preview mode (no SMTP configured): your 6-digit OTP is {code_6}.",

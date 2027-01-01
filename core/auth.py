@@ -1,4 +1,5 @@
 """Django User, Authentication Backend & Session integration for MECH portals."""
+from datetime import timedelta
 import hmac
 import logging
 
@@ -7,9 +8,9 @@ from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth.hashers import check_password
 from django.contrib.sessions.models import Session as DjangoSession
 from django.middleware.csrf import get_token, rotate_token
-from django.utils import timezone
 
-from core.db import get_conn, normalize_phone, validate_bd_phone
+from core.db import dhaka_now, get_conn, now_iso, validate_bd_phone
+from core.models import Session as MechSession
 from core.services import ADMIN_PASS, ADMIN_USER, VALID_ROLES, _cache_session_del
 
 log = logging.getLogger("mech.auth")
@@ -96,15 +97,10 @@ def _find_mech_user_row(conn, identifier):
         return u
     norm_ph, ph_err = validate_bd_phone(ident)
     if not ph_err and norm_ph:
-        u = conn.execute(
+        return conn.execute(
             "SELECT * FROM users WHERE phone IN (?, ?, ?) LIMIT 1",
             (norm_ph, f"+88{norm_ph}", f"88{norm_ph}"),
         ).fetchone()
-        if u:
-            return u
-        for cand_u in conn.execute("SELECT * FROM users WHERE phone != '' ORDER BY id ASC").fetchall():
-            if normalize_phone(cand_u["phone"]) == norm_ph:
-                return cand_u
     return None
 
 
@@ -217,39 +213,45 @@ def login_mech_session(request, *, role, user_id=None, shop_id=None, username=""
 
     rotate_token(request)
     csrf_token = get_token(request)
-    return request.session.session_key or "", csrf_token
+    sk = request.session.session_key or ""
+    if sk and user_id is not None:
+        try:
+            MechSession.objects.update_or_create(
+                token=sk,
+                defaults={
+                    "user_id": user_id,
+                    "role": role,
+                    "shop_id": shop_id,
+                    "technician_id": None,
+                    "username": username or dj_user.username,
+                    "csrf_token": csrf_token,
+                    "expires_at": (dhaka_now() + timedelta(days=7)).isoformat(timespec="seconds"),
+                    "created_at": now_iso(),
+                },
+            )
+        except Exception as exc:
+            log.warning("Failed indexing session key for user %s: %s", user_id, exc)
+    return sk, csrf_token
 
 
 def invalidate_user_sessions(user_id, except_session_key=None, conn=None):
-    """Invalidate all Django sessions & legacy SQL sessions belonging to user_id."""
+    """Invalidate all Django sessions & indexed session records belonging to user_id in O(user sessions)."""
     if user_id is None:
         return
     _cache_session_del(user_id=user_id)
+    qs = MechSession.objects.filter(user_id=user_id)
+    if except_session_key:
+        qs = qs.exclude(token=except_session_key)
+    to_delete = list(qs.values_list("token", flat=True))
+    qs.delete()
     if conn is not None:
         if except_session_key:
             conn.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?", (user_id, except_session_key))
         else:
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-    else:
-        with get_conn() as active_conn:
-            if except_session_key:
-                active_conn.execute("DELETE FROM sessions WHERE user_id = ? AND token != ?", (user_id, except_session_key))
-            else:
-                active_conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
-    try:
-        now_dt = timezone.now()
-        to_delete = []
-        for s_obj in DjangoSession.objects.filter(expire_date__gte=now_dt).iterator():
-            if except_session_key and s_obj.session_key == except_session_key:
-                continue
-            try:
-                data = s_obj.get_decoded()
-            except Exception:
-                continue
-            if data.get("mech_user_id") == user_id:
-                to_delete.append(s_obj.session_key)
-        if to_delete:
+    if to_delete:
+        try:
             from importlib import import_module
             from django.conf import settings
 
@@ -257,5 +259,5 @@ def invalidate_user_sessions(user_id, except_session_key=None, conn=None):
             for sk in to_delete:
                 SessionStore(sk).delete()
             DjangoSession.objects.filter(session_key__in=to_delete).delete()
-    except Exception as exc:
-        log.warning("Failed pruning django_session for user %s: %s", user_id, exc)
+        except Exception as exc:
+            log.warning("Failed pruning django_session for user %s: %s", user_id, exc)

@@ -1336,18 +1336,33 @@ def workshop_quick_finish_view(request, code):
             row = _get_booking_by_code(norm_code)
             return json_response({"booking": orm_serialize_booking(row, viewer_role="workshop")})
 
-        Payment.objects.create(
-            booking_id=b["id"],
-            invoice_number=b["invoice_number"] or f"INV-{b['booking_code']}",
-            payment_method=pm,
-            transaction_ref="WORKSHOP_QUICK_FINISH",
-            amount=totals_total,
-            status="PAID",
-            submitted_by_user_id=s["user_id"],
-            verification_note="OTP verified & payment confirmed in 1 step",
-            verified_at=t,
-            created_at=t,
+        pending_p = (
+            Payment.objects.filter(booking_id=b["id"], status="PAYMENT_VERIFICATION_PENDING")
+            .order_by("-id")
+            .values("id")
+            .first()
         )
+        if pending_p:
+            Payment.objects.filter(id=pending_p["id"]).update(
+                payment_method=pm,
+                amount=totals_total,
+                status="PAID",
+                verification_note="OTP verified & payment confirmed in 1 step",
+                verified_at=t,
+            )
+        else:
+            Payment.objects.create(
+                booking_id=b["id"],
+                invoice_number=b["invoice_number"] or f"INV-{b['booking_code']}",
+                payment_method=pm,
+                transaction_ref="WORKSHOP_QUICK_FINISH",
+                amount=totals_total,
+                status="PAID",
+                submitted_by_user_id=s["user_id"],
+                verification_note="OTP verified & payment confirmed in 1 step",
+                verified_at=t,
+                created_at=t,
+            )
         orm_upsert_workshop_settlement(b, totals_total)
         orm_notify_payment_disbursed(b, totals_total, pm)
         orm_record_status_change(

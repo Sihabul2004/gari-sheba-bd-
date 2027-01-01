@@ -8,7 +8,7 @@ import threading
 from http import HTTPStatus
 from django.http import HttpResponse, HttpResponsePermanentRedirect
 from django.middleware.csrf import get_token
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 
 from core.db import UPLOADS_DIR, get_conn, load_media_file
 from core.http import check_rate_limit, get_session, json_response, require_role
@@ -115,7 +115,7 @@ def _can_view_upload(filename, sess, tracking_secret):
     return False
 
 
-@require_GET
+@require_http_methods(["GET", "HEAD"])
 def serve_robots(request):
     body = b"User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /workshop\n"
     resp = HttpResponse(body, content_type="text/plain; charset=utf-8")
@@ -153,7 +153,7 @@ def serve_upload(request, filename):
     return resp
 
 
-@require_GET
+@require_http_methods(["GET", "HEAD"])
 def serve_public_asset(request, **_kwargs):
     clean_path = request.path
     if clean_path in ("/v3", "/v3.html"):
@@ -177,7 +177,6 @@ def serve_public_asset(request, **_kwargs):
         "/app.js": "app.js",
         "/logo.jpg": "logo.jpg",
         "/hero-bay.webp": "hero-bay.webp",
-        "/hero-engine.webp": "hero-engine.webp",
         "/favicon.ico": "logo.jpg",
     }
     workshop_map = {

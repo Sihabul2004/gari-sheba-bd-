@@ -19,7 +19,6 @@ Operating Hours: **8:00 AM – 11:00 PM** · Pilot Areas: **Bashundhara R/A, 300
 
 ```text
 ├── manage.py                  # Django CLI entrypoint
-├── server.py                  # Multi-threaded local WSGI runner (Windows/Linux dev)
 ├── Procfile                   # Render Gunicorn process definition
 ├── render.yaml                # Render Blueprint specification
 ├── requirements.txt           # Python dependencies (Django, Gunicorn, WhiteNoise, psycopg)
@@ -38,7 +37,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py check
-python server.py
+python manage.py runserver 0.0.0.0:8080
 ```
 
 Open `http://127.0.0.1:8080` in your browser.

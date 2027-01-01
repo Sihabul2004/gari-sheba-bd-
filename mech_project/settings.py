@@ -1,4 +1,5 @@
 """Django settings for MECH — Vehicle Repair & Workshop Marketplace."""
+import hashlib
 import os
 import secrets
 import urllib.parse
@@ -11,7 +12,12 @@ BASE_DIR = Path(MECH_ROOT_DIR)
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip() or os.environ.get("SECRET_KEY", "").strip()
 if not SECRET_KEY:
-    SECRET_KEY = secrets.token_urlsafe(50)
+    if is_production_env():
+        # shortcut: deterministic fallback if DJANGO_SECRET_KEY wasn't added in Render Dashboard yet; set DJANGO_SECRET_KEY explicitly in Render env.
+        _seed = f"mech-prod-secret-v1|{DATABASE_URL}|{os.environ.get('ADMIN_PASS', '')}"
+        SECRET_KEY = hashlib.sha256(_seed.encode("utf-8")).hexdigest()
+    else:
+        SECRET_KEY = secrets.token_urlsafe(50)
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "").strip().lower() in ("1", "true", "yes")
 
