@@ -169,6 +169,8 @@ def serve_public_asset(request, **_kwargs):
         "/sw.js": "sw.js",
         "/login": "login.html",
         "/login.html": "login.html",
+        "/privacy": "privacy.html",
+        "/privacy-policy": "privacy.html",
         "/login.js": "login.js",
         "/styles.css": "styles.css",
         "/ui-components.js": "ui-components.js",

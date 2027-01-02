@@ -145,6 +145,8 @@ urlpatterns = [
     path("sw.js", serve_public_asset),
     path("login", serve_public_asset),
     path("login.html", serve_public_asset),
+    path("privacy", serve_public_asset),
+    path("privacy-policy", serve_public_asset),
     path("login.js", serve_public_asset),
     path("styles.css", serve_public_asset),
     path("ui-components.js", serve_public_asset),
